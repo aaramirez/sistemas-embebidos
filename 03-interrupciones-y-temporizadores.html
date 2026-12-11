@@ -1,0 +1,631 @@
+<!doctype html>
+<html lang="es">
+<head>
+<!-- Google Tag Manager -->
+<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+})(window,document,'script','dataLayer','GTM-KX76XF8R');</script>
+<!-- End Google Tag Manager -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Interrupciones y temporizadores · Sistemas embebidos e IoT · Sistemas embebidos e IoT</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="Computadores pequeños que miden y actúan sobre el mundo: microcontroladores, entradas y salidas, interrupciones, tiempo real, sensores, energía, los buses I2C y SPI, MQTT y LoRa, seguridad y actualizaciones remotas, de la placa a la nube.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;600&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400;1,8..60,600&display=swap">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<!-- Google Tag Manager (noscript) -->
+<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-KX76XF8R"
+height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+<!-- End Google Tag Manager (noscript) -->
+<div class="wrap" data-page="interrupciones-y-temporizadores">
+<header class="topbar"><a class="brand" href="index.html">Sistemas embebidos e <b>IoT</b></a><span class="eyebrow">Curso visual e interactivo · Computación</span><a class="al-sitio" href="https://aaramirez.github.io/">← Todos los cursos</a></header>
+<div class="layout">
+<nav class="toc" id="toc" aria-label="Ruta de aprendizaje"></nav>
+<main>
+<header class="page-head"><span class="num">CAPÍTULO 03 DE 11</span><h1>Interrupciones y temporizadores</h1><p class="lede">Un programa que pregunta una y otra vez si pasó algo pierde lo que ocurre entre pregunta y pregunta. Este capítulo enseña la alternativa: dejar que el hardware avise. Veremos qué es una interrupción y qué sucede paso a paso en el ESP32, cómo se escribe una rutina de servicio (ISR) que haga lo mínimo, por qué una variable compartida con una interrupción necesita volatile y una sección crítica, cómo cuentan el tiempo los temporizadores de hardware y qué hace el perro guardián (watchdog) cuando el programa se cuelga. El monitor de plantas gana un botón atendido por interrupción, un tic de un segundo y su primera defensa contra los cuelgues.</p></header>
+<p class="aviso-curado" role="note">El material de Computación está en proceso de curado: puede tener errores.</p>
+<section><div class="prose"><p><b>El hilo del curso.</b> En <a href="02-entradas-y-salidas.html">el capítulo 2</a> el botón del GPIO 14 se leía con un <code>digitalRead</code> dentro del bucle. Funciona mientras el bucle sea rápido; si el programa se ocupa de otra cosa durante medio segundo, una pulsación breve se pierde. Aquí el monitor de plantas atiende el botón por <b>interrupción</b>, marca el paso de cada segundo con un <b>temporizador</b> de hardware y se protege de los cuelgues con el <b>perro guardián</b>. Parte de la carpeta <code>embebidos/cap02</code>.</p></div></section>
+<section><h2>Sondeo frente a interrupción</h2><div class="analogia"><b>Imagínalo así</b><p>Esperas una visita. Puedes asomarte a la ventana cada diez minutos (sondeo), y si el repartidor pasó entre dos asomadas, no lo viste. O puedes dejar que el timbre te avise (interrupción): sigues con lo tuyo, el timbre suena, atiendes y vuelves a lo que hacías.</p></div><div class="prose"><p>El <b>sondeo</b> (<i>polling</i>) es preguntar por turnos. Es simple y predecible, pero tiene dos costos: gasta la CPU (<i>central processing unit</i>, unidad central de proceso) preguntando aunque no pase nada, y puede perder un evento si ocurre y se va entre dos preguntas. Una <b>interrupción</b> (<i>interrupt</i>) invierte el orden: el hardware avisa y la CPU suspende lo que hace, ejecuta una pequeña función llamada <b>rutina de servicio</b> (<i>interrupt service routine</i>, ISR) y regresa al punto exacto donde iba.</p></div><figure class="fig fig-comparacion" id="03-diagrama-1"><div class="lienzo"><svg viewBox="0 0 860 390" style="min-width:760px" role="img" aria-label="Sondeo frente a interrupción. Un pulso corto llega entre los 23 y los 25 milisegundos. Arriba, el programa que sondea lee el pin cada 10 milisegundos, a los 20 y a los 30, y no lo ve: pierde el pulso. Abajo, el programa con interrupción trabaja en su tarea principal y, en el instante del flanco, el hardware lo detiene, ejecuta una rutina de servicio muy corta y regresa: el pulso se atiende con una latencia de microsegundos." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="f03d1-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="f03d1-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="f03d1-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="f03d1-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="f03d1-k" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker><marker id="f03d1-l" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--line)"/></marker></defs>
+<text x="20" y="24" class="t t-xs t-b t-m" text-anchor="start">SONDEO FRENTE A INTERRUPCIÓN: UN PULSO CORTO ENTRE DOS LECTURAS</text>
+<text x="20" y="52" class="t t-s t-b" text-anchor="start">Sondeo (polling): el bucle lee el pin cada 10 ms</text>
+<rect x="80" y="64" width="720" height="100" rx="6" class="caja" style="fill:var(--card);stroke:var(--line);"/>
+<text x="26" y="100" class="t t-xs t-mono t-m" text-anchor="start">pin</text>
+<text x="26" y="148" class="t t-xs t-mono t-m" text-anchor="start">CPU</text>
+<path d="M80 104L356.0 104L356.0 80L380.0 80L380.0 104L800 104" class="ln" style="stroke:var(--warm);stroke-width:2.4;fill:none;"/>
+<text x="368.0" y="74" class="t t-xs t-b" text-anchor="middle" style="fill:var(--warm)">pulso (2 ms)</text>
+<text x="20" y="222" class="t t-s t-b" text-anchor="start">Interrupción: el hardware avisa cuando ocurre</text>
+<rect x="80" y="234" width="720" height="100" rx="6" class="caja" style="fill:var(--card);stroke:var(--line);"/>
+<text x="26" y="270" class="t t-xs t-mono t-m" text-anchor="start">pin</text>
+<text x="26" y="318" class="t t-xs t-mono t-m" text-anchor="start">CPU</text>
+<path d="M80 274L356.0 274L356.0 250L380.0 250L380.0 274L800 274" class="ln" style="stroke:var(--warm);stroke-width:2.4;fill:none;"/>
+<text x="368.0" y="244" class="t t-xs t-b" text-anchor="middle" style="fill:var(--warm)">pulso (2 ms)</text>
+<rect x="78.0" y="132" width="4" height="26" rx="1" class="caja" style="fill:var(--accent);stroke:var(--accent);stroke-width:1;"/>
+<text x="80.0" y="182" class="t t-xs t-m" text-anchor="middle">0</text>
+<rect x="198.0" y="132" width="4" height="26" rx="1" class="caja" style="fill:var(--accent);stroke:var(--accent);stroke-width:1;"/>
+<text x="200.0" y="182" class="t t-xs t-m" text-anchor="middle">10</text>
+<rect x="318.0" y="132" width="4" height="26" rx="1" class="caja" style="fill:var(--accent);stroke:var(--accent);stroke-width:1;"/>
+<text x="320.0" y="182" class="t t-xs t-m" text-anchor="middle">20</text>
+<rect x="438.0" y="132" width="4" height="26" rx="1" class="caja" style="fill:var(--accent);stroke:var(--accent);stroke-width:1;"/>
+<text x="440.0" y="182" class="t t-xs t-m" text-anchor="middle">30</text>
+<rect x="558.0" y="132" width="4" height="26" rx="1" class="caja" style="fill:var(--accent);stroke:var(--accent);stroke-width:1;"/>
+<text x="560.0" y="182" class="t t-xs t-m" text-anchor="middle">40</text>
+<rect x="678.0" y="132" width="4" height="26" rx="1" class="caja" style="fill:var(--accent);stroke:var(--accent);stroke-width:1;"/>
+<text x="680.0" y="182" class="t t-xs t-m" text-anchor="middle">50</text>
+<rect x="798.0" y="132" width="4" height="26" rx="1" class="caja" style="fill:var(--accent);stroke:var(--accent);stroke-width:1;"/>
+<text x="800.0" y="182" class="t t-xs t-m" text-anchor="middle">60</text>
+<text x="368.0" y="142" class="t" text-anchor="start"></text>
+<text x="264.0" y="150" class="t" text-anchor="start"></text>
+<path d="M320.0 124L320.0 106" class="ln" style="stroke:var(--muted);stroke-width:1.4;stroke-dasharray:3 3;" marker-end="url(#f03d1-m)"/>
+<text x="260.0" y="122" class="t t-xs t-m" text-anchor="middle">lee 1</text>
+<text x="500.0" y="122" class="t t-xs t-m" text-anchor="middle">lee 1: ya pasó</text>
+<text x="692.0" y="122" class="t" text-anchor="start"></text>
+<text x="398.0" y="200" class="t t-s t-b" text-anchor="start" style="fill:var(--warm)">el pulso cayó entre dos lecturas: se pierde</text>
+<rect x="80.0" y="302" width="276.0" height="26" rx="2" class="caja" style="fill:var(--good-soft);stroke:var(--good);stroke-width:1.2;"/>
+<text x="218.0" y="319" class="t t-xs t-b" text-anchor="middle">trabajo principal</text>
+<rect x="356.0" y="302" width="9.0" height="26" rx="1" class="caja" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:1.6;"/>
+<rect x="365.0" y="302" width="435.0" height="26" rx="2" class="caja" style="fill:var(--good-soft);stroke:var(--good);stroke-width:1.2;"/>
+<text x="584.0" y="319" class="t t-xs t-b" text-anchor="middle">trabajo principal (continúa donde iba)</text>
+<path d="M356.0 250L356.0 300" class="ln" style="stroke:var(--warm);stroke-width:2;stroke-dasharray:3 3;" marker-end="url(#f03d1-w)"/>
+<text x="364.0" y="290" class="t t-xs t-b" text-anchor="start" style="fill:var(--warm)">ISR (µs)</text>
+<text x="404.0" y="370" class="t t-s t-b" text-anchor="start" style="fill:var(--good)">se atiende en microsegundos; el trabajo principal casi no nota la pausa</text>
+<text x="80.0" y="352" class="t t-xs t-m" text-anchor="middle">0</text>
+<text x="200.0" y="352" class="t t-xs t-m" text-anchor="middle">10</text>
+<text x="320.0" y="352" class="t t-xs t-m" text-anchor="middle">20</text>
+<text x="440.0" y="352" class="t t-xs t-m" text-anchor="middle">30</text>
+<text x="560.0" y="352" class="t t-xs t-m" text-anchor="middle">40</text>
+<text x="680.0" y="352" class="t t-xs t-m" text-anchor="middle">50</text>
+<text x="800.0" y="352" class="t t-xs t-m" text-anchor="middle">60</text>
+<text x="814" y="352" class="t t-xs t-m" text-anchor="start">ms</text>
+</svg></div><figcaption><b>Un pulso corto entre dos lecturas.</b> Arriba, el programa que sondea el pin cada 10 ms no ve un pulso de 2 ms que cae entre dos lecturas. Abajo, la interrupción detiene el trabajo principal en el instante del flanco (<i>edge</i>, el cambio de nivel de la señal), ejecuta la ISR en microsegundos y devuelve el control.</figcaption></figure><div class="prose"><p>El sondeo sigue siendo la mejor opción cuando el evento es lento y el bucle es rápido (como el botón del capítulo 2 con su filtro). La interrupción gana cuando el evento es breve, impredecible o debe atenderse con poca demora: un pulso de un sensor, un dato que llega por el puerto serie, la alarma de un temporizador.</p></div></section>
+<section><h2>Qué sucede en una interrupción</h2><figure class="fig fig-flujo" id="03-diagrama-2"><div class="lienzo"><svg viewBox="0 0 860 440" style="min-width:760px" role="img" aria-label="Qué pasa en una interrupción, en siete pasos. Uno, ocurre un flanco en el pin. Dos, el periférico levanta una petición de interrupción. Tres, la CPU termina la instrucción en curso y guarda el contexto. Cuatro, salta a la rutina de servicio a través de la tabla de vectores. Cinco, la rutina borra la causa, anota el dato en una variable volátil y termina rápido. Seis, la CPU restaura el contexto y el programa principal sigue. Siete, el programa principal procesa el dato cuando le toca." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="f03d2-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="f03d2-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="f03d2-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="f03d2-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="f03d2-k" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker><marker id="f03d2-l" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--line)"/></marker></defs>
+<text x="20" y="24" class="t t-xs t-b t-m" text-anchor="start">LA VIDA DE UNA INTERRUPCIÓN, PASO A PASO</text>
+<rect x="20" y="44" width="820" height="42" rx="8" class="caja" style="fill:var(--card);stroke:var(--line);"/>
+<circle cx="46" cy="65" r="13" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:1.8;"/>
+<text x="46" y="70" class="t t-s t-b" text-anchor="middle" style="fill:var(--warm)">1</text>
+<rect x="72" y="52" width="150" height="26" rx="6" class="caja" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:1.4;"/>
+<text x="147" y="70" class="t t-xs t-b" text-anchor="middle">Pin / periférico</text>
+<text x="238" y="70" class="t t-s" text-anchor="start">Ocurre un flanco en el pin (un botón, un sensor, un temporizador que llegó a la alarma).</text>
+<path d="M46 78L46 98" class="ln" style="stroke:var(--muted);stroke-width:1.4;" marker-end="url(#f03d2-m)"/>
+<rect x="20" y="96" width="820" height="42" rx="8" class="caja" style="fill:var(--card);stroke:var(--line);"/>
+<circle cx="46" cy="117" r="13" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:1.8;"/>
+<text x="46" y="122" class="t t-s t-b" text-anchor="middle" style="fill:var(--warm)">2</text>
+<rect x="72" y="104" width="150" height="26" rx="6" class="caja" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:1.4;"/>
+<text x="147" y="122" class="t t-xs t-b" text-anchor="middle">Pin / periférico</text>
+<text x="238" y="122" class="t t-s" text-anchor="start">El periférico levanta una petición de interrupción hacia la CPU.</text>
+<path d="M46 130L46 150" class="ln" style="stroke:var(--muted);stroke-width:1.4;" marker-end="url(#f03d2-m)"/>
+<rect x="20" y="148" width="820" height="42" rx="8" class="caja" style="fill:var(--card);stroke:var(--line);"/>
+<circle cx="46" cy="169" r="13" style="fill:var(--good-soft);stroke:var(--good);stroke-width:1.8;"/>
+<text x="46" y="174" class="t t-s t-b" text-anchor="middle" style="fill:var(--good)">3</text>
+<rect x="72" y="156" width="150" height="26" rx="6" class="caja" style="fill:var(--good-soft);stroke:var(--good);stroke-width:1.4;"/>
+<text x="147" y="174" class="t t-xs t-b" text-anchor="middle">CPU</text>
+<text x="238" y="174" class="t t-s" text-anchor="start">Termina la instrucción en curso y guarda el contexto: dónde iba y los registros.</text>
+<path d="M46 182L46 202" class="ln" style="stroke:var(--muted);stroke-width:1.4;" marker-end="url(#f03d2-m)"/>
+<rect x="20" y="200" width="820" height="42" rx="8" class="caja" style="fill:var(--card);stroke:var(--line);"/>
+<circle cx="46" cy="221" r="13" style="fill:var(--good-soft);stroke:var(--good);stroke-width:1.8;"/>
+<text x="46" y="226" class="t t-s t-b" text-anchor="middle" style="fill:var(--good)">4</text>
+<rect x="72" y="208" width="150" height="26" rx="6" class="caja" style="fill:var(--good-soft);stroke:var(--good);stroke-width:1.4;"/>
+<text x="147" y="226" class="t t-xs t-b" text-anchor="middle">CPU</text>
+<text x="238" y="226" class="t t-s" text-anchor="start">Salta a la rutina de servicio, buscándola en la tabla de vectores.</text>
+<path d="M46 234L46 254" class="ln" style="stroke:var(--muted);stroke-width:1.4;" marker-end="url(#f03d2-m)"/>
+<rect x="20" y="252" width="820" height="42" rx="8" class="caja" style="fill:var(--card);stroke:var(--line);"/>
+<circle cx="46" cy="273" r="13" style="fill:var(--accent-soft);stroke:var(--accent);stroke-width:1.8;"/>
+<text x="46" y="278" class="t t-s t-b" text-anchor="middle" style="fill:var(--accent)">5</text>
+<rect x="72" y="260" width="150" height="26" rx="6" class="caja" style="fill:var(--accent-soft);stroke:var(--accent);stroke-width:1.4;"/>
+<text x="147" y="278" class="t t-xs t-b" text-anchor="middle">ISR</text>
+<text x="238" y="278" class="t t-s" text-anchor="start">La ISR borra la causa, anota el dato en una variable volatile y sale rápido.</text>
+<path d="M46 286L46 306" class="ln" style="stroke:var(--muted);stroke-width:1.4;" marker-end="url(#f03d2-m)"/>
+<rect x="20" y="304" width="820" height="42" rx="8" class="caja" style="fill:var(--card);stroke:var(--line);"/>
+<circle cx="46" cy="325" r="13" style="fill:var(--good-soft);stroke:var(--good);stroke-width:1.8;"/>
+<text x="46" y="330" class="t t-s t-b" text-anchor="middle" style="fill:var(--good)">6</text>
+<rect x="72" y="312" width="150" height="26" rx="6" class="caja" style="fill:var(--good-soft);stroke:var(--good);stroke-width:1.4;"/>
+<text x="147" y="330" class="t t-xs t-b" text-anchor="middle">CPU</text>
+<text x="238" y="330" class="t t-s" text-anchor="start">Restaura el contexto: el programa principal sigue exactamente donde iba.</text>
+<path d="M46 338L46 358" class="ln" style="stroke:var(--muted);stroke-width:1.4;" marker-end="url(#f03d2-m)"/>
+<rect x="20" y="356" width="820" height="42" rx="8" class="caja" style="fill:var(--card);stroke:var(--line);"/>
+<circle cx="46" cy="377" r="13" style="fill:var(--good-soft);stroke:var(--good);stroke-width:1.8;"/>
+<text x="46" y="382" class="t t-s t-b" text-anchor="middle" style="fill:var(--good)">7</text>
+<rect x="72" y="364" width="150" height="26" rx="6" class="caja" style="fill:var(--good-soft);stroke:var(--good);stroke-width:1.4;"/>
+<text x="147" y="382" class="t t-xs t-b" text-anchor="middle">Programa principal</text>
+<text x="238" y="382" class="t t-s" text-anchor="start">Más tarde, en su turno, procesa el dato que la ISR dejó anotado.</text>
+<text x="20" y="420" class="t t-xs t-m" text-anchor="start">La latencia es el tiempo entre el paso 1 y la primera instrucción de la ISR.</text>
+</svg></div><figcaption><b>La vida de una interrupción.</b> El periférico levanta una petición, la CPU termina la instrucción en curso, guarda su contexto, salta a la ISR a través de la tabla de vectores, la ISR hace lo mínimo y sale, la CPU restaura el contexto y el programa principal sigue; el dato se procesa después.</figcaption></figure><div class="prose"><p>El <b>contexto</b> es lo que la CPU necesita para reanudar: el contador de programa y los registros. La ISR debe devolverlo intacto, y el compilador se encarga de guardar y restaurar lo que la ISR use. El tiempo entre el flanco y la primera instrucción de la ISR es la <b>latencia de interrupción</b> (<i>interrupt latency</i>). En un ESP32 es del orden de unos pocos microsegundos con el código y los datos en la RAM interna; si la función está en la flash y la caché falla, puede crecer bastante. Por eso hay una regla: <b>la ISR va en la RAM de instrucciones</b> (IRAM, <i>instruction RAM</i>; se marca con <code>IRAM_ATTR</code>) y no llama a nada que viva en la flash.</p><p>Quién decide cuál interrupción se atiende primero depende del chip:</p></div><figure class="fig fig-comparacion" id="03-diagrama-3"><div class="lienzo"><svg viewBox="0 0 860 440" style="min-width:760px" role="img" aria-label="El controlador de interrupciones. Arriba a la izquierda, un Cortex-M con NVIC: cada fuente tiene prioridad programable y una interrupción de prioridad más alta puede anidarse sobre una de más baja. Arriba a la derecha, el ESP32: una matriz de interrupciones conecta unas setenta fuentes de periféricos a las 32 interrupciones de cada núcleo, y cada interrupción de la CPU tiene un nivel fijo. Abajo, una línea de tiempo: una rutina de nivel bajo se ejecuta, una de nivel alto llega y la desplaza, y una de nivel igual espera su turno." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="f03d3-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="f03d3-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="f03d3-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="f03d3-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="f03d3-k" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker><marker id="f03d3-l" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--line)"/></marker></defs>
+<text x="20" y="24" class="t t-xs t-b t-m" text-anchor="start">QUIÉN DECIDE CUÁL INTERRUPCIÓN SE ATIENDE PRIMERO</text>
+<rect x="20" y="40" width="400" height="190" rx="8" class="caja" style="fill:var(--card);stroke:var(--line);"/>
+<text x="34" y="60" class="t t-s t-b" text-anchor="start">ARM Cortex-M: NVIC</text>
+<rect x="36" y="76" width="110" height="30" rx="6" class="caja" style="fill:var(--warm-soft);stroke:var(--warm);"/>
+<text x="91" y="96" class="t t-xs t-b" text-anchor="middle">Temporizador</text>
+<path d="M146 91L196 128" class="ln" style="stroke:var(--muted);stroke-width:1.6;" marker-end="url(#f03d3-m)"/>
+<rect x="36" y="116" width="110" height="30" rx="6" class="caja" style="fill:var(--warm-soft);stroke:var(--warm);"/>
+<text x="91" y="136" class="t t-xs t-b" text-anchor="middle">UART</text>
+<path d="M146 131L196 128" class="ln" style="stroke:var(--muted);stroke-width:1.6;" marker-end="url(#f03d3-m)"/>
+<rect x="36" y="156" width="110" height="30" rx="6" class="caja" style="fill:var(--warm-soft);stroke:var(--warm);"/>
+<text x="91" y="176" class="t t-xs t-b" text-anchor="middle">Botón (pin externo)</text>
+<path d="M146 171L196 128" class="ln" style="stroke:var(--muted);stroke-width:1.6;" marker-end="url(#f03d3-m)"/>
+<rect x="198" y="84" width="110" height="86" rx="8" class="caja" style="fill:var(--accent-soft);stroke:var(--accent);stroke-width:1.8;"/>
+<text x="253" y="110" class="t t-xs t-b" text-anchor="middle">NVIC</text>
+<text x="253" y="124" class="t t-xs t-b" text-anchor="middle">prioridad,</text>
+<text x="253" y="138" class="t t-xs t-b" text-anchor="middle">habilitar, pendiente</text>
+<path d="M308 128L346 128" class="ln" style="stroke:var(--accent);stroke-width:2;" marker-end="url(#f03d3-a)"/>
+<rect x="348" y="100" width="60" height="56" rx="8" class="caja" style="fill:var(--good-soft);stroke:var(--good);stroke-width:1.8;"/>
+<text x="378" y="133" class="t t-s t-b" text-anchor="middle">CPU</text>
+<text x="34" y="200" class="t t-xs t-m" text-anchor="start">Prioridad programable; una más alta se anida sobre una más baja.</text>
+<text x="34" y="218" class="t t-xs t-m" text-anchor="start">NVIC: <tspan style="font-style:italic">Nested Vectored Interrupt Controller</tspan></text>
+<rect x="440" y="40" width="400" height="190" rx="8" class="caja" style="fill:var(--card);stroke:var(--line);"/>
+<text x="454" y="60" class="t t-s t-b" text-anchor="start">ESP32: matriz de interrupciones</text>
+<text x="500" y="90" class="t t-xs t-m" text-anchor="middle">~70 fuentes</text>
+<text x="500" y="106" class="t t-xs t-m" text-anchor="middle">GPIO, UART,</text>
+<text x="500" y="122" class="t t-xs t-m" text-anchor="middle">temporizadores…</text>
+<rect x="560" y="80" width="100" height="100" rx="8" class="caja" style="fill:var(--accent-soft);stroke:var(--accent);stroke-width:1.8;"/>
+<text x="610" y="118" class="t t-xs t-b" text-anchor="middle">Matriz de</text>
+<text x="610" y="132" class="t t-xs t-b" text-anchor="middle">interrup-</text>
+<text x="610" y="146" class="t t-xs t-b" text-anchor="middle">ciones</text>
+<path d="M552 130L560 130" class="ln" style="stroke:var(--muted);stroke-width:1.6;"/>
+<path d="M660 130L698 130" class="ln" style="stroke:var(--accent);stroke-width:2;" marker-end="url(#f03d3-a)"/>
+<rect x="700" y="80" width="120" height="100" rx="8" class="caja" style="fill:var(--good-soft);stroke:var(--good);stroke-width:1.8;"/>
+<text x="760" y="100" class="t t-xs t-b" text-anchor="middle">32 interrup-</text>
+<text x="760" y="114" class="t t-xs t-b" text-anchor="middle">ciones por</text>
+<text x="760" y="128" class="t t-xs t-b" text-anchor="middle">núcleo,</text>
+<text x="760" y="142" class="t t-xs t-b" text-anchor="middle">cada una con</text>
+<text x="760" y="156" class="t t-xs t-b" text-anchor="middle">nivel fijo 1–7</text>
+<text x="454" y="200" class="t t-xs t-m" text-anchor="start">Niveles 1 a 3 se atienden con funciones en C; más altos, en ensamblador.</text>
+<text x="20" y="244" class="t t-s t-b" text-anchor="start">Línea de tiempo (tiempo → )</text>
+<text x="20" y="302" class="t t-xs t-b" text-anchor="start">Nivel 3 (alta)</text>
+<rect x="150" y="280" width="672" height="34" rx="4" class="caja" style="fill:var(--card);stroke:var(--line);"/>
+<text x="20" y="344" class="t t-xs t-b" text-anchor="start">Nivel 2</text>
+<rect x="150" y="322" width="672" height="34" rx="4" class="caja" style="fill:var(--card);stroke:var(--line);"/>
+<text x="20" y="386" class="t t-xs t-b" text-anchor="start">Nivel 1 (baja)</text>
+<rect x="150" y="364" width="672" height="34" rx="4" class="caja" style="fill:var(--card);stroke:var(--line);"/>
+<rect x="206" y="367" width="56" height="28" rx="3" class="caja" style="fill:var(--accent-soft);stroke:var(--accent);stroke-width:1.6;"/>
+<text x="234.0" y="386" class="t t-xs t-b" text-anchor="middle">ISR 1</text>
+<rect x="262" y="283" width="84.0" height="28" rx="3" class="caja" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:1.6;"/>
+<text x="304.0" y="302" class="t t-xs t-b" text-anchor="middle">ISR nivel 3</text>
+<rect x="346.0" y="367" width="84.0" height="28" rx="3" class="caja" style="fill:var(--accent-soft);stroke:var(--accent);stroke-width:1.6;"/>
+<text x="388.0" y="386" class="t t-xs t-b" text-anchor="middle">ISR 1 sigue</text>
+<rect x="458.0" y="367" width="112.0" height="28" rx="3" class="caja" style="fill:var(--good-soft);stroke:var(--good);stroke-width:1.6;"/>
+<text x="514.0" y="386" class="t t-xs t-b" text-anchor="middle">otra de nivel 1</text>
+<path d="M262 270L262 398" class="ln" style="stroke:var(--warm);stroke-width:1.6;stroke-dasharray:3 3;"/>
+<text x="256" y="272" class="t t-xs t-b" text-anchor="end" style="fill:var(--warm)">llega nivel 3: desplaza a la ISR de nivel 1</text>
+<text x="430.0" y="272" class="t t-xs t-b" text-anchor="start" style="fill:var(--good)">llega otra de nivel 1 mientras corre la de nivel 1:</text>
+<text x="430.0" y="286" class="t t-xs t-b" text-anchor="start" style="fill:var(--good)">espera su turno (mismo nivel no se anida)</text>
+<path d="M430.0 292L458.0 364" class="ln" style="stroke:var(--good);stroke-width:1.6;stroke-dasharray:3 3;" marker-end="url(#f03d3-g)"/>
+<text x="150" y="410" class="t t-xs t-m" text-anchor="middle">0</text>
+<text x="262" y="410" class="t t-xs t-m" text-anchor="middle">2</text>
+<text x="374" y="410" class="t t-xs t-m" text-anchor="middle">4</text>
+<text x="486" y="410" class="t t-xs t-m" text-anchor="middle">6</text>
+<text x="598" y="410" class="t t-xs t-m" text-anchor="middle">8</text>
+<text x="710" y="410" class="t t-xs t-m" text-anchor="middle">10</text>
+<text x="822" y="410" class="t t-xs t-m" text-anchor="middle">12</text>
+<text x="830" y="410" class="t t-xs t-m" text-anchor="start">ms</text>
+</svg></div><figcaption><b>El controlador de interrupciones.</b> Un Cortex-M tiene un NVIC (<i>Nested Vectored Interrupt Controller</i>, controlador de interrupciones vectorizado y anidado) con prioridad programable por fuente. El ESP32 (Xtensa) no lo tiene: una <b>matriz de interrupciones</b> conecta unas setenta fuentes a las 32 interrupciones de cada núcleo, y cada interrupción de la CPU trae un nivel fijo. Abajo, una de nivel alto desplaza a una de nivel bajo; otra del mismo nivel espera su turno.</figcaption></figure><div class="prose"><p>En Arduino-ESP32 no se elige ese nivel a mano: el núcleo y ESP-IDF (<i>Espressif IoT Development Framework</i>, el entorno de desarrollo oficial del fabricante) asignan uno por omisión (nivel 1 casi siempre). Lo que sí debes recordar es la regla general: una interrupción de mayor prioridad interrumpe a una ISR de menor; una de igual o menor prioridad espera.</p></div></section>
+<section><h2>La rutina de servicio: lo mínimo, y rápido</h2><div class="prose"><p>Una ISR no es un programa corriente. Corre con el programa principal congelado y, a veces, con otras interrupciones esperando; por eso hay reglas:</p><ul><li><b>Corta</b>: unas pocas instrucciones. Nada de <code>delay()</code>, ni bucles largos, ni esperar a nadie.</li><li><b>Sin imprimir</b>: <code>Serial.print</code> puede bloquear y no se debe llamar desde una ISR. Si necesitas ver algo, la ISR anota un dato y el <code>loop()</code> lo imprime.</li><li><b>En IRAM</b>: la función lleva <code>IRAM_ATTR</code>.</li><li><b>Sin reservar memoria</b> ni llamar a funciones que usen bloqueos del sistema (en FreeRTOS existen variantes con sufijo <code>FromISR</code>, tema del capítulo <a href="05-tiempo-real.html">5</a>).</li><li><b>Anota y sal</b>: pone una bandera, cuenta, guarda un valor; el trabajo pesado lo hace el programa principal.</li></ul><p>Así se registra la interrupción del botón del GPIO 14 con Arduino:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">attachInterrupt(digitalPinToInterrupt(14), alBoton, FALLING);</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p><code>FALLING</code> es el flanco de bajada, que con <code>INPUT_PULLUP</code> es el momento de presionar. Otras opciones: <code>RISING</code> (subida), <code>CHANGE</code> (cualquiera) y niveles <code>LOW</code> y <code>HIGH</code>. Un detalle: el rebote del capítulo 2 no desaparece por usar interrupciones; <b>cada rebote es otra interrupción</b>. La ISR del capítulo filtra con el tiempo transcurrido, comparando <code>millis()</code> con la última aceptada.</p></div></section>
+<section><h2>Variables compartidas: <code>volatile</code> y secciones críticas</h2><div class="prose"><p>Una variable que escriben la ISR y el programa principal tiene dos problemas.</p><p><b>Primero, el compilador no sabe que hay otra fuente.</b> Si el <code>loop()</code> lee una variable en un bucle, el compilador puede decidir leerla una sola vez y guardarla en un registro, porque «nadie más la cambia». Se evita con <code>volatile</code>: le dice al compilador que el valor puede cambiar en cualquier momento y que debe leerlo de la memoria cada vez.</p><p><b>Segundo, <code>volatile</code> no hace atómicas las operaciones</b>: una operación <b>atómica</b> (<i>atomic</i>) es la que ocurre de una sola vez, sin que nada pueda partirla en medio. Un <code>contador++</code> no es una instrucción: son tres pasos (leer, sumar, escribir). Si la interrupción cae entre «leer» y «escribir» y también suma, la tarea pisa el resultado con su copia vieja y <b>se pierde una cuenta</b>. Es una <b>condición de carrera</b> (<i>race condition</i>): el resultado depende del instante exacto en que ocurre la interrupción, de modo que falla de manera intermitente y es muy difícil de reproducir.</p></div><figure class="fig fig-flujo" id="03-diagrama-4"><div class="lienzo"><svg viewBox="0 0 860 400" style="min-width:760px" role="img" aria-label="Una condición de carrera. La variable contador vale 5. La tarea ejecuta contador más más en tres pasos: leer, sumar y escribir. Después de que la tarea leyó el 5, llega la interrupción, que también suma uno: contador pasa a 6. La tarea, que sigue con su copia en un registro, suma uno a su 5 y escribe 6. Se esperaba 7 y quedó 6: una cuenta se perdió." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="f03d4-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="f03d4-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="f03d4-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="f03d4-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="f03d4-k" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker><marker id="f03d4-l" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--line)"/></marker></defs>
+<text x="20" y="24" class="t t-xs t-b t-m" text-anchor="start">LA INTERRUPCIÓN QUE SE METE EN MEDIO DE contador++</text>
+<text x="20" y="84" class="t t-s t-b" text-anchor="start">Tarea (loop)</text>
+<text x="20" y="100" class="t t-xs t-mono t-m" text-anchor="start">contador++</text>
+<text x="20" y="184" class="t t-s t-b" text-anchor="start">ISR</text>
+<text x="20" y="200" class="t t-xs t-mono t-m" text-anchor="start">contador++</text>
+<text x="20" y="284" class="t t-s t-b" text-anchor="start">Memoria</text>
+<text x="20" y="300" class="t t-xs t-mono t-m" text-anchor="start">variable contador</text>
+<rect x="160" y="62" width="130" height="52" rx="8" class="caja" style="fill:var(--good-soft);stroke:var(--good);"/>
+<text x="225" y="84" class="t t-xs t-b" text-anchor="middle">1. lee contador</text>
+<text x="225" y="102" class="t t-xs t-mono t-m" text-anchor="middle">reg = 5</text>
+<rect x="460" y="62" width="130" height="52" rx="8" class="caja" style="fill:var(--card);stroke:var(--muted);stroke-width:1.6;stroke-dasharray:5 4;"/>
+<text x="525" y="84" class="t t-xs t-b" text-anchor="middle">2. suma 1</text>
+<text x="525" y="102" class="t t-xs t-mono t-m" text-anchor="middle">reg = 5 + 1 = 6</text>
+<rect x="610" y="62" width="130" height="52" rx="8" class="caja" style="fill:var(--warm-soft);stroke:var(--warm);"/>
+<text x="675" y="84" class="t t-xs t-b" text-anchor="middle">3. escribe</text>
+<text x="675" y="102" class="t t-xs t-mono t-m" text-anchor="middle">contador = 6</text>
+<rect x="300" y="162" width="150" height="52" rx="8" class="caja" style="fill:var(--accent-soft);stroke:var(--accent);"/>
+<text x="375" y="184" class="t t-xs t-b" text-anchor="middle">ISR: contador++</text>
+<text x="375" y="202" class="t t-xs t-mono t-m" text-anchor="middle">5 → 6</text>
+<path d="M290 88L300 88" class="ln" style="stroke:var(--muted);stroke-width:1.6;"/>
+<path d="M375 114L375 162" class="ln" style="stroke:var(--accent);stroke-width:2;stroke-dasharray:4 3;" marker-end="url(#f03d4-a)"/>
+<text x="382" y="134" class="t t-xs t-b" text-anchor="start" style="fill:var(--accent)">interrupción llega aquí</text>
+<path d="M450 200L460 112" class="ln" style="stroke:var(--muted);stroke-width:1.6;stroke-dasharray:4 3;" marker-end="url(#f03d4-m)"/>
+<text x="466" y="170" class="t t-xs t-m" text-anchor="start">vuelve la tarea</text>
+<rect x="175" y="266" width="100" height="44" rx="8" class="caja" style="fill:var(--card);stroke:var(--line);stroke-width:1.6;"/>
+<text x="225" y="296" class="t t-s t-b t-mono" text-anchor="middle">contador = 5</text>
+<rect x="390" y="266" width="100" height="44" rx="8" class="caja" style="fill:var(--accent-soft);stroke:var(--accent);stroke-width:1.6;"/>
+<text x="440" y="296" class="t t-s t-b t-mono" text-anchor="middle">contador = 6</text>
+<rect x="690" y="266" width="100" height="44" rx="8" class="caja" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:1.6;"/>
+<text x="740" y="296" class="t t-s t-b t-mono" text-anchor="middle">contador = 6</text>
+<path d="M290 288L390 288" class="ln" style="stroke:var(--muted);stroke-width:1.6;" marker-end="url(#f03d4-m)"/>
+<path d="M490 288L675 288" class="ln" style="stroke:var(--muted);stroke-width:1.6;" marker-end="url(#f03d4-m)"/>
+<rect x="20" y="336" width="820" height="50" rx="8" class="caja" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:1.6;"/>
+<text x="34" y="358" class="t t-s t-b" text-anchor="start">Resultado: se esperaba 7 (dos incrementos) y quedó 6. Se perdió una cuenta y nadie lo notó.</text>
+<text x="34" y="376" class="t t-xs t-m" text-anchor="start">Arreglo: cerrar la sección crítica (desactivar la interrupción un instante), usar una variable atómica o pasar el dato por una cola.</text>
+</svg></div><figcaption><b>La interrupción que se mete en medio de <code>contador++</code>.</b> La tarea lee 5; llega la ISR, que suma uno y deja 6; la tarea, que sigue con su copia de 5, suma uno y escribe 6. Se esperaba 7.</figcaption></figure><div class="prose"><p>La solución es la <b>sección crítica</b> (<i>critical section</i>): un tramo de código durante el cual la interrupción no puede entrar. En el ESP32 se hace con un candado (<i>spinlock</i>) llamado <code>portMUX</code> de FreeRTOS:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">portMUX_TYPE mux = portMUX_INITIALIZER_UNLOCKED;</span>
+<span class="ln">volatile uint32_t pulsaciones = 0;</span>
+<span class="ln"></span>
+<span class="ln">// En el programa principal: leer y poner a cero sin que la ISR se cuele</span>
+<span class="ln">portENTER_CRITICAL(&amp;mux);</span>
+<span class="ln">uint32_t copia = pulsaciones;</span>
+<span class="ln">pulsaciones = 0;</span>
+<span class="ln">portEXIT_CRITICAL(&amp;mux);</span>
+<span class="ln"></span>
+<span class="ln">// Dentro de la ISR se usan las variantes con sufijo _ISR</span>
+<span class="ln">portENTER_CRITICAL_ISR(&amp;mux);</span>
+<span class="ln">pulsaciones++;</span>
+<span class="ln">portEXIT_CRITICAL_ISR(&amp;mux);</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>La sección crítica debe ser <b>brevísima</b>: mientras dura, el chip no atiende interrupciones. Una alternativa para un dato simple es una variable atómica o pasar el dato por una cola, que verás con FreeRTOS.</p></div><div class="lab" id="03-lab-1"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Condición de carrera: provoca la pérdida de una cuenta y arréglala con una sección crítica</h3></div><p class="hint">Con «Un incremento paso a paso» ves los tres pasos de <code>contador++</code> de la tarea y dónde cae la interrupción (la posición se elige con el segundo deslizador: «tras leer» y «tras sumar» son los dos huecos peligrosos). Deja la sección crítica desmarcada, fija la posición en «tras leer» y pulsa el botón: la variable avanza de a uno en lugar de dos. Ahora pulsa «Ejecutar 1.000 incrementos» con 30 interrupciones por cada 100 incrementos y mira cuántas cuentas se perdieron (la cifra varía con la semilla, y siempre es mayor que cero). Marca la sección crítica y repite: cero pérdidas, porque la interrupción espera al final del incremento. Baja las interrupciones a 0 y verás por qué estos fallos escapan a las pruebas: sin interrupciones, el código parece correcto.</p><style>
+[id="03-lab-1"] .e3l1-fig{margin:0;display:grid;gap:4px}
+[id="03-lab-1"] .e3l1-fig canvas{width:100%;max-width:700px;height:auto;display:block;border-radius:8px;border:1px solid var(--line);background:var(--card)}
+[id="03-lab-1"] .e3l1-fig figcaption{font:600 .78rem var(--f-display);color:var(--muted)}
+[id="03-lab-1"] .e3l1-cnt{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px}
+[id="03-lab-1"] .e3l1-cnt div{border:1px solid var(--line);border-radius:8px;background:var(--card);padding:6px 10px;font:500 .78rem var(--f-display);color:var(--muted)}
+[id="03-lab-1"] .e3l1-cnt b{display:block;font:700 1.3rem var(--f-mono);color:var(--ink)}
+[id="03-lab-1"] .opciones .e3l1-chk{display:flex;flex-direction:row;align-items:center;gap:8px;font:500 .84rem var(--f-display);color:var(--muted)}
+</style>
+<div class="ctls">
+  <label class="ctl">Interrupciones por cada 100 incrementos <output id="e3l1-p-o">30</output><input id="e3l1-p" type="range" min="0" max="100" step="1" value="30" aria-label="Interrupciones por cada cien incrementos de la tarea"></label>
+  <label class="ctl">Posición de la interrupción en el incremento <output id="e3l1-pos-o">al azar</output><input id="e3l1-pos" type="range" min="0" max="4" step="1" value="0" aria-label="Dónde cae la interrupción: 0 al azar, 1 antes de leer, 2 tras leer, 3 tras sumar, 4 tras escribir"></label>
+</div>
+<div class="opciones"><label class="e3l1-chk"><input type="checkbox" id="e3l1-cs"> <span>Proteger el incremento con una sección crítica (la interrupción espera)</span></label></div>
+<div class="btns">
+  <button type="button" id="e3l1-uno" class="primary">Un incremento paso a paso</button>
+  <button type="button" id="e3l1-mil">Ejecutar 1.000 incrementos</button>
+  <button type="button" id="e3l1-reset">Reiniciar</button>
+</div>
+<figure class="e3l1-fig"><canvas id="e3l1-c" width="700" height="190" role="img" aria-label="Pasos de un incremento de la tarea y de la interrupción, con el valor de la variable en memoria"></canvas><figcaption>Último incremento: leer, sumar y escribir (la interrupción puede caer en cualquier hueco)</figcaption></figure>
+<div class="e3l1-cnt">
+  <div>Incrementos esperados<b id="e3l1-n-e">0</b></div>
+  <div>Valor real de la variable<b id="e3l1-n-r">0</b></div>
+  <div>Cuentas perdidas<b id="e3l1-n-p">0</b></div>
+</div>
+<div class="readout texto" id="e3l1-out" aria-live="polite"><span>Cargando…</span></div></div></section>
+<section><h2>Temporizadores de hardware: contar el tiempo sin la CPU</h2><div class="prose"><p>Un <b>temporizador</b> (<i>timer</i>) es un contador de hardware que sube con un reloj y puede avisar al llegar a un valor, sin que la CPU gaste ciclos. El ESP32 tiene cuatro temporizadores de propósito general de 64 bits con un divisor de frecuencia configurable. Sirven para tres cosas:</p><ul><li><b>Periódico con recarga automática</b>: al llegar a la alarma genera una interrupción y vuelve a cero. Es el «tic» de un reloj.</li><li><b>De un disparo</b>: una sola interrupción, para un retardo o un tiempo de espera.</li><li><b>Lectura del contador</b>: el programa lee el valor (con <code>timerRead</code> en Arduino-ESP32) cuando quiere; la diferencia entre dos lecturas es el tiempo que pasó, por ejemplo lo que tardó una tarea.</li></ul><p>Ojo con lo que <b>no</b> hacen: estos temporizadores no guardan el instante en que llega un flanco externo. Esa medida (la captura) la hacen otros periféricos del ESP32.</p></div><figure class="fig fig-comparacion" id="03-diagrama-5"><div class="lienzo"><svg viewBox="0 0 860 400" style="min-width:760px" role="img" aria-label="Tres usos de un temporizador. Un contador de hardware que sube con el reloj. En modo periódico con recarga automática, cuando llega al valor de alarma genera una interrupción y vuelve a cero: una señal periódica. En modo de un disparo, genera una sola interrupción y se detiene. En lectura del contador, el programa lee el valor en dos instantes: la diferencia entre las dos lecturas es el tiempo transcurrido." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="f03d5-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="f03d5-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="f03d5-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="f03d5-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="f03d5-k" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker><marker id="f03d5-l" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--line)"/></marker></defs>
+<text x="20" y="24" class="t t-xs t-b t-m" text-anchor="start">TEMPORIZADORES: UN CONTADOR DE HARDWARE QUE AVISA</text>
+<rect x="20" y="40" width="260" height="300" rx="8" class="caja" style="fill:var(--card);stroke:var(--line);"/>
+<text x="34" y="62" class="t t-s t-b" text-anchor="start">Periódico</text>
+<text x="34" y="78" class="t t-xs t-m" text-anchor="start">con recarga automática</text>
+<path d="M40 300L264 300" class="ln" style="stroke:var(--muted);stroke-width:1.4;"/>
+<path d="M40 300L40 100" class="ln" style="stroke:var(--muted);stroke-width:1.4;"/>
+<text x="264" y="316" class="t t-xs t-m" text-anchor="end">tiempo</text>
+<text x="44" y="96" class="t t-xs t-m" text-anchor="start">cuenta</text>
+<rect x="300" y="40" width="260" height="300" rx="8" class="caja" style="fill:var(--card);stroke:var(--line);"/>
+<text x="314" y="62" class="t t-s t-b" text-anchor="start">De un disparo</text>
+<text x="314" y="78" class="t t-xs t-m" text-anchor="start">se detiene tras la alarma</text>
+<path d="M320 300L544 300" class="ln" style="stroke:var(--muted);stroke-width:1.4;"/>
+<path d="M320 300L320 100" class="ln" style="stroke:var(--muted);stroke-width:1.4;"/>
+<text x="544" y="316" class="t t-xs t-m" text-anchor="end">tiempo</text>
+<text x="324" y="96" class="t t-xs t-m" text-anchor="start">cuenta</text>
+<rect x="580" y="40" width="260" height="300" rx="8" class="caja" style="fill:var(--card);stroke:var(--line);"/>
+<text x="594" y="62" class="t t-s t-b" text-anchor="start">Lectura del contador</text>
+<text x="594" y="78" class="t t-xs t-m" text-anchor="start">tú eliges cuándo mirar</text>
+<path d="M600 300L824 300" class="ln" style="stroke:var(--muted);stroke-width:1.4;"/>
+<path d="M600 300L600 100" class="ln" style="stroke:var(--muted);stroke-width:1.4;"/>
+<text x="824" y="316" class="t t-xs t-m" text-anchor="end">tiempo</text>
+<text x="604" y="96" class="t t-xs t-m" text-anchor="start">cuenta</text>
+<path d="M40 140L264 140" class="ln" style="stroke:var(--warm);stroke-width:1.4;stroke-dasharray:5 4;"/>
+<text x="46" y="134" class="t t-xs t-b" text-anchor="start" style="fill:var(--warm)">alarma</text>
+<path d="M40 300L106 140L106 300L176 140L176 300L246 140L246 300" class="ln" style="stroke:var(--accent);stroke-width:2.4;fill:none;"/>
+<path d="M106 140L106 108" class="ln" style="stroke:var(--warm);stroke-width:2;" marker-end="url(#f03d5-w)"/>
+<text x="106" y="100" class="t t-xs t-b" text-anchor="middle" style="fill:var(--warm)">ISR</text>
+<path d="M176 140L176 108" class="ln" style="stroke:var(--warm);stroke-width:2;" marker-end="url(#f03d5-w)"/>
+<text x="176" y="100" class="t t-xs t-b" text-anchor="middle" style="fill:var(--warm)">ISR</text>
+<path d="M246 140L246 108" class="ln" style="stroke:var(--warm);stroke-width:2;" marker-end="url(#f03d5-w)"/>
+<text x="246" y="100" class="t t-xs t-b" text-anchor="middle" style="fill:var(--warm)">ISR</text>
+<text x="150" y="330" class="t t-xs t-m" text-anchor="middle">periodo = alarma / frecuencia del contador</text>
+<path d="M320 140L544 140" class="ln" style="stroke:var(--warm);stroke-width:1.4;stroke-dasharray:5 4;"/>
+<text x="326" y="134" class="t t-xs t-b" text-anchor="start" style="fill:var(--warm)">alarma</text>
+<path d="M320 300L420 140L544 140" class="ln" style="stroke:var(--accent);stroke-width:2.4;fill:none;"/>
+<path d="M420 140L420 108" class="ln" style="stroke:var(--warm);stroke-width:2;" marker-end="url(#f03d5-w)"/>
+<text x="420" y="100" class="t t-xs t-b" text-anchor="middle" style="fill:var(--warm)">ISR (una vez)</text>
+<text x="430" y="330" class="t t-xs t-m" text-anchor="middle">sirve para un retardo o un tiempo de espera</text>
+<path d="M600 300L824 300" class="ln" style="stroke:var(--muted);stroke-width:1.4;"/>
+<path d="M600 300L824 120" class="ln" style="stroke:var(--accent);stroke-width:2.2;fill:none;"/>
+<path d="M660 300L660 252" class="ln" style="stroke:var(--good);stroke-width:1.8;stroke-dasharray:3 3;"/>
+<circle cx="660" cy="252" r="4" style="fill:var(--good);stroke:var(--good);stroke-width:1;"/>
+<path d="M750 300L750 180" class="ln" style="stroke:var(--good);stroke-width:1.8;stroke-dasharray:3 3;"/>
+<circle cx="750" cy="180" r="4" style="fill:var(--good);stroke:var(--good);stroke-width:1;"/>
+<text x="650" y="238" class="t t-xs t-b" text-anchor="middle" style="fill:var(--good)">lectura 1</text>
+<text x="740" y="166" class="t t-xs t-b" text-anchor="middle" style="fill:var(--good)">lectura 2</text>
+<path d="M660 282L750 282" class="ln" style="stroke:var(--ink);stroke-width:1.6;" marker-end="url(#f03d5-k)" marker-start="url(#f03d5-k)"/>
+<text x="705" y="302" class="t" text-anchor="start"></text>
+<text x="710" y="270" class="t t-xs t-b" text-anchor="start">tiempo = diferencia</text>
+<text x="710" y="330" class="t t-xs t-m" text-anchor="middle">mide cuánto tardó un trabajo del programa</text>
+<text x="20" y="366" class="t t-xs t-m" text-anchor="start">Con un contador de 64 bits a 1 MHz (cada cuenta es 1 µs) el contador tardaría unos 585.000 años en desbordarse; uno de 32 bits, 71,6 minutos.</text>
+</svg></div><figcaption><b>Tres usos de un temporizador.</b> Un contador que sube; la alarma lanza la ISR. A la izquierda se recarga solo y repite; al centro se detiene tras una vez; a la derecha, el programa lee el contador en dos instantes y la diferencia es el tiempo transcurrido.</figcaption></figure><div class="prose"><p>Un contador de 64 bits a 1 MHz (una cuenta por microsegundo) tarda unos <b>585.000 años</b> en desbordarse; uno de 32 bits, apenas <b>71,6 minutos</b>, y <code>millis()</code> (que cuenta milisegundos en 32 bits) se desborda a los <b>49,7 días</b>. Por eso el código que compara tiempos escribe <code>ahora - ultimo &gt;= intervalo</code> con enteros sin signo y no <code>ahora &gt;= ultimo + intervalo</code>: la resta da la respuesta correcta aunque el contador haya dado la vuelta.</p><p>Con Arduino-ESP32 3.x, un tic de un segundo se configura así (en el núcleo 2.x las funciones son otras; el programa de abajo cubre ambas):</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">hw_timer_t *tic = timerBegin(1000000);          // 1 MHz: una cuenta = 1 µs</span>
+<span class="ln">timerAttachInterrupt(tic, &amp;alTic);</span>
+<span class="ln">timerAlarm(tic, 1000000, true, 0);              // alarma a 1.000.000 µs, con recarga</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>La ISR del temporizador solo sube una bandera; la rutina del <code>loop()</code> la baja y hace el trabajo (leer la humedad, por ejemplo).</p></div><div class="lab" id="03-lab-2"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Temporizador y perro guardián: elige la alarma, mira la carga de la CPU y provoca un reinicio</h3></div><p class="hint">En el primer panel, mueve la alarma del temporizador y la duración de la ISR: con 1.000 µs y 20 µs hay 1.000 interrupciones por segundo y la CPU gasta el 2 % en ellas; con una alarma de 50 µs y la misma ISR, el 40 %. En el segundo panel, un programa se cuelga a los 5 s. Con un plazo de 3 s y alimentación cada 1 s, la última alimentación ocurre a los 4 s y el chip se reinicia a los 7 s; vuelve a arrancar y se cuelga de nuevo a los 12 s. Sube los segundos entre alimentaciones hasta 3 o más sin colgar el programa: el perro vence igual porque se le alimentó tarde.</p><style>
+[id="03-lab-2"] .e3l2-fig{margin:0;display:grid;gap:4px}
+[id="03-lab-2"] .e3l2-fig canvas{width:100%;max-width:700px;height:auto;display:block;border-radius:8px;border:1px solid var(--line);background:var(--card)}
+[id="03-lab-2"] .e3l2-fig figcaption{font:600 .78rem var(--f-display);color:var(--muted)}
+[id="03-lab-2"] .e3l2-h{font:700 .95rem var(--f-display);margin:6px 0 0}
+</style>
+<p class="e3l2-h">1. Temporizador: la alarma y la carga de la CPU</p>
+<div class="ctls">
+  <label class="ctl">Alarma del temporizador (a 1 MHz: 1 cuenta = 1 µs) <output id="e3l2-a-o">1.000 µs</output><input id="e3l2-a" type="range" min="1" max="6" step="0.01" value="3" aria-label="Valor de la alarma en microsegundos, en escala logarítmica"></label>
+  <label class="ctl">Duración de la ISR <output id="e3l2-d-o">20 µs</output><input id="e3l2-d" type="range" min="1" max="500" step="1" value="20" aria-label="Duración de la rutina de servicio en microsegundos"></label>
+</div>
+<div class="readout texto" id="e3l2-o1" aria-live="polite"><span>Cargando…</span></div>
+<p class="e3l2-h">2. Perro guardián: ¿se reinicia el chip?</p>
+<div class="ctls">
+  <label class="ctl">Plazo del watchdog <output id="e3l2-w-o">3 s</output><input id="e3l2-w" type="range" min="1" max="10" step="1" value="3" aria-label="Plazo del perro guardián en segundos"></label>
+  <label class="ctl">Segundos entre alimentaciones (se cuelga después de 5 s) <output id="e3l2-f-o">1 s</output><input id="e3l2-f" type="range" min="0.5" max="8" step="0.5" value="1" aria-label="Segundos entre dos alimentaciones del perro guardián"></label>
+</div>
+<div class="opciones"><label style="display:flex;flex-direction:row;gap:8px;align-items:center;font:500 .84rem var(--f-display);color:var(--muted)"><input type="checkbox" id="e3l2-h" checked> <span>El programa se cuelga a los 5 s y deja de alimentar al perro</span></label></div>
+<figure class="e3l2-fig"><canvas id="e3l2-c" width="700" height="200" role="img" aria-label="Contador regresivo del perro guardián durante 20 segundos"></canvas><figcaption>Cuenta atrás del watchdog durante 20 s</figcaption></figure>
+<div class="readout texto" id="e3l2-o2" aria-live="polite"><span>Cargando…</span></div></div></section>
+<section><h2>El perro guardián (<i>watchdog</i>)</h2><div class="analogia"><b>Imagínalo así</b><p>Un vigilante nocturno debe pulsar un botón cada tres minutos para demostrar que está despierto. Si no lo pulsa, suena una alarma y alguien viene a ver qué pasó. El <i>watchdog</i> es ese botón: un contador regresivo que el programa debe <b>alimentar</b> (reiniciar) a tiempo; si llega a cero, el chip se reinicia.</p></div><div class="prose"><p>Un dispositivo embebido no tiene a nadie que lo reinicie a mano: un cuelgue (un bucle infinito, un bloqueo, una interrupción que nunca termina) lo deja muerto en el campo. El <b>perro guardián</b> (<i>watchdog timer</i>, WDT) es un temporizador de hardware independiente del programa que lo reinicia si deja de ser alimentado.</p></div><figure class="fig fig-flujo" id="03-diagrama-6"><div class="lienzo"><svg viewBox="0 0 860 420" style="min-width:760px" role="img" aria-label="El perro guardián. Un contador que baja con el tiempo y reinicia el chip si llega a cero. Arriba, un programa sano: el bucle principal lo alimenta antes de que llegue a cero, y el contador vuelve a su valor inicial. Abajo, un programa que se cuelga: deja de alimentarlo, el contador llega a cero y el chip se reinicia. A la derecha, los tres vigilantes del ESP32: el del arranque, el de las interrupciones y el de las tareas." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="f03d6-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="f03d6-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="f03d6-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="f03d6-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="f03d6-k" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker><marker id="f03d6-l" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--line)"/></marker></defs>
+<text x="20" y="24" class="t t-xs t-b t-m" text-anchor="start">EL PERRO GUARDIÁN: REINICIAR CUANDO EL PROGRAMA SE CUELGA</text>
+<text x="20" y="52" class="t t-s t-b" text-anchor="start">Programa sano: el bucle alimenta al perro antes de que llegue a cero</text>
+<rect x="70" y="62" width="510" height="130" rx="6" class="caja" style="fill:var(--card);stroke:var(--line);"/>
+<path d="M80 170L560 170" class="ln" style="stroke:var(--muted);stroke-width:1.4;"/>
+<path d="M80 170L80 78" class="ln" style="stroke:var(--muted);stroke-width:1.4;"/>
+<text x="74" y="88" class="t t-xs t-m" text-anchor="end">3 s</text>
+<text x="74" y="174" class="t t-xs t-m" text-anchor="end">0</text>
+<text x="80.0" y="186" class="t t-xs t-m" text-anchor="middle">0</text>
+<text x="176.0" y="186" class="t t-xs t-m" text-anchor="middle">2</text>
+<text x="272.0" y="186" class="t t-xs t-m" text-anchor="middle">4</text>
+<text x="368.0" y="186" class="t t-xs t-m" text-anchor="middle">6</text>
+<text x="464.0" y="186" class="t t-xs t-m" text-anchor="middle">8</text>
+<text x="560.0" y="186" class="t t-xs t-m" text-anchor="middle">10</text>
+<text x="20" y="230" class="t t-s t-b" text-anchor="start">Programa colgado: nadie lo alimenta y a los 3 s se reinicia el chip</text>
+<rect x="70" y="240" width="510" height="130" rx="6" class="caja" style="fill:var(--card);stroke:var(--line);"/>
+<path d="M80 348L560 348" class="ln" style="stroke:var(--muted);stroke-width:1.4;"/>
+<path d="M80 348L80 256" class="ln" style="stroke:var(--muted);stroke-width:1.4;"/>
+<text x="74" y="266" class="t t-xs t-m" text-anchor="end">3 s</text>
+<text x="74" y="352" class="t t-xs t-m" text-anchor="end">0</text>
+<text x="80.0" y="364" class="t t-xs t-m" text-anchor="middle">0</text>
+<text x="176.0" y="364" class="t t-xs t-m" text-anchor="middle">2</text>
+<text x="272.0" y="364" class="t t-xs t-m" text-anchor="middle">4</text>
+<text x="368.0" y="364" class="t t-xs t-m" text-anchor="middle">6</text>
+<text x="464.0" y="364" class="t t-xs t-m" text-anchor="middle">8</text>
+<text x="560.0" y="364" class="t t-xs t-m" text-anchor="middle">10</text>
+<path d="M80.0 88L176.0 142.66666666666666L176.0 88L272.0 142.66666666666666L272.0 88L368.0 142.66666666666666L368.0 88L464.0 142.66666666666666L464.0 88L560.0 142.66666666666666" class="ln" style="stroke:var(--accent);stroke-width:2.4;fill:none;"/>
+<path d="M176.0 170L176.0 84" class="ln" style="stroke:var(--good);stroke-width:1.4;stroke-dasharray:3 3;"/>
+<text x="176.0" y="84" class="t t-xs t-b" text-anchor="middle" style="fill:var(--good)">alimenta</text>
+<path d="M272.0 170L272.0 84" class="ln" style="stroke:var(--good);stroke-width:1.4;stroke-dasharray:3 3;"/>
+<text x="272.0" y="84" class="t t-xs t-b" text-anchor="middle" style="fill:var(--good)">alimenta</text>
+<path d="M368.0 170L368.0 84" class="ln" style="stroke:var(--good);stroke-width:1.4;stroke-dasharray:3 3;"/>
+<text x="368.0" y="84" class="t t-xs t-b" text-anchor="middle" style="fill:var(--good)">alimenta</text>
+<path d="M464.0 170L464.0 84" class="ln" style="stroke:var(--good);stroke-width:1.4;stroke-dasharray:3 3;"/>
+<text x="464.0" y="84" class="t t-xs t-b" text-anchor="middle" style="fill:var(--good)">alimenta</text>
+<path d="M80.0 266L128.0 293.3333333333333L128.0 266L272.0 348" class="ln" style="stroke:var(--accent);stroke-width:2.4;fill:none;"/>
+<text x="132.0" y="258" class="t t-xs t-b" text-anchor="start" style="fill:var(--good)">última vez que alimenta</text>
+<path d="M128.0 348L128.0 262" class="ln" style="stroke:var(--good);stroke-width:1.4;stroke-dasharray:3 3;"/>
+<circle cx="272.0" cy="348" r="5" style="fill:var(--warm);stroke:var(--warm);stroke-width:1;"/>
+<text x="280.0" y="338" class="t t-xs t-b" text-anchor="start" style="fill:var(--warm)">llega a 0: reinicio</text>
+<path d="M272.0 348L272.0 266L560.0 266" class="ln" style="stroke:var(--muted);stroke-width:1.6;fill:none;stroke-dasharray:4 4;"/>
+<text x="416.0" y="286" class="t t-xs t-m" text-anchor="middle">arranca de nuevo (setup)</text>
+<rect x="620" y="44" width="220" height="326" rx="8" class="caja" style="fill:var(--card);stroke:var(--line);"/>
+<text x="634" y="66" class="t t-s t-b" text-anchor="start">Vigilantes del ESP32</text>
+<rect x="634" y="84" width="192" height="74" rx="8" class="caja" style="fill:var(--card);stroke:var(--line);stroke-width:1.6;"/>
+<text x="646" y="106" class="t t-s t-b t-mono" text-anchor="start">RTC_WDT</text>
+<text x="646" y="126" class="t t-xs t-m" text-anchor="start">el arranque: vigila desde el</text>
+<text x="646" y="140" class="t t-xs t-m" text-anchor="start">encendido hasta app_main</text>
+<rect x="634" y="174" width="192" height="74" rx="8" class="caja" style="fill:var(--card);stroke:var(--line);stroke-width:1.6;"/>
+<text x="646" y="196" class="t t-s t-b t-mono" text-anchor="start">IWDT</text>
+<text x="646" y="216" class="t t-xs t-m" text-anchor="start">interrupciones bloqueadas</text>
+<text x="646" y="230" class="t t-xs t-m" text-anchor="start">mucho tiempo → pánico/reinicio</text>
+<rect x="634" y="264" width="192" height="74" rx="8" class="caja" style="fill:var(--accent-soft);stroke:var(--accent);stroke-width:1.6;"/>
+<text x="646" y="286" class="t t-s t-b t-mono" text-anchor="start">TWDT</text>
+<text x="646" y="306" class="t t-xs t-m" text-anchor="start">tareas que no ceden la</text>
+<text x="646" y="320" class="t t-xs t-m" text-anchor="start">CPU o no alimentan al perro</text>
+<text x="20" y="408" class="t t-xs t-m" text-anchor="start">Regla: alimenta al perro solo desde el código que prueba que todo va bien.</text>
+</svg></div><figcaption><b>El perro guardián.</b> Arriba, un programa sano alimenta al contador antes de que llegue a cero. Abajo, el programa se cuelga a los 5 s, deja de alimentarlo, llega a cero y el chip se reinicia. A la derecha, los tres vigilantes del ESP32.</figcaption></figure><div class="prose"><p>El ESP32 tiene varios vigilantes. El <b>de arranque</b> (RTC WDT, <i>real-time clock watchdog timer</i>, el perro guardián del bloque de reloj de tiempo real) cubre desde el encendido. El <b>de interrupciones</b> (<i>interrupt watchdog</i>, IWDT) reinicia el chip si las interrupciones quedan bloqueadas demasiado tiempo, por ejemplo por una sección crítica excesiva. El <b>de tareas</b> (<i>task watchdog</i>, TWDT) vigila que las tareas de FreeRTOS cedan la CPU y alimenten al perro. En Arduino-ESP32 el TWDT vigila por omisión la tarea de inactividad, y puedes sumar tu propio código con <code>esp_task_wdt_add</code> y <code>esp_task_wdt_reset</code>. La regla: <b>se alimenta al perro solo desde el código que prueba que todo funciona</b>, nunca desde una ISR ni desde un temporizador que sigue vivo aunque el programa esté colgado, porque eso lo vuelve inútil.</p></div></section>
+<section><h2>El programa del capítulo</h2><div class="prose"><p>El monitor de plantas atiende el botón por interrupción, marca un tic de un segundo con un temporizador y alimenta al perro en cada vuelta del bucle. Conserva del capítulo 2 la lectura de la humedad (ahora una vez por tic) y deja de lado el brillo con PWM: el LED vuelve a ser digital para marcar el segundo. Para ver el watchdog actuar, a la quinta pulsación el programa se cuelga a propósito.</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">// embebidos/cap03/sketch.ino: el monitor de plantas, capitulo 3</span>
+<span class="ln">#include &lt;esp_task_wdt.h&gt;</span>
+<span class="ln"></span>
+<span class="ln">const int LED = 2;</span>
+<span class="ln">const int BOTON = 14;</span>
+<span class="ln">const int HUMEDAD = 34;          // el potenciometro del capitulo 2</span>
+<span class="ln">const int CRUDO_SECO = 3200;     // calibracion del capitulo 2</span>
+<span class="ln">const int CRUDO_MOJADO = 1400;</span>
+<span class="ln">const unsigned long REBOTE_MS = 50;</span>
+<span class="ln"></span>
+<span class="ln">portMUX_TYPE mux = portMUX_INITIALIZER_UNLOCKED;</span>
+<span class="ln">volatile uint32_t flancos = 0;        // todos los flancos de bajada (con rebotes)</span>
+<span class="ln">volatile uint32_t pulsaciones = 0;    // los que pasan el filtro de tiempo</span>
+<span class="ln">volatile uint32_t ultimoMs = 0;</span>
+<span class="ln">volatile bool ticListo = false;</span>
+<span class="ln">hw_timer_t *tic = nullptr;</span>
+<span class="ln"></span>
+<span class="ln">void IRAM_ATTR alBoton() {</span>
+<span class="ln">  uint32_t ahora = millis();</span>
+<span class="ln">  portENTER_CRITICAL_ISR(&amp;mux);</span>
+<span class="ln">  flancos++;</span>
+<span class="ln">  if (ahora - ultimoMs &gt; REBOTE_MS) { pulsaciones++; ultimoMs = ahora; }</span>
+<span class="ln">  portEXIT_CRITICAL_ISR(&amp;mux);</span>
+<span class="ln">}</span>
+<span class="ln"></span>
+<span class="ln">void IRAM_ATTR alTic() { ticListo = true; }   // solo sube una bandera</span>
+<span class="ln"></span>
+<span class="ln">float humedadPct(int crudo) {</span>
+<span class="ln">  float p = (CRUDO_SECO - crudo) * 100.0f / (CRUDO_SECO - CRUDO_MOJADO);</span>
+<span class="ln">  return constrain(p, 0.0f, 100.0f);</span>
+<span class="ln">}</span>
+<span class="ln"></span>
+<span class="ln">void setup() {</span>
+<span class="ln">  Serial.begin(115200);</span>
+<span class="ln">  pinMode(LED, OUTPUT);</span>
+<span class="ln">  pinMode(BOTON, INPUT_PULLUP);</span>
+<span class="ln">  analogReadResolution(12);</span>
+<span class="ln">  analogSetPinAttenuation(HUMEDAD, ADC_11db);</span>
+<span class="ln">  attachInterrupt(digitalPinToInterrupt(BOTON), alBoton, FALLING);</span>
+<span class="ln"></span>
+<span class="ln">#if ESP_ARDUINO_VERSION_MAJOR &gt;= 3</span>
+<span class="ln">  tic = timerBegin(1000000);                    // 1 MHz</span>
+<span class="ln">  timerAttachInterrupt(tic, &amp;alTic);</span>
+<span class="ln">  timerAlarm(tic, 1000000, true, 0);            // cada 1 s, con recarga</span>
+<span class="ln">  esp_task_wdt_config_t cfg = { .timeout_ms = 3000, .idle_core_mask = 0, .trigger_panic = true };</span>
+<span class="ln">  if (esp_task_wdt_reconfigure(&amp;cfg) != ESP_OK) esp_task_wdt_init(&amp;cfg);</span>
+<span class="ln">#else</span>
+<span class="ln">  tic = timerBegin(0, 80, true);                // 80 MHz / 80 = 1 MHz</span>
+<span class="ln">  timerAttachInterrupt(tic, &amp;alTic, true);</span>
+<span class="ln">  timerAlarmWrite(tic, 1000000, true);</span>
+<span class="ln">  timerAlarmEnable(tic);</span>
+<span class="ln">  esp_task_wdt_init(3, true);</span>
+<span class="ln">#endif</span>
+<span class="ln">  esp_task_wdt_add(NULL);                       // vigila esta tarea (loop)</span>
+<span class="ln">  Serial.println("Monitor de plantas: capitulo 3");</span>
+<span class="ln">}</span>
+<span class="ln"></span>
+<span class="ln">void loop() {</span>
+<span class="ln">  esp_task_wdt_reset();                         // el perro se alimenta aqui</span>
+<span class="ln"></span>
+<span class="ln">  if (ticListo) {</span>
+<span class="ln">    ticListo = false;</span>
+<span class="ln">    digitalWrite(LED, !digitalRead(LED));       // el LED hace un tic por segundo</span>
+<span class="ln">    portENTER_CRITICAL(&amp;mux);</span>
+<span class="ln">    uint32_t f = flancos, p = pulsaciones;</span>
+<span class="ln">    portEXIT_CRITICAL(&amp;mux);</span>
+<span class="ln">    Serial.printf("flancos=%lu pulsaciones=%lu humedad=%.1f %%\n", (unsigned long)f, (unsigned long)p, humedadPct(analogRead(HUMEDAD)));</span>
+<span class="ln">  }</span>
+<span class="ln"></span>
+<span class="ln">  if (pulsaciones &gt;= 5) {</span>
+<span class="ln">    Serial.println("Me cuelgo a proposito: el watchdog me reiniciara en 3 s");</span>
+<span class="ln">    while (true) { delay(100); }                // no vuelve a alimentar al perro</span>
+<span class="ln">  }</span>
+<span class="ln">}</span></code></pre><button type="button" class="ver-todo" aria-expanded="false">Ver las 74 líneas</button><button type="button" class="copiar copiar-todo">Copiar</button></div></div><div class="practica"><div class="practica-title"><span class="tag">En el navegador</span><h3>Cuenta pulsaciones por interrupción, mira los rebotes que entran y provoca un reinicio del watchdog</h3></div><p>Parte del proyecto de Wokwi del capítulo 2 (el botón <code>btn1</code> ya está en el GPIO 14).</p><ol class="steps"><li><span>Pega el programa del capítulo en <code>sketch.ino</code> y ejecútalo. El LED del GPIO 2 cambia cada segundo y la consola imprime una línea por segundo.</span></li><li><span>Gira un poco la perilla del potenciómetro y mira cómo cambia <code>humedad</code> en cada línea. Presiona el botón con el ratón una vez y mira <code>flancos</code> y <code>pulsaciones</code> en la siguiente línea. Repite unas cuantas veces: <code>flancos</code> crece más que <code>pulsaciones</code> porque el simulador genera rebotes y cada uno dispara la ISR; el filtro de 50 ms deja pasar uno por pulsación.</span></li><li><span>Agrega <code>"bounce": "0"</code> al botón en <code>diagram.json</code> y repite: ahora <code>flancos</code> y <code>pulsaciones</code> coinciden.</span></li><li><span>Presiona el botón cinco veces. El programa imprime «Me cuelgo a proposito», el LED deja de cambiar y, unos 3 s después, el watchdog reinicia el chip: en la consola aparece el mensaje de reinicio y el programa arranca de nuevo con los contadores en cero.</span></li><li><span>Cambia <code>REBOTE_MS</code> a 1 y repite el paso 2: más rebotes cuentan como pulsaciones.</span></li></ol><p><b>Qué observar:</b> el programa nunca pierde una pulsación aunque el <code>loop()</code> esté ocupado, y el reinicio por watchdog devuelve al sistema a un estado conocido. El número exacto de flancos extra varía de una ejecución a otra.</p></div><div class="ml"><b>En la práctica</b><p><b>Dónde vive esto hoy.</b> Un teclado de computador avisa por interrupción cada tecla; una tarjeta de red avisa cuando llegó un paquete; un router reinicia solo cuando se cuelga gracias a su watchdog. En una ISR bien escrita, la única diferencia entre un sistema fiable y uno que «a veces falla» suele ser una variable compartida sin proteger o un perro guardián que nadie configuró.</p></div></section>
+<section><h2>La idea clave</h2><div class="prose"><p>Una interrupción responde al mundo sin esperar: el hardware avisa, la CPU suspende lo que hace, ejecuta una rutina de servicio y vuelve. Esa rutina corre con el programa principal congelado, así que debe ser corta, estar en IRAM y limitarse a anotar un dato. Las variables que comparte con el programa principal son <code>volatile</code> y se protegen con secciones críticas, porque <code>contador++</code> son tres pasos y una interrupción puede caer en medio. Los temporizadores cuentan el tiempo en hardware, sin gastar CPU, y el perro guardián reinicia el chip si el programa deja de demostrar que está vivo. Una interrupción responde al mundo sin esperar; la ISR hace lo mínimo y deja el resto al programa principal.</p></div></section>
+<section><h2>Pruébate</h2><div class="quiz"><h3>Pruébate</h3><details><summary>Un pulso de 2 ms llega a un programa que lee el pin cada 10 ms. ¿Qué probabilidad tiene de ser visto y cómo se arregla?</summary><p>Se ve solo si una lectura cae dentro de los 2 ms: 2 / 10 = 20 % de las veces. Se arregla con una interrupción por flanco.</p></details><details><summary>¿Por qué una ISR no debe llamar a <code>Serial.print</code> ni a <code>delay</code>?</summary><p>Porque pueden bloquear o esperar, y mientras la ISR corre el programa principal (y otras interrupciones) están detenidos. La ISR anota un dato y el <code>loop()</code> lo imprime.</p></details><details><summary>¿Qué problema resuelve <code>volatile</code> y cuál no?</summary><p>Evita que el compilador guarde en un registro una variable que cambia por fuera del flujo normal; no hace atómico un <code>contador++</code>, que sigue siendo leer, sumar y escribir.</p></details><details><summary>La tarea lee <code>contador = 5</code>; antes de escribir, la ISR lo sube a 6. ¿Qué valor queda al final y qué debía quedar?</summary><p>Queda 6 y debía quedar 7: la tarea escribe 5 + 1 = 6 con su lectura vieja.</p></details><details><summary>Un temporizador a 1 MHz tiene la alarma en 500 y la ISR dura 20 µs. ¿Cuántas interrupciones por segundo y qué carga de CPU?</summary><p>El periodo es 500 µs, así que 2.000 interrupciones por segundo; la carga es 20 / 500 = 4 %.</p></details><details><summary>¿Cuándo se desborda <code>millis()</code> y por qué la resta <code>ahora - ultimo</code> sigue funcionando?</summary><p>A los 49,7 días (32 bits en milisegundos); con enteros sin signo la resta da la diferencia correcta aunque el contador haya dado la vuelta.</p></details><details><summary>Un programa se cuelga y el watchdog tiene un plazo de 3 s. Si la última alimentación fue a los 4 s, ¿cuándo se reinicia el chip?</summary><p>A los 7 s.</p></details></div></section>
+<section><h2>Para investigar</h2><div class="investiga"><h3>Para investigar</h3><p class="hint">Estas preguntas no se responden en el capítulo: búscalas por tu cuenta.</p><ol><li>¿Qué es la inversión de prioridades y cómo puede un mutex de FreeRTOS provocarla?<small>Pista: busca «priority inversion Mars Pathfinder».</small></li><li>¿Qué diferencia hay entre una sección crítica con spinlock y desactivar todas las interrupciones?<small>Pista: busca «ESP32 portENTER_CRITICAL spinlock dual core».</small></li><li>¿Cómo se hace una cola de eventos entre una ISR y una tarea con <code>xQueueSendFromISR</code>?<small>Pista: busca «FreeRTOS xQueueSendFromISR ESP32».</small></li><li>¿Qué periférico del ESP32 captura flancos externos con una marca de tiempo y cómo se mide con él la frecuencia de una señal?<small>Pista: busca «ESP32 input capture timestamp edge frequency measurement».</small></li><li>¿Qué causas de reinicio distingue el ESP32 y cómo se lee la razón del último reinicio?<small>Pista: busca «esp_reset_reason ESP32».</small></li></ol></div></section>
+<section><h2>Para saber más</h2><div class="vids"><span>Para saber más</span><a class="vid" href="https://docs.espressif.com/projects/arduino-esp32/en/latest/api/timer.html" target="_blank" rel="noopener">Arduino-ESP32: interrupciones de GPIO y temporizadores <small><code>timerBegin</code> y <code>timerAlarm</code>, en inglés</small></a><a class="vid" href="https://docs.espressif.com/projects/esp-idf/en/v5.3/esp32/api-reference/system/wdts.html" target="_blank" rel="noopener">ESP-IDF: watchdogs <small>IWDT, TWDT y su configuración, en inglés</small></a><a class="vid" href="https://docs.espressif.com/projects/esp-idf/en/v5.3/esp32/api-reference/system/intr_alloc.html" target="_blank" rel="noopener">ESP-IDF: manejo de interrupciones <small>niveles y la matriz de interrupciones, en inglés</small></a><a class="vid" href="https://docs.wokwi.com/guides/esp32" target="_blank" rel="noopener">Wokwi: ESP32 <small>qué simula y qué no, en inglés</small></a></div></section>
+<label class="got"><input type="checkbox" id="got"> Lo tengo claro</label>
+<nav class="pager" id="pager" aria-label="Capítulo anterior y siguiente"></nav>
+</main>
+</div>
+<footer><span>Generado, editado y curado por <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">Alexander A. Ramírez M.</a></span><span>El contenido se comparte bajo la licencia <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.es" target="_blank" rel="noopener">CC BY-SA 4.0, Atribución/Reconocimiento-CompartirIgual 4.0 Internacional</a>.</span><span>© 2002–<span data-anio>2026</span> Alexander A. Ramírez M. · <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">LinkedIn</a> · <a href="https://github.com/aaramirez" target="_blank" rel="noopener">GitHub</a></span><script>document.querySelectorAll('[data-anio]').forEach(function (e) { e.textContent = new Date().getFullYear(); });</script></footer>
+</div>
+<script src="assets/lab.js"></script>
+<script>
+(function(){
+  var raiz=document.querySelector('[id="03-lab-1"]');
+  function $(id){return raiz.querySelector('#e3l1-'+id);}
+  function color(n){return getComputedStyle(raiz).getPropertyValue(n).trim()||'#2a4fd6';}
+  function nf(n){return String(n).replace(/\B(?=(\d{3})+(?!\d))/g,'.');}
+  /*CORE*/
+  function azar(s){var a=s>>>0;return function(){a=(a+0x6D2B79F5)>>>0;var t=a;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return((t^(t>>>14))>>>0)/4294967296;};}
+  // pos: 1 antes de leer, 2 tras leer, 3 tras sumar, 4 tras escribir. 0 = ninguna
+  function incremento(mem,pos,protegido){
+    var reg,isrHecha=false,pasos=[];
+    function isr(){mem=mem+1;isrHecha=true;}
+    if(pos===1&&!protegido)isr();
+    reg=mem;                        // leer
+    if(pos===2&&!protegido)isr();
+    reg=reg+1;                      // sumar
+    if(pos===3&&!protegido)isr();
+    mem=reg;                        // escribir
+    if(pos>=1&&(protegido||pos===4)&&!isrHecha)isr();
+    return {mem:mem,isr:pos>0};
+  }
+  /*FIN CORE*/
+  var rnd=azar(7),esp=0,mem=0,ult=null;
+  function pos(){var f=+$('pos').value;return f===0?1+Math.floor(rnd()*4):f;}
+  function uno(forzar){
+    var p=+$('p').value/100,hay=forzar||rnd()<p,ps=hay?pos():0;
+    var antes=mem,r=incremento(mem,ps,$('cs').checked);
+    mem=r.mem;esp+=1+(r.isr?1:0);ult={ps:ps,antes:antes,despues:mem,prot:$('cs').checked};
+  }
+  function dibujar(){
+    var cv=$('c'),cx=cv.getContext('2d');
+    var mu=color('--muted'),ln=color('--line'),ac=color('--accent'),wa=color('--warm'),go=color('--good'),card=color('--card'),ink=color('--ink');
+    cx.fillStyle=card;cx.fillRect(0,0,700,190);cx.font='12px sans-serif';
+    var nom=['leer','sumar','escribir'],x0=60,w=130,g=40;
+    cx.fillStyle=mu;cx.fillText('Tarea',8,60);cx.fillText('ISR',8,140);
+    for(var i=0;i<3;i++){var x=x0+i*(w+g);cx.fillStyle=card;cx.strokeStyle=go;cx.lineWidth=2;cx.strokeRect(x,36,w,40);cx.fillStyle=ink;cx.textAlign='center';cx.fillText((i+1)+'. '+nom[i],x+w/2,61);cx.textAlign='start';}
+    if(!ult){cx.fillStyle=mu;cx.fillText('Pulsa «Un incremento paso a paso».',x0,150);return;}
+    if(ult.ps>0){
+      var gx=[x0-14,x0+w+g/2,x0+2*w+1.5*g,x0+3*w+2*g+14][ult.ps-1];
+      cx.fillStyle=ult.prot?mu:wa;cx.strokeStyle=cx.fillStyle;cx.lineWidth=2;
+      var ix=ult.prot?x0+3*w+2*g+14:gx;
+      cx.fillRect(Math.min(ix-30,610),110,64,36);cx.fillStyle=card;cx.textAlign='center';cx.fillText('contador++',Math.min(ix-30,610)+32,132);cx.textAlign='start';
+      cx.strokeStyle=ult.prot?mu:wa;cx.setLineDash([4,3]);cx.beginPath();cx.moveTo(Math.min(ix-30,610)+32,110);cx.lineTo(Math.min(ix-30,610)+32,80);cx.stroke();cx.setLineDash([]);
+      cx.fillStyle=ult.prot?mu:wa;cx.fillText(ult.prot?'esperó hasta que terminó el incremento':'cayó en medio',Math.max(10,Math.min(ix-80,470)),170);
+    }else{cx.fillStyle=mu;cx.fillText('Sin interrupción en este incremento.',x0,150);}
+    cx.fillStyle=ink;cx.fillText('contador: '+ult.antes+' → '+ult.despues,x0+3*w+3*g-20,25);
+  }
+  function texto(){
+    $('n-e').textContent=nf(esp);$('n-r').textContent=nf(mem);$('n-p').textContent=nf(esp-mem);
+    var perd=esp-mem,t;
+    if(esp===0)t='Cada incremento de la tarea son tres pasos. Si la interrupción cae entre «leer» y «escribir», su cuenta se pisa.';
+    else if(perd===0)t=$('cs').checked?'<b class="ok">Sin pérdidas:</b> la sección crítica hace que la interrupción espere al final del incremento.':'Hasta ahora no se ha perdido ninguna cuenta; sube la frecuencia de interrupciones y repite.';
+    else t='<b class="warn">Se perdieron '+nf(perd)+' cuentas</b> de '+nf(esp)+': la tarea escribió un valor calculado con una lectura vieja. Marca la sección crítica y repite.';
+    $('out').innerHTML='<span>'+t+'</span>';
+    $('p-o').textContent=$('p').value;
+    $('pos-o').textContent=['al azar','antes de leer','tras leer','tras sumar','tras escribir'][+$('pos').value];
+  }
+  function todo(){texto();dibujar();}
+  $('uno').addEventListener('click',function(){uno(true);todo();});
+  $('mil').addEventListener('click',function(){for(var i=0;i<1000;i++)uno(false);todo();});
+  $('reset').addEventListener('click',function(){rnd=azar(7);esp=0;mem=0;ult=null;todo();});
+  ['p','pos','cs'].forEach(function(id){$(id).addEventListener('input',texto);$(id).addEventListener('change',texto);});
+  todo();
+  if(window.MutationObserver)new MutationObserver(dibujar).observe(document.documentElement,{attributes:true});
+})();
+</script>
+<script>
+(function(){
+  var raiz=document.querySelector('[id="03-lab-2"]');
+  function $(id){return raiz.querySelector('#e3l2-'+id);}
+  function color(n){return getComputedStyle(raiz).getPropertyValue(n).trim()||'#2a4fd6';}
+  function nf(n,d){var s=n.toFixed(d).split('.');s[0]=s[0].replace(/\B(?=(\d{3})+(?!\d))/g,'.');return s.join(',');}
+  /*CORE*/
+  function carga(alarmaUs,isrUs){return {f:1e6/alarmaUs,carga:Math.min(1,isrUs/alarmaUs)};}
+  // segmentos [t0,v0,t1,v1] de la cuenta atrás y lista de reinicios
+  function watchdog(plazo,cada,cuelga,T){
+    var segs=[],rein=[],t=0,ult=0,base=0,colgado=false,prox=cada;
+    while(t<T-1e-9){
+      var vence=ult+plazo,feed=colgado?Infinity:prox,hang=(cuelga&&!colgado)?base+5:Infinity;
+      var sig=Math.min(vence,feed,hang,T);
+      segs.push([t,plazo-(t-ult),sig,plazo-(sig-ult)]);
+      t=sig;if(t>=T-1e-9)break;
+      if(vence<=Math.min(feed,hang)){rein.push(t);ult=t;base=t;colgado=false;prox=t+cada;}
+      else if(hang<=feed){colgado=true;}
+      else{ult=t;prox=t+cada;}
+    }
+    return {segs:segs,rein:rein};
+  }
+  /*FIN CORE*/
+  function alarma(){return Math.round(Math.pow(10,+$('a').value));}
+  function dib(){
+    var cv=$('c'),cx=cv.getContext('2d');
+    var mu=color('--muted'),ln=color('--line'),ac=color('--accent'),wa=color('--warm'),go=color('--good'),card=color('--card');
+    var W=700,H=200,m=40,r=14,T=20,pl=+$('w').value;
+    cx.fillStyle=card;cx.fillRect(0,0,W,H);cx.font='10px sans-serif';
+    function X(t){return m+t/T*(W-m-r);}function Y(v){return 20+(1-v/pl)*(H-60);}
+    cx.strokeStyle=ln;cx.fillStyle=mu;
+    for(var t=0;t<=T;t+=5){cx.beginPath();cx.moveTo(X(t),14);cx.lineTo(X(t),H-30);cx.stroke();cx.fillText(t+' s',X(t)-8,H-14);}
+    cx.fillText(pl+' s',6,Y(pl)+4);cx.fillText('0',24,Y(0)+4);
+    var res=watchdog(pl,+$('f').value,$('h').checked,T);
+    cx.strokeStyle=ac;cx.lineWidth=2;cx.beginPath();
+    res.segs.forEach(function(s){cx.moveTo(X(s[0]),Y(Math.max(0,s[1])));cx.lineTo(X(s[2]),Y(Math.max(0,s[3])));});cx.stroke();
+    cx.fillStyle=wa;res.rein.forEach(function(t){cx.beginPath();cx.arc(X(t),Y(0),5,0,7);cx.fill();cx.fillText('reinicio',X(t)-18,Y(0)-10);});
+    if($('h').checked){cx.strokeStyle=wa;cx.setLineDash([4,3]);cx.beginPath();cx.moveTo(X(5),14);cx.lineTo(X(5),H-30);cx.stroke();cx.setLineDash([]);cx.fillStyle=wa;cx.fillText('se cuelga',X(5)+4,26);}
+    return res;
+  }
+  function todo(){
+    var a=alarma(),d=+$('d').value,c=carga(a,d);
+    $('a-o').textContent=nf(a,0)+' µs';$('d-o').textContent=d+' µs';
+    var t='Alarma cada '+nf(a,0)+' µs: <b>'+nf(c.f,c.f<10?2:0)+' interrupciones por segundo</b>. Cada ISR de '+d+' µs ocupa la CPU el <b>'+nf(c.carga*100,1)+' %</b> del tiempo. ';
+    if(d>=a)t+='<b class="warn">La ISR dura más que el periodo: la CPU no hace otra cosa que atender interrupciones y el programa principal se muere de hambre.</b>';
+    else if(c.carga>0.2)t+='<b class="warn">Más de una quinta parte de la CPU se va en la ISR.</b>';
+    else t+='<b class="ok">Carga razonable.</b>';
+    $('o1').innerHTML='<span>'+t+'</span>';
+    var pl=+$('w').value,f=+$('f').value;$('w-o').textContent=pl+' s';$('f-o').textContent=nf(f,1)+' s';
+    var res=dib(),u;
+    if(f>=pl)u='<b class="warn">Se alimenta cada '+nf(f,1)+' s con un plazo de '+pl+' s: el perro vence antes de la siguiente alimentación y el chip se reinicia aunque nada esté colgado.</b>';
+    else if(!$('h').checked)u='<b class="ok">Sano:</b> alimentado cada '+nf(f,1)+' s con un plazo de '+pl+' s, nunca se reinicia.';
+    else u='El programa se cuelga a los 5 s y deja de alimentarlo: el chip se reinicia '+pl+' s después de la última alimentación y vuelve a arrancar ('+res.rein.length+' reinicio'+(res.rein.length===1?'':'s')+' en 20 s).';
+    $('o2').innerHTML='<span>'+u+'</span>';
+  }
+  ['a','d','w','f','h'].forEach(function(id){$(id).addEventListener('input',todo);$(id).addEventListener('change',todo);});
+  todo();
+  if(window.MutationObserver)new MutationObserver(todo).observe(document.documentElement,{attributes:true});
+})();
+</script>
+</body>
+</html>

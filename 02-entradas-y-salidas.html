@@ -1,0 +1,902 @@
+<!doctype html>
+<html lang="es">
+<head>
+<!-- Google Tag Manager -->
+<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+})(window,document,'script','dataLayer','GTM-KX76XF8R');</script>
+<!-- End Google Tag Manager -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Entradas y salidas · Sistemas embebidos e IoT · Sistemas embebidos e IoT</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="Computadores pequeños que miden y actúan sobre el mundo: microcontroladores, entradas y salidas, interrupciones, tiempo real, sensores, energía, los buses I2C y SPI, MQTT y LoRa, seguridad y actualizaciones remotas, de la placa a la nube.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;600&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400;1,8..60,600&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous" referrerpolicy="no-referrer">
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<!-- Google Tag Manager (noscript) -->
+<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-KX76XF8R"
+height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+<!-- End Google Tag Manager (noscript) -->
+<div class="wrap" data-page="entradas-y-salidas">
+<header class="topbar"><a class="brand" href="index.html">Sistemas embebidos e <b>IoT</b></a><span class="eyebrow">Curso visual e interactivo · Computación</span><a class="al-sitio" href="https://aaramirez.github.io/">← Todos los cursos</a></header>
+<div class="layout">
+<nav class="toc" id="toc" aria-label="Ruta de aprendizaje"></nav>
+<main>
+<header class="page-head"><span class="num">CAPÍTULO 02 DE 11</span><h1>Entradas y salidas: GPIO, ADC y PWM</h1><p class="lede">Para el programa, el mundo físico es un conjunto de direcciones de memoria: escribir en una sube un pin y leer otra mide un voltaje. Este capítulo baja desde digitalWrite hasta los registros del ESP32, y recorre las tres formas en que un microcontrolador toca el mundo: las entradas y salidas digitales (los GPIO) con sus resistencias de pull-up y el rebote de los botones, el conversor analógico-digital (ADC) que traduce un voltaje en un número, y la modulación por ancho de pulso (PWM) que simula un voltaje intermedio con pulsos. Cierra con los límites eléctricos de un pin y con la segunda pieza del monitor de plantas: el sensor de humedad del suelo, con su calibración.</p></header>
+<p class="aviso-curado" role="note">El material de Computación está en proceso de curado: puede tener errores.</p>
+<section><div class="prose"><p><b>El hilo del curso.</b> El monitor de plantas de <a href="01-que-es-un-sistema-embebido.html">el capítulo 1</a> solo parpadeaba. Aquí gana sus primeros sentidos y su primera forma de comunicarse sin pantalla: el <b>sensor de humedad del suelo</b> en el GPIO 34 (<i>General Purpose Input/Output</i>, pin de entrada y salida de propósito general), un <b>botón</b> en el GPIO 14 y el <b>LED de estado</b> del GPIO 2, que ahora puede regular su brillo con PWM. Parte del proyecto de Wokwi del capítulo 1 y de la carpeta <code>embebidos/cap01</code>.</p></div></section>
+<section><h2>Registros mapeados en memoria: escribir en una dirección enciende un pin</h2><div class="analogia"><b>Imagínalo así</b><p>En la pared de una casa hay un panel con interruptores numerados. Quien lo usa no necesita saber cómo está hecha la instalación eléctrica: sube el interruptor 17 y la luz de la cocina se enciende. Para el procesador, los <b>registros de un periférico</b> son ese panel, y el número del interruptor es una dirección de memoria.</p></div><div class="prose"><p>Un <b>registro</b> (<i>register</i>) es una posición de memoria con un efecto físico. Ya vimos en el capítulo 1 que el ESP32 reserva una región del espacio de direcciones para los periféricos. El bloque del GPIO empieza en <code>0x3FF44000</code> (según <code>soc/reg_base.h</code> de ESP-IDF, <i>Espressif IoT Development Framework</i>, el entorno de desarrollo oficial del fabricante). Los registros que más importan para los pines 0 a 31 son (según <code>soc/gpio_reg.h</code>):</p><div class="tbl"><table><thead><tr><th>Registro</th><th>Dirección</th><th>Qué hace</th></tr></thead><tbody><tr><td><code>GPIO_OUT_REG</code></td><td><code>0x3FF44004</code></td><td>Nivel de salida de cada pin: un bit por pin</td></tr><tr><td><code>GPIO_OUT_W1TS_REG</code></td><td><code>0x3FF44008</code></td><td>Escribir un 1 en un bit <b>pone</b> (<i>set</i>) ese bit de <code>GPIO_OUT_REG</code> en 1; los ceros no hacen nada</td></tr><tr><td><code>GPIO_OUT_W1TC_REG</code></td><td><code>0x3FF4400C</code></td><td>Escribir un 1 <b>limpia</b> (<i>clear</i>) ese bit; los ceros no hacen nada</td></tr><tr><td><code>GPIO_ENABLE_REG</code></td><td><code>0x3FF44020</code></td><td>Un 1 convierte el pin en salida</td></tr><tr><td><code>GPIO_ENABLE_W1TS_REG</code></td><td><code>0x3FF44024</code></td><td>Un 1 en un bit <b>habilita</b> ese pin como salida; los ceros no hacen nada</td></tr><tr><td><code>GPIO_IN_REG</code></td><td><code>0x3FF4403C</code></td><td>Nivel que el pin lee en este momento: un bit por pin</td></tr></tbody></table></div><p>Las siglas <code>W1TS</code> y <code>W1TC</code> significan <i>write 1 to set</i> y <i>write 1 to clear</i>: escribir uno. En C, el registro es un puntero a un entero <code>volatile</code> (la palabra la explica el capítulo <a href="03-interrupciones-y-temporizadores.html">3</a>; por ahora basta saber que le dice al compilador que no optimice ese acceso porque <b>escribir tiene un efecto</b>). Así se enciende el LED del GPIO 2 sin <code>digitalWrite</code>:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">#define GPIO_ENABLE_REG    (*(volatile uint32_t *)0x3FF44020)</span>
+<span class="ln">#define GPIO_OUT_W1TS_REG  (*(volatile uint32_t *)0x3FF44008)</span>
+<span class="ln">#define GPIO_OUT_W1TC_REG  (*(volatile uint32_t *)0x3FF4400C)</span>
+<span class="ln"></span>
+<span class="ln">GPIO_ENABLE_REG   |= (1u &lt;&lt; 2);   // el GPIO 2 es una salida</span>
+<span class="ln">GPIO_OUT_W1TS_REG  = (1u &lt;&lt; 2);   // lo sube: el LED se enciende</span>
+<span class="ln">GPIO_OUT_W1TC_REG  = (1u &lt;&lt; 2);   // lo baja: el LED se apaga</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Hay dos razones para tener registros de «poner» y de «limpiar» aparte de <code>GPIO_OUT_REG</code>. La primera es la <b>atomicidad</b>: cambiar un solo bit de un registro con <code>GPIO_OUT_REG |= (1u &lt;&lt; 2)</code> son tres pasos (leer, modificar, escribir) y si una interrupción cambia otro bit entre el paso uno y el tres, ese cambio se pierde. Con <code>W1TS</code> basta <b>una sola escritura</b>, que nada puede partir. La segunda es la velocidad: una escritura, no tres. En el chip real hay un detalle más: el pin debe estar conectado a su función de GPIO (la matriz de entradas y salidas y el multiplexor, <code>IO_MUX</code>), cosa que <code>pinMode</code> hace por ti; este fragmento solo muestra qué registros cambian el nivel.</p><p>Las operaciones de bits que vas a ver por todas partes en código embebido:</p><div class="tbl"><table><thead><tr><th>Operación</th><th>C</th><th>Para qué</th></tr></thead><tbody><tr><td>Poner un bit en 1</td><td>`r \</td><td>= (1u &lt;&lt; n)`</td><td>Activar el bit <code>n</code> sin tocar los demás</td></tr><tr><td>Poner un bit en 0</td><td><code>r &amp;= ~(1u &lt;&lt; n)</code></td><td>Apagar el bit <code>n</code></td></tr><tr><td>Invertir un bit</td><td><code>r ^= (1u &lt;&lt; n)</code></td><td>Parpadear</td></tr><tr><td>Leer un bit</td><td><code>(r &gt;&gt; n) &amp; 1u</code></td><td>Saber si el pin <code>n</code> está en alto</td></tr></tbody></table></div></div><div class="lab" id="02-lab-1"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Un registro de GPIO interactivo: enciende bits y mira qué pines cambian en la placa</h3></div><p class="hint">Cada botón numerado es un bit de una máscara de 32 bits (los pines del monitor llevan su nombre: GPIO 2 el LED, 14 el botón, 25 la bomba). Elige una máscara y escríbela en uno de los cinco registros con los botones de abajo. Prueba esto: con la máscara 0x00000004 (bit 2) escribe en <code>GPIO_OUT_W1TS_REG</code> y el LED sigue apagado, porque el pin no es una salida todavía; escribe esa máscara en <code>GPIO_ENABLE_W1TS_REG</code> y luego otra vez en <code>GPIO_OUT_W1TS_REG</code>: el LED enciende; en <code>GPIO_OUT_W1TC_REG</code>, apaga. Con la máscara de los bits 2 y 25 (0x02000004) habilitas y enciendes el LED y la bomba con una sola escritura por registro. Más abajo, <code>GPIO_IN_REG</code> muestra el nivel del GPIO 14: con el botón suelto y sin pull-up, el pin flota y su lectura es impredecible; con el pull-up, lee 1; con el botón presionado, 0.</p><style>
+[id="02-lab-1"] .e2l1-mask{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:4px;max-width:520px}
+[id="02-lab-1"] .e2l1-mask button{display:grid;gap:1px;justify-items:center;padding:4px 0;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink);font:600 .82rem var(--f-mono);cursor:pointer;min-width:0}
+[id="02-lab-1"] .e2l1-mask button small{font:500 .62rem var(--f-display);color:var(--muted);min-height:.8rem}
+[id="02-lab-1"] .e2l1-mask button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--card)}
+[id="02-lab-1"] .e2l1-mask button[aria-pressed="true"] small{color:var(--card)}
+[id="02-lab-1"] .e2l1-mask .e2l1-sp{grid-column:1 / -1;font:600 .72rem var(--f-display);color:var(--muted);margin-top:4px}
+[id="02-lab-1"] .e2l1-fig{margin:0;display:grid;gap:4px}
+[id="02-lab-1"] .e2l1-fig svg{width:100%;max-width:700px;height:auto;display:block}
+[id="02-lab-1"] .e2l1-fig figcaption{font:600 .78rem var(--f-display);color:var(--muted)}
+[id="02-lab-1"] .e2l1-reg{display:flex;flex-wrap:wrap;gap:4px 18px;font:500 .84rem var(--f-mono);color:var(--ink)}
+[id="02-lab-1"] .e2l1-log{margin:0;padding:8px 10px;border-radius:8px;background:var(--paper);border:1px solid var(--line);font:500 .8rem/1.5 var(--f-mono);min-height:3.2em;white-space:pre-wrap}
+[id="02-lab-1"] .opciones .e2l1-chk{display:flex;flex-direction:row;align-items:center;gap:8px;font:500 .84rem var(--f-display);color:var(--muted)}
+</style>
+<div class="e2l1-mask" id="e2l1-mask" role="group" aria-label="Máscara de 32 bits: cada botón es un bit, un pin"></div>
+<div class="e2l1-reg"><span>máscara = <b id="e2l1-hex">0x00000004</b></span></div>
+<div class="btns" id="e2l1-acc" role="group" aria-label="Escribir la máscara en un registro">
+  <button type="button" data-a="en">GPIO_ENABLE_REG = máscara</button>
+  <button type="button" data-a="ens">GPIO_ENABLE_W1TS_REG = máscara</button>
+  <button type="button" data-a="out">GPIO_OUT_REG = máscara</button>
+  <button type="button" data-a="w1ts">GPIO_OUT_W1TS_REG = máscara</button>
+  <button type="button" data-a="w1tc">GPIO_OUT_W1TC_REG = máscara</button>
+  <button type="button" id="e2l1-reset">Reiniciar</button>
+</div>
+<div class="opciones">
+  <label class="e2l1-chk"><input type="checkbox" id="e2l1-pu"> <span>Activar la resistencia de pull-up del GPIO 14</span></label>
+  <label class="e2l1-chk"><input type="checkbox" id="e2l1-bt"> <span>Presionar el botón (GPIO 14 a GND)</span></label>
+</div>
+<figure class="e2l1-fig"><svg id="e2l1-svg" viewBox="0 0 700 215" role="img" aria-label="Estado de los pines del monitor de plantas: el LED en el GPIO 2, el botón en el 14 y el relé de la bomba en el 25"></svg><figcaption>Los pines del monitor y sus registros</figcaption></figure>
+<div class="e2l1-reg"><span>GPIO_ENABLE_REG = <b id="e2l1-r-en"></b></span><span>GPIO_OUT_REG = <b id="e2l1-r-out"></b></span><span>GPIO_IN_REG = <b id="e2l1-r-in"></b></span></div>
+<pre class="e2l1-log" id="e2l1-log" aria-live="polite"></pre>
+<div class="readout texto" id="e2l1-out" aria-live="polite"><span>Cargando…</span></div></div><div class="prose"><p><code>digitalWrite</code> agrega varias capas sobre esa única escritura (elegir el registro según el número de pin, comprobar el pin), así que en los casos donde cada microsegundo cuenta (un protocolo hecho a mano, por ejemplo) se escribe en los registros. Para todo lo demás se usa la biblioteca, que esconde las diferencias entre los modelos de chip.</p></div></section>
+<section><h2>GPIO: entrada, salida, <i>pull-up</i> y <i>pull-down</i></h2><div class="prose"><p>Un pin GPIO es <b>una salida</b> (el programa decide si entrega 3,3 V o 0 V) o <b>una entrada</b> (el programa lee si hay 3,3 V o 0 V). El modo se elige con <code>pinMode(pin, modo)</code> con <code>OUTPUT</code>, <code>INPUT</code>, <code>INPUT_PULLUP</code> o <code>INPUT_PULLDOWN</code>. Una salida normal es <b>push-pull</b> (<i>empujar y jalar</i>): el pin tiene un interruptor hacia 3,3 V y otro hacia GND (<i>ground</i>, tierra o 0 V), y activa uno u otro. Hay otra, la de <b>drenador abierto</b> (<i>open-drain</i>), que solo sabe conectar a GND; la usa el bus I2C (<i>Inter-Integrated Circuit</i>, bus de dos hilos entre chips) del capítulo <a href="07-buses-de-la-placa.html">7</a>.</p></div><div class="analogia"><b>Imagínalo así</b><p>Una entrada sin nada conectado es como una bandera en un mástil sin cuerda: se mueve con el viento (el ruido eléctrico del aire, la mano que se acerca) y no sabes si está arriba o abajo. Una resistencia de <b>pull-up</b> es una cuerda débil que mantiene la bandera arriba; un botón es alguien que la jala hacia abajo cuando presiona. Si nadie jala, la bandera vuelve sola a su sitio.</p></div><div class="prose"><p>Un botón conecta dos puntos o no. Si solo lo conectas entre el pin y GND, cuando está abierto el pin <b>flota</b> (<i>floating</i>): no está conectado a nada y lo que lee el programa es azar. La solución es una <b>resistencia de pull-up</b> (<i>pull-up resistor</i>, resistencia de tiro hacia arriba) que conecta el pin a 3,3 V a través de un valor grande, y deja el pin en alto cuando nadie lo jala. El ESP32 trae una resistencia interna de unos <b>45 kΩ</b> (según la hoja de datos) que se activa con <code>INPUT_PULLUP</code>. Con ella:</p><ul><li>botón <b>suelto</b>: no circula corriente, el pin está a 3,3 V y <code>digitalRead</code> da <code>HIGH</code>;</li><li>botón <b>presionado</b>: el pin se conecta a GND y <code>digitalRead</code> da <code>LOW</code>; por la resistencia circula 3,3 V / 45 kΩ = 73 µA, una corriente despreciable.</li></ul><p>El resultado es de <b>lógica invertida</b>: presionado es <code>LOW</code>. Un <b>pull-down</b> es lo simétrico (la resistencia va a GND y el botón a 3,3 V); en el ESP32 se pide con <code>INPUT_PULLDOWN</code>. Los GPIO 34 a 39 son <b>solo de entrada</b> y no tienen resistencias internas (la hoja de datos lo dice): por eso sirven para los sensores analógicos del monitor, pero no para un botón sin una resistencia externa.</p></div><figure class="fig fig-esquema" id="02-diagrama-1"><div class="lienzo"><svg viewBox="0 0 860 400" style="min-width:760px" role="img" aria-label="Del registro al pin. Cuatro registros de 32 bits del GPIO del ESP32, mostrando el bit 2: GPIO_ENABLE_REG en 0x3FF44020 habilita la salida; GPIO_OUT_W1TS_REG en 0x3FF44008 sube el bit al escribir un uno; GPIO_OUT_W1TC_REG en 0x3FF4400C lo baja al escribir un uno; GPIO_OUT_REG en 0x3FF44004 guarda el nivel de salida. El bit 2 de salida habilitado llega al controlador del pin GPIO 2, que pasa por una resistencia de 220 ohmios al LED." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="f02d1-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="f02d1-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="f02d1-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="f02d1-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="f02d1-k" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker><marker id="f02d1-l" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--line)"/></marker></defs>
+<text x="20" y="24" class="t t-xs t-b t-m" text-anchor="start">DE UNA ESCRITURA EN MEMORIA A UN PIN: LOS REGISTROS DEL GPIO</text>
+<rect x="20" y="40" width="480" height="340" rx="8" class="caja" style="fill:var(--card);stroke:var(--line);"/>
+<text x="34" y="62" class="t t-s t-b" text-anchor="start">Registros del GPIO (cada uno es una dirección de 32 bits)</text>
+<text x="34" y="88" class="t t-s t-b t-mono" text-anchor="start">GPIO_ENABLE_REG</text>
+<text x="34" y="103" class="t t-xs t-m" text-anchor="start">0x3FF44020   1 = el pin es una salida</text>
+<rect x="34" y="110" width="32" height="26" rx="4" class="caja" style="fill:var(--card);stroke:var(--line);stroke-width:1.2;"/>
+<text x="50" y="128" class="t t-s t-b t-mono" text-anchor="middle">0</text>
+<rect x="68" y="110" width="32" height="26" rx="4" class="caja" style="fill:var(--card);stroke:var(--line);stroke-width:1.2;"/>
+<text x="84" y="128" class="t t-s t-b t-mono" text-anchor="middle">0</text>
+<rect x="102" y="110" width="32" height="26" rx="4" class="caja" style="fill:var(--card);stroke:var(--line);stroke-width:1.2;"/>
+<text x="118" y="128" class="t t-s t-b t-mono" text-anchor="middle">0</text>
+<rect x="136" y="110" width="32" height="26" rx="4" class="caja" style="fill:var(--card);stroke:var(--line);stroke-width:1.2;"/>
+<text x="152" y="128" class="t t-s t-b t-mono" text-anchor="middle">0</text>
+<rect x="170" y="110" width="32" height="26" rx="4" class="caja" style="fill:var(--card);stroke:var(--line);stroke-width:1.2;"/>
+<text x="186" y="128" class="t t-s t-b t-mono" text-anchor="middle">0</text>
+<rect x="204" y="110" width="32" height="26" rx="4" class="caja" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:1.6;"/>
+<text x="220" y="128" class="t t-s t-b t-mono" text-anchor="middle">1</text>
+<rect x="238" y="110" width="32" height="26" rx="4" class="caja" style="fill:var(--card);stroke:var(--line);stroke-width:1.2;"/>
+<text x="254" y="128" class="t t-s t-b t-mono" text-anchor="middle">0</text>
+<rect x="272" y="110" width="32" height="26" rx="4" class="caja" style="fill:var(--card);stroke:var(--line);stroke-width:1.2;"/>
+<text x="288" y="128" class="t t-s t-b t-mono" text-anchor="middle">0</text>
+<text x="312" y="128" class="t t-xs t-m" text-anchor="start">… bits 7 a 0</text>
+<text x="34" y="162" class="t t-s t-b t-mono" text-anchor="start">GPIO_OUT_W1TS_REG</text>
+<text x="34" y="177" class="t t-xs t-m" text-anchor="start">0x3FF44008   escribir 1 = poner el bit en 1</text>
+<rect x="34" y="184" width="32" height="26" rx="4" class="caja" style="fill:var(--card);stroke:var(--line);stroke-width:1.2;"/>
+<text x="50" y="202" class="t t-s t-b t-mono" text-anchor="middle">0</text>
+<rect x="68" y="184" width="32" height="26" rx="4" class="caja" style="fill:var(--card);stroke:var(--line);stroke-width:1.2;"/>
+<text x="84" y="202" class="t t-s t-b t-mono" text-anchor="middle">0</text>
+<rect x="102" y="184" width="32" height="26" rx="4" class="caja" style="fill:var(--card);stroke:var(--line);stroke-width:1.2;"/>
+<text x="118" y="202" class="t t-s t-b t-mono" text-anchor="middle">0</text>
+<rect x="136" y="184" width="32" height="26" rx="4" class="caja" style="fill:var(--card);stroke:var(--line);stroke-width:1.2;"/>
+<text x="152" y="202" class="t t-s t-b t-mono" text-anchor="middle">0</text>
+<rect x="170" y="184" width="32" height="26" rx="4" class="caja" style="fill:var(--card);stroke:var(--line);stroke-width:1.2;"/>
+<text x="186" y="202" class="t t-s t-b t-mono" text-anchor="middle">0</text>
+<rect x="204" y="184" width="32" height="26" rx="4" class="caja" style="fill:var(--accent-soft);stroke:var(--accent);stroke-width:1.6;"/>
+<text x="220" y="202" class="t t-s t-b t-mono" text-anchor="middle">1</text>
+<rect x="238" y="184" width="32" height="26" rx="4" class="caja" style="fill:var(--card);stroke:var(--line);stroke-width:1.2;"/>
+<text x="254" y="202" class="t t-s t-b t-mono" text-anchor="middle">0</text>
+<rect x="272" y="184" width="32" height="26" rx="4" class="caja" style="fill:var(--card);stroke:var(--line);stroke-width:1.2;"/>
+<text x="288" y="202" class="t t-s t-b t-mono" text-anchor="middle">0</text>
+<text x="312" y="202" class="t t-xs t-m" text-anchor="start">… bits 7 a 0</text>
+<text x="34" y="236" class="t t-s t-b t-mono" text-anchor="start">GPIO_OUT_W1TC_REG</text>
+<text x="34" y="251" class="t t-xs t-m" text-anchor="start">0x3FF4400C   escribir 1 = poner el bit en 0</text>
+<rect x="34" y="258" width="32" height="26" rx="4" class="caja" style="fill:var(--card);stroke:var(--line);stroke-width:1.2;"/>
+<text x="50" y="276" class="t t-s t-b t-mono" text-anchor="middle">0</text>
+<rect x="68" y="258" width="32" height="26" rx="4" class="caja" style="fill:var(--card);stroke:var(--line);stroke-width:1.2;"/>
+<text x="84" y="276" class="t t-s t-b t-mono" text-anchor="middle">0</text>
+<rect x="102" y="258" width="32" height="26" rx="4" class="caja" style="fill:var(--card);stroke:var(--line);stroke-width:1.2;"/>
+<text x="118" y="276" class="t t-s t-b t-mono" text-anchor="middle">0</text>
+<rect x="136" y="258" width="32" height="26" rx="4" class="caja" style="fill:var(--card);stroke:var(--line);stroke-width:1.2;"/>
+<text x="152" y="276" class="t t-s t-b t-mono" text-anchor="middle">0</text>
+<rect x="170" y="258" width="32" height="26" rx="4" class="caja" style="fill:var(--card);stroke:var(--line);stroke-width:1.2;"/>
+<text x="186" y="276" class="t t-s t-b t-mono" text-anchor="middle">0</text>
+<rect x="204" y="258" width="32" height="26" rx="4" class="caja" style="fill:var(--accent-soft);stroke:var(--accent);stroke-width:1.6;"/>
+<text x="220" y="276" class="t t-s t-b t-mono" text-anchor="middle">1</text>
+<rect x="238" y="258" width="32" height="26" rx="4" class="caja" style="fill:var(--card);stroke:var(--line);stroke-width:1.2;"/>
+<text x="254" y="276" class="t t-s t-b t-mono" text-anchor="middle">0</text>
+<rect x="272" y="258" width="32" height="26" rx="4" class="caja" style="fill:var(--card);stroke:var(--line);stroke-width:1.2;"/>
+<text x="288" y="276" class="t t-s t-b t-mono" text-anchor="middle">0</text>
+<text x="312" y="276" class="t t-xs t-m" text-anchor="start">… bits 7 a 0</text>
+<text x="34" y="310" class="t t-s t-b t-mono" text-anchor="start">GPIO_OUT_REG</text>
+<text x="34" y="325" class="t t-xs t-m" text-anchor="start">0x3FF44004   nivel de salida actual</text>
+<rect x="34" y="332" width="32" height="26" rx="4" class="caja" style="fill:var(--card);stroke:var(--line);stroke-width:1.2;"/>
+<text x="50" y="350" class="t t-s t-b t-mono" text-anchor="middle">0</text>
+<rect x="68" y="332" width="32" height="26" rx="4" class="caja" style="fill:var(--card);stroke:var(--line);stroke-width:1.2;"/>
+<text x="84" y="350" class="t t-s t-b t-mono" text-anchor="middle">0</text>
+<rect x="102" y="332" width="32" height="26" rx="4" class="caja" style="fill:var(--card);stroke:var(--line);stroke-width:1.2;"/>
+<text x="118" y="350" class="t t-s t-b t-mono" text-anchor="middle">0</text>
+<rect x="136" y="332" width="32" height="26" rx="4" class="caja" style="fill:var(--card);stroke:var(--line);stroke-width:1.2;"/>
+<text x="152" y="350" class="t t-s t-b t-mono" text-anchor="middle">0</text>
+<rect x="170" y="332" width="32" height="26" rx="4" class="caja" style="fill:var(--card);stroke:var(--line);stroke-width:1.2;"/>
+<text x="186" y="350" class="t t-s t-b t-mono" text-anchor="middle">0</text>
+<rect x="204" y="332" width="32" height="26" rx="4" class="caja" style="fill:var(--good-soft);stroke:var(--good);stroke-width:1.6;"/>
+<text x="220" y="350" class="t t-s t-b t-mono" text-anchor="middle">1</text>
+<rect x="238" y="332" width="32" height="26" rx="4" class="caja" style="fill:var(--card);stroke:var(--line);stroke-width:1.2;"/>
+<text x="254" y="350" class="t t-s t-b t-mono" text-anchor="middle">0</text>
+<rect x="272" y="332" width="32" height="26" rx="4" class="caja" style="fill:var(--card);stroke:var(--line);stroke-width:1.2;"/>
+<text x="288" y="350" class="t t-s t-b t-mono" text-anchor="middle">0</text>
+<text x="312" y="350" class="t t-xs t-m" text-anchor="start">… bits 7 a 0</text>
+<text x="34" y="374" class="t t-xs t-m" text-anchor="start">Se numeran de derecha a izquierda (bit 0 a la derecha); se resalta el bit 2.</text>
+<rect x="520" y="40" width="320" height="340" rx="8" class="caja" style="fill:var(--card);stroke:var(--line);"/>
+<text x="534" y="62" class="t t-s t-b" text-anchor="start">Camino hasta el LED</text>
+<rect x="540" y="82" width="130" height="40" rx="8" class="caja" style="fill:var(--accent-soft);stroke:var(--accent);"/>
+<text x="605" y="99" class="t t-s t-b" text-anchor="middle">CPU escribe</text>
+<text x="605" y="114" class="t t-xs t-mono" text-anchor="middle">*(0x3FF44008) = 4</text>
+<path d="M605 122L605 160" class="ln" style="stroke:var(--accent);stroke-width:2;" marker-end="url(#f02d1-a)"/>
+<rect x="540" y="162" width="130" height="54" rx="8" class="caja" style="fill:var(--card);stroke:var(--muted);"/>
+<text x="605" y="183" class="t t-s t-b" text-anchor="middle">GPIO_OUT bit 2</text>
+<text x="605" y="201" class="t t-xs t-m" text-anchor="middle">= 1 (y ENABLE = 1)</text>
+<path d="M605 216L605 250" class="ln" style="stroke:var(--good);stroke-width:2;" marker-end="url(#f02d1-g)"/>
+<rect x="540" y="252" width="130" height="44" rx="8" class="caja" style="fill:var(--good-soft);stroke:var(--good);"/>
+<text x="605" y="270" class="t t-s t-b" text-anchor="middle">Controlador del pin</text>
+<text x="605" y="286" class="t t-xs t-m" text-anchor="middle">GPIO 2 sube a 3,3 V</text>
+<path d="M670 274L706 274" class="ln" style="stroke:var(--good);stroke-width:2.4;" marker-end="url(#f02d1-g)"/>
+<path d="M706 274L712.0 274L715.0 266L721.0 282L727.0 266L733.0 282L739.0 266L745.0 282L748.0 274L754 274" class="ln" style="stroke:var(--ink);stroke-width:2;fill:none;"/>
+<text x="730" y="258" class="t t-xs t-b" text-anchor="middle">220 Ω</text>
+<path d="M754 274L786 274" class="ln" style="stroke:var(--good);stroke-width:2.4;"/>
+<path d="M786 262L786 286L806 274Z" style="fill:var(--good-soft);stroke:var(--good);stroke-width:2"/>
+<path d="M806 262L806 286" class="ln" style="stroke:var(--good);stroke-width:2.4;"/>
+<path d="M806 274L820 274" class="ln" style="stroke:var(--ink);stroke-width:2;"/>
+<path d="M820 274L820 320" class="ln" style="stroke:var(--ink);stroke-width:2;"/>
+<path d="M820 320L820 326" class="ln" style="stroke:var(--ink);stroke-width:2;"/>
+<path d="M808 326L832 326" class="ln" style="stroke:var(--ink);stroke-width:2;"/>
+<path d="M813 330L827 330" class="ln" style="stroke:var(--ink);stroke-width:2;"/>
+<path d="M817 334L823 334" class="ln" style="stroke:var(--ink);stroke-width:2;"/>
+<text x="796" y="252" class="t t-xs t-b" text-anchor="middle">LED</text>
+<text x="534" y="330" class="t t-xs t-m" text-anchor="start">Escribir 0x4 = bit 2 → el LED se enciende.</text>
+<text x="534" y="345" class="t t-xs t-m" text-anchor="start">Escribir 0x4 en W1TC → se apaga.</text>
+</svg></div><figcaption><b>Del registro al pin.</b> A la izquierda, cuatro de los registros del GPIO mostrando el bit 2 (la tabla agrega <code>GPIO_ENABLE_W1TS_REG</code>, la versión «poner» de la habilitación, que el laboratorio también usa): el de habilitación, los de «poner» y «limpiar» (que actúan solo con los bits en 1) y el de nivel de salida. A la derecha, la escritura de la CPU (<i>Central Processing Unit</i>, unidad central de proceso) recorre el camino hasta el LED: el bit 2 de <code>GPIO_OUT</code> en 1 con el pin habilitado sube el GPIO 2 a 3,3 V, y la corriente pasa por los 220 Ω y el LED hasta GND.</figcaption></figure><figure class="fig fig-comparacion" id="02-diagrama-2"><div class="lienzo"><svg viewBox="0 0 860 390" style="min-width:760px" role="img" aria-label="Entrada flotante frente a resistencia de pull-up. A la izquierda, un pin con un botón a tierra y sin resistencia: con el botón abierto el pin queda flotante y su lectura es impredecible. A la derecha, con una resistencia de pull-up de 45 kiloohmios interna del ESP32 hacia 3,3 voltios: con el botón abierto el pin lee 1, con el botón presionado lee 0. Abajo, la señal del pin: reposo alto y pulsación baja." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="f02d2-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="f02d2-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="f02d2-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="f02d2-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="f02d2-k" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker><marker id="f02d2-l" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--line)"/></marker></defs>
+<text x="20" y="24" class="t t-xs t-b t-m" text-anchor="start">ENTRADA FLOTANTE FRENTE A PULL-UP</text>
+<rect x="20" y="40" width="400" height="330" rx="8" class="caja" style="fill:var(--card);stroke:var(--line);"/>
+<text x="34" y="62" class="t t-s t-b" text-anchor="start">Sin pull-up: el pin flota</text>
+<text x="34" y="78" class="t t-xs t-m" text-anchor="start">INPUT: con el botón abierto, lee 0 o 1 al azar</text>
+<rect x="440" y="40" width="400" height="330" rx="8" class="caja" style="fill:var(--card);stroke:var(--line);"/>
+<text x="454" y="62" class="t t-s t-b" text-anchor="start">Con pull-up: INPUT_PULLUP</text>
+<text x="454" y="78" class="t t-xs t-m" text-anchor="start">reposo = 1 (HIGH); presionado = 0 (LOW)</text>
+<rect x="40" y="96" width="100" height="70" rx="8" class="caja" style="fill:var(--accent-soft);stroke:var(--accent);stroke-width:1.6;"/>
+<text x="90" y="122" class="t t-s t-b" text-anchor="middle">ESP32</text>
+<text x="90" y="140" class="t t-xs t-mono" text-anchor="middle">pin 14</text>
+<path d="M140 130L220 130" class="ln" style="stroke:var(--muted);stroke-width:2;"/>
+<path d="M220 130L220 150" class="ln" style="stroke:var(--ink);stroke-width:2;"/>
+<path d="M220 150L220 162" class="ln" style="stroke:var(--ink);stroke-width:2;"/>
+<path d="M220 182L220 194" class="ln" style="stroke:var(--ink);stroke-width:2;"/>
+<path d="M210 164L232 178" class="ln" style="stroke:var(--ink);stroke-width:2;"/>
+<path d="M220 194L220 212" class="ln" style="stroke:var(--ink);stroke-width:2;"/>
+<path d="M220 212L220 218" class="ln" style="stroke:var(--ink);stroke-width:2;"/>
+<path d="M208 218L232 218" class="ln" style="stroke:var(--ink);stroke-width:2;"/>
+<path d="M213 222L227 222" class="ln" style="stroke:var(--ink);stroke-width:2;"/>
+<path d="M217 226L223 226" class="ln" style="stroke:var(--ink);stroke-width:2;"/>
+<text x="236" y="186" class="t t-xs t-m" text-anchor="start">botón</text>
+<text x="150" y="118" class="t t-s t-b" text-anchor="start" style="fill:var(--warm)">¿?</text>
+<rect x="460" y="96" width="150" height="100" rx="8" class="caja" style="fill:var(--accent-soft);stroke:var(--accent);stroke-width:1.6;"/>
+<text x="470" y="112" class="t t-xs t-b t-m" text-anchor="start">ESP32</text>
+<path d="M550 108L550 120" class="ln" style="stroke:var(--ink);stroke-width:2;"/>
+<text x="558" y="116" class="t t-xs t-mono" text-anchor="start">3,3 V</text>
+<path d="M550 120L550 125.5L542 128.25L558 133.75L542 139.25L558 144.75L542 150.25L558 155.75L550 158.5L550 164" class="ln" style="stroke:var(--ink);stroke-width:2;fill:none;"/>
+<text x="570" y="146" class="t t-xs t-b" text-anchor="start">45 kΩ</text>
+<text x="570" y="158" class="t t-xs t-m" text-anchor="start">(interna)</text>
+<path d="M550 164L550 178" class="ln" style="stroke:var(--ink);stroke-width:2;"/>
+<circle cx="550" cy="178" r="3" style="fill:var(--ink);stroke:var(--ink);stroke-width:1.8;"/>
+<path d="M550 178L610 178" class="ln" style="stroke:var(--muted);stroke-width:2;"/>
+<path d="M610 178L700 178" class="ln" style="stroke:var(--muted);stroke-width:2;"/>
+<path d="M700 178L700 196" class="ln" style="stroke:var(--ink);stroke-width:2;"/>
+<path d="M700 196L700 208" class="ln" style="stroke:var(--ink);stroke-width:2;"/>
+<path d="M700 228L700 240" class="ln" style="stroke:var(--ink);stroke-width:2;"/>
+<path d="M690 210L712 224" class="ln" style="stroke:var(--ink);stroke-width:2;"/>
+<path d="M700 240L700 256" class="ln" style="stroke:var(--ink);stroke-width:2;"/>
+<path d="M700 256L700 262" class="ln" style="stroke:var(--ink);stroke-width:2;"/>
+<path d="M688 262L712 262" class="ln" style="stroke:var(--ink);stroke-width:2;"/>
+<path d="M693 266L707 266" class="ln" style="stroke:var(--ink);stroke-width:2;"/>
+<path d="M697 270L703 270" class="ln" style="stroke:var(--ink);stroke-width:2;"/>
+<text x="716" y="232" class="t t-xs t-m" text-anchor="start">botón</text>
+<text x="620" y="170" class="t t-xs t-mono" text-anchor="start">pin 14</text>
+<text x="34" y="292" class="t t-xs t-b t-m" text-anchor="start">Señal en el pin</text>
+<path d="M40 322L60 308L74 330L90 312L104 338L122 316L136 334L156 310L172 336L190 314L208 332L226 312L244 334L262 316L280 330L300 312L320 334L340 314L360 332L380 316" class="ln" style="stroke:var(--warm);stroke-width:2;fill:none;"/>
+<text x="210" y="360" class="t t-xs t-m" text-anchor="middle">ruido: lecturas aleatorias</text>
+<text x="460" y="318" class="t t-xs t-mono t-m" text-anchor="start">3,3 V</text>
+<text x="460" y="344" class="t t-xs t-mono t-m" text-anchor="start">0 V</text>
+<path d="M500 312L600 312L600 312L600 340L710 340L710 340L710 312L850 312" class="ln" style="stroke:var(--accent);stroke-width:2.6;fill:none;"/>
+<text x="550" y="304" class="t t-xs t-m" text-anchor="middle">reposo</text>
+<text x="655" y="358" class="t t-xs t-m" text-anchor="middle">presionado</text>
+<text x="785" y="304" class="t t-xs t-m" text-anchor="middle">reposo</text>
+</svg></div><figcaption><b>Entrada flotante frente a <i>pull-up</i>.</b> A la izquierda, sin resistencia, el pin queda al aire cuando el botón está abierto y lee ruido. A la derecha, con el pull-up interno de 45 kΩ el pin lee 1 en reposo y 0 al presionar el botón.</figcaption></figure></section>
+<section><h2>El rebote de un botón y cómo filtrarlo</h2><div class="analogia"><b>Imagínalo así</b><p>Deja caer una pelota de goma al suelo: no se queda quieta al primer contacto, rebota varias veces cada vez más bajo hasta detenerse. Las láminas metálicas de un botón hacen lo mismo cuando se tocan: unas décimas o unos pocos milisegundos de contactos y separaciones antes de quedar firmes.</p></div><div class="prose"><p>El <b>rebote</b> (<i>bounce</i>) es esa serie de transiciones rápidas que un contacto mecánico produce al cerrarse y al abrirse. Para el ojo humano hay una pulsación; para un microcontrolador que lee el pin millones de veces por segundo hay <b>varias</b>: contar los <b>flancos</b> (<i>edges</i>: cada paso de nivel alto a bajo o de bajo a alto) de bajada de la señal da más de una cuenta por pulsación. Los botones reales rebotan de uno a unos diez milisegundos según su calidad; Wokwi simula ese rebote y se puede desactivar con el atributo <code>"bounce": "0"</code> del botón.</p></div><figure class="fig fig-flujo" id="02-diagrama-3"><div class="lienzo"><svg viewBox="0 0 860 400" style="min-width:760px" role="img" aria-label="El rebote de un botón y el filtro de estabilidad. Arriba, la señal cruda del pin al presionar y soltar: tras cada flanco hay varias transiciones rápidas, de uno a diez milisegundos. En medio, la salida filtrada con una espera de estabilidad de 20 milisegundos: cambia una sola vez por pulsación, 20 milisegundos después del último rebote. Abajo, qué cuenta cada método: sin filtro, cinco flancos de bajada; con filtro, uno." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="f02d3-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="f02d3-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="f02d3-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="f02d3-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="f02d3-k" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker><marker id="f02d3-l" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--line)"/></marker></defs>
+<text x="20" y="24" class="t t-xs t-b t-m" text-anchor="start">REBOTE: UNA PULSACIÓN, VARIOS FLANCOS</text>
+<rect x="20" y="40" width="820" height="130" rx="8" class="caja" style="fill:var(--card);stroke:var(--line);"/>
+<text x="34" y="60" class="t t-s t-b" text-anchor="start">Señal cruda en el pin (con INPUT_PULLUP)</text>
+<path d="M70.0 84L144.0 84L144.0 140L149.92000000000002 140L149.92000000000002 84L155.1 84L155.1 140L163.98000000000002 140L163.98000000000002 84L170.64 84L170.64 140L514.0 140L514.0 84L520.6600000000001 84L520.6600000000001 140L527.3199999999999 140L527.3199999999999 84L531.76 84L531.76 140L539.1600000000001 140L539.1600000000001 84L810.0 84" class="ln" style="stroke:var(--warm);stroke-width:2.4;fill:none;"/>
+<text x="26" y="88" class="t t-xs t-mono t-m" text-anchor="start">1</text>
+<text x="26" y="144" class="t t-xs t-mono t-m" text-anchor="start">0</text>
+<text x="158.8" y="78" class="t t-xs t-b" text-anchor="middle" style="fill:var(--warm)">rebotes (≈ 4 ms)</text>
+<text x="528.8" y="78" class="t t-xs t-b" text-anchor="middle" style="fill:var(--warm)">rebotes</text>
+<text x="336.4" y="108" class="t t-xs t-m" text-anchor="middle">presionado</text>
+<rect x="20" y="180" width="820" height="110" rx="8" class="caja" style="fill:var(--card);stroke:var(--line);"/>
+<text x="34" y="200" class="t t-s t-b" text-anchor="start">Salida filtrada: cambia cuando la señal lleva 20 ms sin cambiar</text>
+<path d="M70.0 222L318.64 222L318.64 270L687.1600000000001 270L687.1600000000001 222L810.0 222" class="ln" style="stroke:var(--good);stroke-width:2.8;fill:none;"/>
+<path d="M170.64 280L318.64 280" class="ln" style="stroke:var(--accent);stroke-width:1.8;" marker-end="url(#f02d3-a)" marker-start="url(#f02d3-a)"/>
+<text x="244.64" y="290" class="t t-xs t-b" text-anchor="middle" style="fill:var(--accent)">espera 20 ms</text>
+<text x="26" y="228" class="t t-xs t-mono t-m" text-anchor="start">1</text>
+<text x="26" y="274" class="t t-xs t-mono t-m" text-anchor="start">0</text>
+<text x="324.64" y="244" class="t t-xs t-b" text-anchor="start" style="fill:var(--good)">se acepta la pulsación</text>
+<path d="M70 304L810 304" class="ln" style="stroke:var(--muted);stroke-width:1.4;"/>
+<path d="M70.0 304L70.0 309" class="ln" style="stroke:var(--muted);stroke-width:1.2;"/>
+<text x="70.0" y="322" class="t t-xs t-m" text-anchor="middle">0</text>
+<path d="M144.0 304L144.0 309" class="ln" style="stroke:var(--muted);stroke-width:1.2;"/>
+<text x="144.0" y="322" class="t t-xs t-m" text-anchor="middle">10</text>
+<path d="M218.0 304L218.0 309" class="ln" style="stroke:var(--muted);stroke-width:1.2;"/>
+<text x="218.0" y="322" class="t t-xs t-m" text-anchor="middle">20</text>
+<path d="M292.0 304L292.0 309" class="ln" style="stroke:var(--muted);stroke-width:1.2;"/>
+<text x="292.0" y="322" class="t t-xs t-m" text-anchor="middle">30</text>
+<path d="M366.0 304L366.0 309" class="ln" style="stroke:var(--muted);stroke-width:1.2;"/>
+<text x="366.0" y="322" class="t t-xs t-m" text-anchor="middle">40</text>
+<path d="M440.0 304L440.0 309" class="ln" style="stroke:var(--muted);stroke-width:1.2;"/>
+<text x="440.0" y="322" class="t t-xs t-m" text-anchor="middle">50</text>
+<path d="M514.0 304L514.0 309" class="ln" style="stroke:var(--muted);stroke-width:1.2;"/>
+<text x="514.0" y="322" class="t t-xs t-m" text-anchor="middle">60</text>
+<path d="M588.0 304L588.0 309" class="ln" style="stroke:var(--muted);stroke-width:1.2;"/>
+<text x="588.0" y="322" class="t t-xs t-m" text-anchor="middle">70</text>
+<path d="M662.0 304L662.0 309" class="ln" style="stroke:var(--muted);stroke-width:1.2;"/>
+<text x="662.0" y="322" class="t t-xs t-m" text-anchor="middle">80</text>
+<path d="M736.0 304L736.0 309" class="ln" style="stroke:var(--muted);stroke-width:1.2;"/>
+<text x="736.0" y="322" class="t t-xs t-m" text-anchor="middle">90</text>
+<path d="M810.0 304L810.0 309" class="ln" style="stroke:var(--muted);stroke-width:1.2;"/>
+<text x="810.0" y="322" class="t t-xs t-m" text-anchor="middle">100</text>
+<text x="826" y="308" class="t t-xs t-m" text-anchor="start">ms</text>
+<rect x="20" y="336" width="400" height="52" rx="8" class="caja" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:1.4;"/>
+<text x="34" y="357" class="t t-s t-b" text-anchor="start">Sin filtro: cuenta 5 flancos de bajada</text>
+<text x="34" y="375" class="t t-xs t-m" text-anchor="start">(3 al presionar y 2 en los rebotes al soltar: ya son 5)</text>
+<rect x="440" y="336" width="400" height="52" rx="8" class="caja" style="fill:var(--good-soft);stroke:var(--good);stroke-width:1.4;"/>
+<text x="454" y="357" class="t t-s t-b" text-anchor="start">Con filtro de 20 ms: cuenta 1 pulsación</text>
+<text x="454" y="375" class="t t-xs t-m" text-anchor="start">a costa de un retraso de 20 ms y de ignorar pulsos más cortos</text>
+</svg></div><figcaption><b>Una pulsación, varios flancos.</b> Arriba, la señal cruda del pin con INPUT_PULLUP: bajada al presionar con tres flancos de bajada, y rebotes al soltar. En medio, la salida de un filtro que acepta el nivel solo cuando lleva 20 ms sin cambiar: una sola transición por pulsación, 20 ms después del último rebote. Abajo, qué cuenta cada método.</figcaption></figure><div class="prose"><p>Hay dos familias de soluciones:</p><ul><li><b>En hardware</b>: un condensador con una resistencia (un filtro RC, de <i>resistor–capacitor</i>) que suaviza la señal, a veces con un disparador de Schmitt para que el cruce sea limpio. No gasta ciclos de CPU, pero agrega piezas.</li><li><b>En <i>software</b></i> (es lo que haremos): aceptar un cambio solo cuando la señal lleva estable un tiempo mínimo, de 20 a 50 ms para un botón de mano. Hay que elegir bien ese tiempo. <b>Muy corto</b>, y el rebote se cuela; <b>muy largo</b>, y el botón se siente lento o ignora una pulsación rápida (si el filtro espera 50 ms y alguien pulsa durante 30 ms, la pulsación se pierde).</li></ul><p>El patrón sin bloquear, con <code>millis()</code> (como en el capítulo 1), es una pequeña máquina de estados:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">const int BOTON = 14;</span>
+<span class="ln">const unsigned long REBOTE_MS = 20;</span>
+<span class="ln">int estadoBoton = HIGH;       // el último nivel aceptado</span>
+<span class="ln">int ultimaLectura = HIGH;     // la última lectura cruda</span>
+<span class="ln">unsigned long cambioMs = 0;   // cuándo cambió la lectura cruda</span>
+<span class="ln"></span>
+<span class="ln">void loop() {</span>
+<span class="ln">  unsigned long ahora = millis();</span>
+<span class="ln">  int lectura = digitalRead(BOTON);</span>
+<span class="ln">  if (lectura != ultimaLectura) {          // la señal se movió: reinicia la espera</span>
+<span class="ln">    cambioMs = ahora;</span>
+<span class="ln">    ultimaLectura = lectura;</span>
+<span class="ln">  }</span>
+<span class="ln">  if ((ahora - cambioMs) &gt;= REBOTE_MS &amp;&amp; lectura != estadoBoton) {   // lleva 20 ms estable</span>
+<span class="ln">    estadoBoton = lectura;</span>
+<span class="ln">    if (estadoBoton == LOW) { /* pulsación aceptada */ }</span>
+<span class="ln">  }</span>
+<span class="ln">}</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div></div><div class="lab" id="02-lab-2"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Rebote: presiona un botón simulado, mira la señal en un osciloscopio y ajusta el filtro hasta contar una sola pulsación</h3></div><p class="hint">Con «Presionar y soltar» la señal cruda (naranja) muestra los rebotes de una pulsación y la salida del filtro (verde) lo que el programa acepta; arriba aparecen los flancos de bajada que cuenta cada método. Con el filtro en 0 ms («sin filtro»), una pulsación suele contarse varias veces: pulsa 10 veces y compara los contadores. Sube la espera del filtro hasta que cada pulsación cuente una sola vez; con un rebote de 4 ms bastan unos 5 ms, y con uno de 10 ms, unos 11 ms (en el mundo real conviene dejar un margen: 20 ms). Ahora lleva la pulsación a 10 ms y el filtro a 20 ms: el filtro ignora la pulsación por completo. Mueve la duración del rebote y vuelve a pulsar: los sliders de rebote y de duración se aplican a la siguiente pulsación. «Otra semilla» cambia el azar de los rebotes.</p><style>
+[id="02-lab-2"] .e2l2-fig{margin:0;display:grid;gap:4px}
+[id="02-lab-2"] .e2l2-fig canvas{width:100%;max-width:700px;height:auto;display:block;border-radius:8px;border:1px solid var(--line);background:var(--card)}
+[id="02-lab-2"] .e2l2-fig figcaption{font:600 .78rem var(--f-display);color:var(--muted)}
+[id="02-lab-2"] .e2l2-ley{display:flex;flex-wrap:wrap;gap:4px 14px;font:500 .8rem var(--f-display);color:var(--muted)}
+[id="02-lab-2"] .e2l2-ley i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+[id="02-lab-2"] .e2l2-cnt{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+[id="02-lab-2"] .e2l2-cnt div{border:1px solid var(--line);border-radius:8px;background:var(--card);padding:6px 10px;font:500 .78rem var(--f-display);color:var(--muted)}
+[id="02-lab-2"] .e2l2-cnt b{display:block;font:700 1.35rem var(--f-mono);color:var(--ink)}
+</style>
+<div class="ctls">
+  <label class="ctl">Duración del rebote <output id="e2l2-b-o">4 ms</output><input id="e2l2-b" type="range" min="0.5" max="10" step="0.5" value="4" aria-label="Duración del rebote del botón, en milisegundos"></label>
+  <label class="ctl">Cuánto dura la pulsación <output id="e2l2-h-o">120 ms</output><input id="e2l2-h" type="range" min="10" max="200" step="5" value="120" aria-label="Duración de la pulsación, en milisegundos"></label>
+  <label class="ctl">Filtro: espera estable <output id="e2l2-f-o">0 ms (sin filtro)</output><input id="e2l2-f" type="range" min="0" max="60" step="1" value="0" aria-label="Tiempo que la señal debe permanecer estable para aceptarla, en milisegundos"></label>
+</div>
+<div class="btns">
+  <button type="button" id="e2l2-uno" class="primary">Presionar y soltar</button>
+  <button type="button" id="e2l2-diez">Presionar y soltar 10 veces</button>
+  <button type="button" id="e2l2-seed">Otra semilla</button>
+  <button type="button" id="e2l2-reset">Reiniciar contadores</button>
+</div>
+<div class="e2l2-ley" id="e2l2-ley"></div>
+<figure class="e2l2-fig"><canvas id="e2l2-c" width="700" height="240" role="img" aria-label="Osciloscopio: señal cruda del botón con rebotes y señal filtrada, durante 260 milisegundos"></canvas><figcaption>Última pulsación, durante 260 ms (con INPUT_PULLUP: presionado = 0)</figcaption></figure>
+<div class="e2l2-cnt">
+  <div>Pulsaciones reales<b id="e2l2-n-r">0</b></div>
+  <div>Contadas sin filtro (flancos de bajada)<b id="e2l2-n-s">0</b></div>
+  <div>Contadas con el filtro<b id="e2l2-n-f">0</b></div>
+</div>
+<div class="readout texto" id="e2l2-out" aria-live="polite"><span>Cargando…</span></div></div><div class="practica"><div class="practica-title"><span class="tag">En el navegador</span><h3>Cuenta pulsaciones de un botón sin filtro y con filtro, y mira el rebote que simula Wokwi</h3></div><p>Parte del proyecto de Wokwi del capítulo 1 (o abre uno nuevo en <a href="https://wokwi.com/projects/new/esp32" target="_blank" rel="noopener">wokwi.com/projects/new/esp32</a>). Agrega un botón conectado al GPIO 14.</p><ol class="steps"><li><span>En <code>diagram.json</code>, agrega esta pieza al arreglo <code>parts</code> y estas dos conexiones al arreglo <code>connections</code>, con los mismos identificadores que usará el curso entero:</span></li></ol><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">{ "type": "wokwi-pushbutton", "id": "btn1", "top": 160, "left": 160, "attrs": { "color": "blue" } }</span>
+<span class="ln"></span>
+<span class="ln">[ "btn1:1.l", "esp:14", "blue", [] ],</span>
+<span class="ln">[ "btn1:2.l", "esp:GND.1", "black", [] ]</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><ol class="steps" start="2" style="counter-reset:st 1"><li><span>Reemplaza <code>sketch.ino</code> por este programa, que cuenta cada flanco de bajada <b>sin filtro</b>, y ejecútalo. Presiona el botón con el ratón diez veces:</span></li></ol><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">const int BOTON = 14;</span>
+<span class="ln">int anterior = HIGH;</span>
+<span class="ln">unsigned long cuenta = 0;</span>
+<span class="ln"></span>
+<span class="ln">void setup() {</span>
+<span class="ln">  Serial.begin(115200);</span>
+<span class="ln">  pinMode(BOTON, INPUT_PULLUP);</span>
+<span class="ln">}</span>
+<span class="ln"></span>
+<span class="ln">void loop() {</span>
+<span class="ln">  int ahora = digitalRead(BOTON);</span>
+<span class="ln">  if (anterior == HIGH &amp;&amp; ahora == LOW) {</span>
+<span class="ln">    cuenta++;</span>
+<span class="ln">    Serial.printf("flanco %lu\n", cuenta);</span>
+<span class="ln">  }</span>
+<span class="ln">  anterior = ahora;</span>
+<span class="ln">}</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><ol class="steps" start="3" style="counter-reset:st 2"><li><span>Detén la simulación y agrega <code>"bounce": "0"</code> a los atributos del botón (<code>"attrs": { "color": "blue", "bounce": "0" }</code>). Vuelve a presionar diez veces.</span></li><li><span>Quita <code>"bounce": "0"</code> y reemplaza el programa por uno que use el <code>loop()</code> del apartado anterior (con las variables <code>estadoBoton</code>, <code>ultimaLectura</code>, <code>cambioMs</code> y <code>REBOTE_MS = 20</code>), imprimiendo una línea en cada pulsación aceptada. Presiona diez veces.</span></li></ol><p><b>Qué observar:</b> sin <code>bounce: "0"</code> y sin filtro, cada pulsación del ratón puede sumar más de un flanco (el simulador agrega transiciones de rebote y tu bucle sin pausas alcanza a ver varias); los números del contador superan las 10 pulsaciones reales. Con <code>bounce: "0"</code>, la cuenta coincide con las pulsaciones. Con el filtro de 20 ms y el rebote activo, también: la cuenta coincide y el filtro hace en software lo que el botón ideal hacía por sí solo. El número exacto de flancos extra varía de una ejecución a otra.</p></div></section>
+<section><h2>Del voltaje al número: el ADC, su resolución y su referencia</h2><div class="analogia"><b>Imagínalo así</b><p>Una regla con marcas cada milímetro no puede decirte que algo mide 3,4 milímetros: dice «3» o «4». Cuantas más marcas tiene, menos te equivocas, pero siempre hay una marca más cercana. Un <b>ADC</b> es una regla para voltajes: la <b>resolución</b> es cuántas marcas tiene y la <b>referencia</b> es el voltaje donde está la última.</p></div><div class="prose"><p>Un <b>conversor analógico-digital</b> (<i>analog-to-digital converter</i>, ADC) mide un voltaje y entrega un número entero. Con <span class="math">n</span> bits tiene <span class="math">2^n</span> códigos, del 0 al <span class="math">2^n - 1</span>, que reparten el rango de entrada entre 0 y el voltaje de referencia <span class="math">V_{ref}</span> en <span class="math">2^n</span> escalones iguales:</p><div class="math-display">\Delta = \frac{V_{ref}}{2^n}, \qquad \text{código} = \left\lfloor \frac{V_{in}}{V_{ref}}\, 2^n \right\rfloor</div><p>El ADC del ESP32 tiene <span class="math">n</span> = 12 bits y, tomando <span class="math">V_{ref}</span> = 3,3 V, cada escalón vale <span class="math">3{,}3 / 4096 = 0{,}806</span> mV (la cifra del curso: es una idealización). Con <span class="math">n</span> = 10 bits son 3,22 mV y con 8 bits, 12,9 mV. Un voltaje no cae justo en un código sino <b>dentro de un escalón</b>: el <b>error de cuantización</b> (<i>quantization error</i>) es, como máximo, medio escalón: ±0,40 mV con 12 bits.</p></div><figure class="fig fig-comparacion" id="02-diagrama-4"><div class="lienzo"><svg viewBox="0 0 860 400" style="min-width:760px" role="img" aria-label="Cómo un conversor analógico-digital cuantiza. Un conversor ideal de 3 bits tiene 8 códigos, del 0 al 7; la entrada, de 0 a Vref, se reparte en 8 escalones iguales de Vref sobre 8. La escalera muestra la salida digital frente al voltaje de entrada, con el error de cuantización de más o menos medio escalón. A la derecha, la resolución de 12 bits con Vref de 3,3 voltios: 4096 códigos y 0,806 milivoltios por escalón; con 8 bits, 12,9 milivoltios." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="f02d4-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="f02d4-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="f02d4-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="f02d4-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="f02d4-k" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker><marker id="f02d4-l" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--line)"/></marker></defs>
+<text x="20" y="24" class="t t-xs t-b t-m" text-anchor="start">DEL VOLTAJE AL NÚMERO: EL ADC</text>
+<rect x="20" y="40" width="520" height="340" rx="8" class="caja" style="fill:var(--card);stroke:var(--line);"/>
+<text x="34" y="62" class="t t-s t-b" text-anchor="start">Ejemplo de 3 bits (8 códigos)</text>
+<path d="M90 340L516 340" class="ln" style="stroke:var(--muted);stroke-width:1.6;"/>
+<path d="M90 340L90 84" class="ln" style="stroke:var(--muted);stroke-width:1.6;"/>
+<path d="M90.0 324.375L142.5 324.375L142.5 293.125L195.0 293.125L195.0 261.875L247.5 261.875L247.5 230.625L300.0 230.625L300.0 199.375L352.5 199.375L352.5 168.125L405.0 168.125L405.0 136.875L457.5 136.875L457.5 105.625L510.0 105.625" class="ln" style="stroke:var(--accent);stroke-width:2.8;fill:none;"/>
+<path d="M90 340L510 90" class="ln" style="stroke:var(--muted);stroke-width:1.6;stroke-dasharray:5 4;"/>
+<text x="504" y="80" class="t t-xs t-m" text-anchor="end">ideal (recta)</text>
+<text x="80" y="328.375" class="t t-xs t-mono t-m" text-anchor="end">0</text>
+<path d="M90.0 340L90.0 345" class="ln" style="stroke:var(--muted);stroke-width:1.2;"/>
+<text x="80" y="297.125" class="t t-xs t-mono t-m" text-anchor="end">1</text>
+<path d="M142.5 340L142.5 345" class="ln" style="stroke:var(--muted);stroke-width:1.2;"/>
+<text x="80" y="265.875" class="t t-xs t-mono t-m" text-anchor="end">2</text>
+<path d="M195.0 340L195.0 345" class="ln" style="stroke:var(--muted);stroke-width:1.2;"/>
+<text x="80" y="234.625" class="t t-xs t-mono t-m" text-anchor="end">3</text>
+<path d="M247.5 340L247.5 345" class="ln" style="stroke:var(--muted);stroke-width:1.2;"/>
+<text x="80" y="203.375" class="t t-xs t-mono t-m" text-anchor="end">4</text>
+<path d="M300.0 340L300.0 345" class="ln" style="stroke:var(--muted);stroke-width:1.2;"/>
+<text x="80" y="172.125" class="t t-xs t-mono t-m" text-anchor="end">5</text>
+<path d="M352.5 340L352.5 345" class="ln" style="stroke:var(--muted);stroke-width:1.2;"/>
+<text x="80" y="140.875" class="t t-xs t-mono t-m" text-anchor="end">6</text>
+<path d="M405.0 340L405.0 345" class="ln" style="stroke:var(--muted);stroke-width:1.2;"/>
+<text x="80" y="109.625" class="t t-xs t-mono t-m" text-anchor="end">7</text>
+<path d="M457.5 340L457.5 345" class="ln" style="stroke:var(--muted);stroke-width:1.2;"/>
+<text x="300.0" y="370" class="t t-xs t-m" text-anchor="middle">voltaje de entrada (de 0 a Vref)</text>
+<text x="514" y="358" class="t t-xs t-m" text-anchor="end">Vref</text>
+<text x="44" y="215.0" class="t t-xs t-m" text-anchor="middle" transform="rotate(-90 44 215.0)">código</text>
+<path d="M332.55 340L332.55 199.375" class="ln" style="stroke:var(--warm);stroke-width:1.8;stroke-dasharray:3 3;"/>
+<path d="M332.55 199.375L90 199.375" class="ln" style="stroke:var(--warm);stroke-width:1.8;stroke-dasharray:3 3;"/>
+<circle cx="332.55" cy="199.375" r="4.5" style="fill:var(--warm);stroke:var(--warm);stroke-width:1;"/>
+<text x="344.55" y="221.375" class="t t-xs t-b" text-anchor="start" style="fill:var(--warm)">Vin = 4,62 pasos → código 4</text>
+<text x="431.25" y="332" class="t t-xs t-b" text-anchor="middle">1 escalón = Vref / 2ⁿ</text>
+<rect x="560" y="40" width="280" height="340" rx="8" class="caja" style="fill:var(--card);stroke:var(--line);"/>
+<text x="574" y="62" class="t t-s t-b" text-anchor="start">Tamaño de cada escalón (Vref = 3,3 V)</text>
+<rect x="574" y="84" width="252" height="26" rx="4" class="caja" style="fill:var(--card);stroke:var(--line);stroke-width:1.1;"/>
+<text x="594" y="102" class="t t-s t-b" text-anchor="middle">bits</text>
+<text x="690" y="102" class="t t-s t-b" text-anchor="middle">códigos</text>
+<text x="792" y="102" class="t t-s t-b" text-anchor="middle">escalón</text>
+<rect x="574" y="114" width="252" height="26" rx="4" class="caja" style="fill:var(--card);stroke:var(--line);stroke-width:1.1;"/>
+<text x="594" y="132" class="t t-s" text-anchor="middle">8</text>
+<text x="690" y="132" class="t t-s" text-anchor="middle">256</text>
+<text x="792" y="132" class="t t-s" text-anchor="middle">12,9 mV</text>
+<rect x="574" y="144" width="252" height="26" rx="4" class="caja" style="fill:var(--card);stroke:var(--line);stroke-width:1.1;"/>
+<text x="594" y="162" class="t t-s" text-anchor="middle">10</text>
+<text x="690" y="162" class="t t-s" text-anchor="middle">1.024</text>
+<text x="792" y="162" class="t t-s" text-anchor="middle">3,22 mV</text>
+<rect x="574" y="174" width="252" height="26" rx="4" class="caja" style="fill:var(--accent-soft);stroke:var(--accent);stroke-width:1.6;"/>
+<text x="594" y="192" class="t t-s t-b" text-anchor="middle">12</text>
+<text x="690" y="192" class="t t-s t-b" text-anchor="middle">4.096</text>
+<text x="792" y="192" class="t t-s t-b" text-anchor="middle">0,806 mV</text>
+<rect x="574" y="204" width="252" height="26" rx="4" class="caja" style="fill:var(--card);stroke:var(--line);stroke-width:1.1;"/>
+<text x="594" y="222" class="t t-s" text-anchor="middle">14</text>
+<text x="690" y="222" class="t t-s" text-anchor="middle">16.384</text>
+<text x="792" y="222" class="t t-s" text-anchor="middle">0,201 mV</text>
+<text x="574" y="262" class="t t-xs t-m" text-anchor="start">valor = ⌊Vin / Vref · 2ⁿ⌋</text>
+<text x="574" y="277" class="t t-xs t-m" text-anchor="start">error de cuantización: ± ½ escalón</text>
+<text x="574" y="292" class="t t-xs t-m" text-anchor="start">ESP32: ADC de 12 bits, pero no lineal</text>
+<text x="574" y="307" class="t t-xs t-m" text-anchor="start">en los extremos y ruidoso: pocos</text>
+<text x="574" y="322" class="t t-xs t-m" text-anchor="start">pasos de «más o menos».</text>
+<text x="574" y="346" class="t t-xs" text-anchor="start">Con 11 dB de atenuación mide hasta ≈ 3,1 V.</text>
+</svg></div><figcaption><b>Cómo cuantiza un ADC.</b> La escalera azul es la salida digital de un conversor ideal de 3 bits (8 códigos) frente al voltaje de entrada; la recta punteada, lo que mediría un conversor perfecto. El punto marcado cae en el código 4. A la derecha, el tamaño del escalón según los bits para una referencia de 3,3 V.</figcaption></figure><div class="prose"><p>El ADC real del ESP32 es peor que esa escalera. Algunas advertencias que da la documentación de Espressif:</p><ul><li><b>Atenuación.</b> Los 3,3 V no se miden «de frente»: el chip tiene cuatro atenuaciones que ajustan el rango medible. Con la de <b>11 dB</b> (la que usa el curso, <code>ADC_11db</code> en Arduino-ESP32; en ESP-IDF reciente la constante se llama <code>ADC_ATTEN_DB_12</code>) se miden de 0 hasta unos <b>3,1 V</b> según la documentación de Arduino-ESP32; por encima, la lectura se satura.</li><li><b>No linealidad.</b> La respuesta se aparta de la recta cerca de los extremos del rango.</li><li><b>Ruido.</b> Dos lecturas seguidas del mismo voltaje pueden diferir en varios códigos. El capítulo <a href="04-sensores-y-actuadores.html">4</a> lo filtra.</li><li><b>ADC1 y ADC2.</b> Con el Wi-Fi encendido, el ADC2 lo usa la radio y no se puede leer. Por eso los sensores analógicos del monitor van en el <b>ADC1</b> (GPIO 32 a 39): la humedad en el 34 y la luz en el 35.</li></ul><p><code>analogRead(pin)</code> devuelve el código entero de 0 a 4095. En el ESP32 la función se configura con <code>analogReadResolution(bits)</code> (de 9 a 12) y <code>analogSetPinAttenuation(pin, ADC_11db)</code>.</p></div><div class="lab" id="02-lab-3"><div class="lab-title"><span class="tag">Laboratorio</span><h3>ADC y PWM: mueve la resolución del ADC y el ciclo de trabajo del PWM y mira la señal y el valor leído</h3></div><p class="hint">En el primer panel, mueve el voltaje de entrada y la resolución del ADC: la escalera muestra qué código sale y la curva de abajo, el error de cuantización (siempre dentro de ± ½ escalón). Con 12 bits y 1,650 V el código es 2048 (cada escalón mide 0,806 mV); con 3 bits, el mismo voltaje da el código 4, que representa 1,856 V: un error de −206 mV. En el segundo panel, cambia el código del PWM, su resolución y su frecuencia: con 8 bits y el código 128 el ciclo de trabajo es del 50 %, el periodo de 200 µs a 5 kHz y el voltaje promedio de 1,65 V; con el código 64, el 25 % (0,83 V); con 255, el 99,6 %. Sube la resolución a 10 bits y la frecuencia a unos 100 kHz (el máximo de 80 MHz / 1.024 es 78 kHz): el laboratorio avisa que esa combinación no existe. El deslizador de frecuencia es logarítmico: va de 0,5 a 200 kHz.</p><style>
+[id="02-lab-3"] .e2l3-fig{margin:0;display:grid;gap:4px}
+[id="02-lab-3"] .e2l3-fig canvas{width:100%;max-width:700px;height:auto;display:block;border-radius:8px;border:1px solid var(--line);background:var(--card)}
+[id="02-lab-3"] .e2l3-fig figcaption{font:600 .78rem var(--f-display);color:var(--muted)}
+[id="02-lab-3"] .e2l3-h{font:700 .95rem var(--f-display);margin:6px 0 0}
+</style>
+<p class="e2l3-h">1. El ADC: del voltaje al código</p>
+<div class="ctls">
+  <label class="ctl">Voltaje de entrada <output id="e2l3-v-o">1,650 V</output><input id="e2l3-v" type="range" min="0" max="3.3" step="0.001" value="1.65" aria-label="Voltaje en la entrada del conversor, en voltios"></label>
+  <label class="ctl">Resolución del ADC <output id="e2l3-n-o">12 bits</output><input id="e2l3-n" type="range" min="3" max="12" step="1" value="12" aria-label="Resolución del conversor en bits"></label>
+</div>
+<figure class="e2l3-fig"><canvas id="e2l3-c1" width="700" height="250" role="img" aria-label="Función de transferencia del conversor: código de salida frente a voltaje de entrada, con el error de cuantización"></canvas><figcaption>Código de salida frente a voltaje de entrada (arriba) y error de cuantización (abajo)</figcaption></figure>
+<div class="readout texto" id="e2l3-o1" aria-live="polite"><span>Cargando…</span></div>
+<p class="e2l3-h">2. El PWM: del ciclo de trabajo al voltaje promedio</p>
+<div class="ctls">
+  <label class="ctl">Resolución del PWM <output id="e2l3-pb-o">8 bits</output><input id="e2l3-pb" type="range" min="2" max="10" step="1" value="8" aria-label="Resolución del PWM en bits"></label>
+  <label class="ctl">Código del ciclo de trabajo <output id="e2l3-pd-o">128</output><input id="e2l3-pd" type="range" min="0" max="255" step="1" value="128" aria-label="Valor escrito con ledcWrite"></label>
+  <label class="ctl">Frecuencia del PWM <output id="e2l3-pf-o">5 kHz</output><input id="e2l3-pf" type="range" min="-0.3" max="2.3" step="0.005" value="0.699" aria-label="Frecuencia del PWM, en kilohertz, en escala logarítmica"></label>
+</div>
+<figure class="e2l3-fig"><canvas id="e2l3-c2" width="700" height="220" role="img" aria-label="Señal PWM durante cinco periodos, con su voltaje promedio y el brillo del LED"></canvas><figcaption>Cinco periodos de la señal en el GPIO 2</figcaption></figure>
+<div class="readout texto" id="e2l3-o2" aria-live="polite"><span>Cargando…</span></div>
+<div class="btns"><button type="button" id="e2l3-reset">Reiniciar</button></div></div></section>
+<section><h2>PWM: simular un voltaje con pulsos; brillo de un LED y velocidad de un motor</h2><div class="analogia"><b>Imagínalo así</b><p>Enciende y apaga el interruptor de la lámpara de tu cuarto cien veces por segundo: nunca ves el parpadeo, solo una luz más tenue, tanto más tenue cuanto menos tiempo la dejas encendida. Es la regulación de la intensidad con interruptor: no hay un voltaje intermedio, solo el reparto del tiempo entre «todo» y «nada».</p></div><div class="prose"><p>Un pin digital solo entrega 0 V o 3,3 V. La <b>modulación por ancho de pulso</b> (<i>pulse-width modulation</i>, PWM) simula una salida intermedia alternando entre los dos tan rápido que lo que está conectado (un LED, un motor con su inercia) solo «ve» el promedio. Se define con tres números:</p><ul><li>la <b>frecuencia</b> <span class="math">f</span> (cuántos ciclos por segundo) y su <b>periodo</b> <span class="math">T = 1/f</span>;</li><li>el <b>ciclo de trabajo</b> (<i>duty cycle</i>) <span class="math">D</span>, la fracción del periodo en que la señal está en alto: <span class="math">D = t_{alto}/T</span>;</li><li>la <b>resolución</b>, cuántos valores de <span class="math">D</span> distingue: con <span class="math">n</span> bits, <span class="math">2^n</span> pasos.</li></ul><p>El voltaje promedio es <span class="math">V_{prom} = D \cdot V_{DD}</span>. Con <span class="math">f</span> = 5 kHz y 8 bits (los valores del curso): <span class="math">T</span> = 200 µs, el código va de 0 a 255 y cada paso mueve <span class="math">D</span> un 0,39 %. El código 64 es el 25 % (0,83 V de promedio), el 128, el 50 % (1,65 V), el 192, el 75 % (2,48 V). Y el <b>LEDC</b> (<i>LED Control</i>), el periférico del ESP32 que genera el PWM, se maneja así en Arduino-ESP32 (versión 3):</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">ledcAttach(2, 5000, 8);        // pin 2, 5 kHz, 8 bits: el código va de 0 a 255</span>
+<span class="ln">ledcWrite(2, 64);              // 25 % de ciclo de trabajo</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>(En el núcleo 2.x, el mismo efecto es <code>ledcSetup(0, 5000, 8); ledcAttachPin(2, 0); ledcWrite(0, 64);</code>. <code>analogWrite</code> también existe en Arduino-ESP32 y usa LEDC por debajo.) La frecuencia y la resolución dependen una de otra: el temporizador cuenta con un reloj de 80 MHz, y la frecuencia máxima para <span class="math">n</span> bits es aproximadamente <span class="math">80\ \text{MHz}/2^n</span>.</p></div><figure class="fig fig-comparacion" id="02-diagrama-5"><div class="lienzo"><svg viewBox="0 0 860 420" style="min-width:760px" role="img" aria-label="Modulación por ancho de pulso. Tres señales de 5 kilohertz con periodo de 200 microsegundos y 8 bits de resolución: ciclo de trabajo del 25 por ciento (código 64), 50 por ciento (código 128) y 75 por ciento (código 192). Cada una dibuja su voltaje promedio, de 0,83, 1,65 y 2,48 voltios con 3,3 voltios, y el brillo del LED que resulta." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="f02d5-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="f02d5-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="f02d5-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="f02d5-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="f02d5-k" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker><marker id="f02d5-l" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--line)"/></marker></defs>
+<text x="20" y="24" class="t t-xs t-b t-m" text-anchor="start">PWM: EL CICLO DE TRABAJO FIJA EL VOLTAJE PROMEDIO</text>
+<rect x="20" y="48" width="820" height="100" rx="8" class="caja" style="fill:var(--card);stroke:var(--line);"/>
+<text x="34" y="70" class="t t-s t-b" text-anchor="start">D = 25 %</text>
+<text x="34" y="86" class="t t-xs t-mono t-m" text-anchor="start">código 64 de 255</text>
+<path d="M150 72L175.0 72L175.0 72L175.0 122L250.0 122L250.0 122L250.0 72L275.0 72L275.0 72L275.0 122L350.0 122L350.0 122L350.0 72L375.0 72L375.0 72L375.0 122L450.0 122L450.0 122L450.0 72L475.0 72L475.0 72L475.0 122L550.0 122L550.0 122L550.0 72L575.0 72L575.0 72L575.0 122L650.0 122" class="ln" style="stroke:var(--accent);stroke-width:2.6;fill:none;"/>
+<path d="M150 109.5L650 109.5" class="ln" style="stroke:var(--warm);stroke-width:1.8;stroke-dasharray:5 4;"/>
+<text x="658" y="113.5" class="t t-xs t-b" text-anchor="start" style="fill:var(--warm)">promedio 0,83 V</text>
+<circle cx="790" cy="98" r="16" style="fill:var(--good);stroke:var(--good);stroke-width:2;"/>
+<circle cx="790" cy="98" r="15" style="fill:var(--card);opacity:0.75"/>
+<text x="790" y="132" class="t t-xs t-m" text-anchor="middle">brillo</text>
+<rect x="20" y="160" width="820" height="100" rx="8" class="caja" style="fill:var(--card);stroke:var(--line);"/>
+<text x="34" y="182" class="t t-s t-b" text-anchor="start">D = 50 %</text>
+<text x="34" y="198" class="t t-xs t-mono t-m" text-anchor="start">código 128 de 255</text>
+<path d="M150 184L200.0 184L200.0 184L200.0 234L250.0 234L250.0 234L250.0 184L300.0 184L300.0 184L300.0 234L350.0 234L350.0 234L350.0 184L400.0 184L400.0 184L400.0 234L450.0 234L450.0 234L450.0 184L500.0 184L500.0 184L500.0 234L550.0 234L550.0 234L550.0 184L600.0 184L600.0 184L600.0 234L650.0 234" class="ln" style="stroke:var(--accent);stroke-width:2.6;fill:none;"/>
+<path d="M150 209.0L650 209.0" class="ln" style="stroke:var(--warm);stroke-width:1.8;stroke-dasharray:5 4;"/>
+<text x="658" y="213.0" class="t t-xs t-b" text-anchor="start" style="fill:var(--warm)">promedio 1,65 V</text>
+<circle cx="790" cy="210" r="16" style="fill:var(--good);stroke:var(--good);stroke-width:2;"/>
+<circle cx="790" cy="210" r="15" style="fill:var(--card);opacity:0.50"/>
+<text x="790" y="244" class="t t-xs t-m" text-anchor="middle">brillo</text>
+<rect x="20" y="272" width="820" height="100" rx="8" class="caja" style="fill:var(--card);stroke:var(--line);"/>
+<text x="34" y="294" class="t t-s t-b" text-anchor="start">D = 75 %</text>
+<text x="34" y="310" class="t t-xs t-mono t-m" text-anchor="start">código 192 de 255</text>
+<path d="M150 296L225.0 296L225.0 296L225.0 346L250.0 346L250.0 346L250.0 296L325.0 296L325.0 296L325.0 346L350.0 346L350.0 346L350.0 296L425.0 296L425.0 296L425.0 346L450.0 346L450.0 346L450.0 296L525.0 296L525.0 296L525.0 346L550.0 346L550.0 346L550.0 296L625.0 296L625.0 296L625.0 346L650.0 346" class="ln" style="stroke:var(--accent);stroke-width:2.6;fill:none;"/>
+<path d="M150 308.5L650 308.5" class="ln" style="stroke:var(--warm);stroke-width:1.8;stroke-dasharray:5 4;"/>
+<text x="658" y="312.5" class="t t-xs t-b" text-anchor="start" style="fill:var(--warm)">promedio 2,48 V</text>
+<circle cx="790" cy="322" r="16" style="fill:var(--good);stroke:var(--good);stroke-width:2;"/>
+<circle cx="790" cy="322" r="15" style="fill:var(--card);opacity:0.25"/>
+<text x="790" y="356" class="t t-xs t-m" text-anchor="middle">brillo</text>
+<path d="M150 384L650 384" class="ln" style="stroke:var(--muted);stroke-width:1.4;" marker-end="url(#f02d5-m)"/>
+<path d="M150 384L150 389" class="ln" style="stroke:var(--muted);stroke-width:1.2;"/>
+<path d="M250 384L250 389" class="ln" style="stroke:var(--muted);stroke-width:1.2;"/>
+<path d="M350 384L350 389" class="ln" style="stroke:var(--muted);stroke-width:1.2;"/>
+<path d="M450 384L450 389" class="ln" style="stroke:var(--muted);stroke-width:1.2;"/>
+<path d="M550 384L550 389" class="ln" style="stroke:var(--muted);stroke-width:1.2;"/>
+<path d="M650 384L650 389" class="ln" style="stroke:var(--muted);stroke-width:1.2;"/>
+<text x="200" y="406" class="t t-xs t-b" text-anchor="middle">T = 200 µs (5 kHz)</text>
+<text x="650" y="406" class="t t-xs t-m" text-anchor="end">5 periodos = 1 ms</text>
+</svg></div><figcaption><b>PWM a 5 kHz con 8 bits.</b> Cinco periodos de la señal para ciclos de trabajo del 25 %, 50 % y 75 % (códigos 64, 128 y 192). La línea punteada es el voltaje promedio y el círculo, el brillo del LED que resulta.</figcaption></figure><div class="prose"><p>La frecuencia debe ser <b>mucho más alta</b> que lo que el ojo (o la inercia del motor) puede seguir: a unas decenas de hercios un LED parpadea de verdad; a 5 kHz no. Y el brillo percibido <b>no es proporcional</b> al ciclo de trabajo, porque el ojo responde de forma casi logarítmica (para un efecto parejo se corrige con una curva llamada gamma). El PWM no sirve solo para LED: regula la velocidad de un motor de corriente continua, mueve un servo (con un pulso de 1 a 2 ms cada 20 ms) o hace sonar un zumbador. En todos esos casos hay una potencia que un pin <b>no</b> puede dar, y por eso entre el pin y la carga va un transistor o un módulo, tema del capítulo <a href="04-sensores-y-actuadores.html">4</a>.</p></div></section>
+<section><h2>Niveles lógicos, corriente máxima por pin y cómo no quemar la placa</h2><div class="prose"><p>Un 1 lógico no es exactamente 3,3 V ni un 0, exactamente 0 V. La hoja de datos del ESP32 alimentado a 3,3 V da estos umbrales:</p><div class="tbl"><table><thead><tr><th>Qué</th><th>Condición</th><th>Con <span class="math">V_{DD}</span> = 3,3 V</th></tr></thead><tbody><tr><td>Entrada reconocida como 1 (<span class="math">V_{IH}</span>)</td><td>al menos 0,75 · <span class="math">V_{DD}</span></td><td>2,475 V</td></tr><tr><td>Entrada reconocida como 0 (<span class="math">V_{IL}</span>)</td><td>como mucho 0,25 · <span class="math">V_{DD}</span></td><td>0,825 V</td></tr><tr><td>Salida en 1 (<span class="math">V_{OH}</span>)</td><td>al menos 0,8 · <span class="math">V_{DD}</span></td><td>2,64 V</td></tr><tr><td>Salida en 0 (<span class="math">V_{OL}</span>)</td><td>como mucho 0,1 · <span class="math">V_{DD}</span></td><td>0,33 V</td></tr><tr><td>Entrada, máximo</td><td><span class="math">V_{DD}</span> + 0,3 V</td><td>unos 3,6 V</td></tr></tbody></table></div><p>Entre 0,825 V y 2,475 V la entrada está en la <b>zona prohibida</b>: el valor leído es impredecible. Una señal sana debe cruzarla rápido.</p></div><figure class="fig fig-esquema" id="02-diagrama-6"><div class="lienzo"><svg viewBox="0 0 860 400" style="min-width:760px" role="img" aria-label="Niveles lógicos del ESP32 alimentado con 3,3 voltios, según la hoja de datos. A la izquierda, lo que el pin reconoce como entrada: un uno desde 2,475 voltios (75 por ciento de VDD) y un cero hasta 0,825 voltios (25 por ciento); entre los dos es una zona prohibida. A la derecha, lo que el pin entrega como salida: un uno de al menos 2,64 voltios y un cero de como mucho 0,33 voltios. La entrada admite como máximo VDD más 0,3 voltios, unos 3,6 voltios: un módulo de 5 voltios no se conecta directo." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="f02d6-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="f02d6-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="f02d6-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="f02d6-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="f02d6-k" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker><marker id="f02d6-l" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--line)"/></marker></defs>
+<text x="20" y="24" class="t t-xs t-b t-m" text-anchor="start">NIVELES LÓGICOS DEL ESP32 (VDD = 3,3 V)</text>
+<rect x="20" y="40" width="820" height="340" rx="8" class="caja" style="fill:var(--card);stroke:var(--line);"/>
+<path d="M110 340.0L780 340.0" class="ln" style="stroke:var(--line);stroke-width:1;"/>
+<text x="100" y="344.0" class="t t-xs t-mono t-m" text-anchor="end">0 V</text>
+<path d="M110 262.22222222222223L780 262.22222222222223" class="ln" style="stroke:var(--line);stroke-width:1;"/>
+<text x="100" y="266.22222222222223" class="t t-xs t-mono t-m" text-anchor="end">1 V</text>
+<path d="M110 184.44444444444446L780 184.44444444444446" class="ln" style="stroke:var(--line);stroke-width:1;"/>
+<text x="100" y="188.44444444444446" class="t t-xs t-mono t-m" text-anchor="end">2 V</text>
+<path d="M110 106.66666666666669L780 106.66666666666669" class="ln" style="stroke:var(--line);stroke-width:1;"/>
+<text x="100" y="110.66666666666669" class="t t-xs t-mono t-m" text-anchor="end">3 V</text>
+<text x="265.0" y="56" class="t t-s t-b" text-anchor="middle">Entrada (lo que el pin reconoce)</text>
+<text x="595.0" y="56" class="t t-s t-b" text-anchor="middle">Salida (lo que el pin entrega)</text>
+<rect x="140" y="60.0" width="250" height="87.5" style="fill:var(--good-soft);stroke:var(--good);stroke-width:1.4"/>
+<rect x="140" y="147.5" width="250" height="128.3" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:1.4;stroke-dasharray:5 4"/>
+<rect x="140" y="275.8" width="250" height="64.2" style="fill:var(--accent-soft);stroke:var(--accent);stroke-width:1.4"/>
+<text x="265" y="102.77777777777777" class="t t-s t-b" text-anchor="middle">se lee 1</text>
+<text x="265" y="116.77777777777777" class="t t-xs t-mono" text-anchor="middle">VIH ≥ 0,75 · VDD = 2,475 V</text>
+<text x="265" y="211.66666666666666" class="t t-s t-b" text-anchor="middle" style="fill:var(--warm)">zona prohibida</text>
+<text x="265" y="225.66666666666666" class="t t-xs t-m" text-anchor="middle">lectura impredecible</text>
+<text x="265" y="308.8888888888889" class="t t-s t-b" text-anchor="middle">se lee 0</text>
+<text x="265" y="322.8888888888889" class="t t-xs t-mono" text-anchor="middle">VIL ≤ 0,25 · VDD = 0,825 V</text>
+<rect x="470" y="83.3" width="250" height="51.3" style="fill:var(--good-soft);stroke:var(--good);stroke-width:1.4"/>
+<rect x="470" y="314.3" width="250" height="25.7" style="fill:var(--accent-soft);stroke:var(--accent);stroke-width:1.4"/>
+<text x="595" y="77.33333333333331" class="t t-xs t-mono t-m" text-anchor="middle">VDD = 3,3 V</text>
+<text x="595" y="113.0" class="t t-xs t-mono" text-anchor="middle">salida 1: VOH ≥ 0,8 · VDD = 2,64 V</text>
+<text x="595" y="306.3333333333333" class="t t-xs t-mono" text-anchor="middle">salida 0: VOL ≤ 0,1 · VDD = 0,33 V</text>
+<path d="M470 60.0L720 60.0" class="ln" style="stroke:var(--warm);stroke-width:1.6;stroke-dasharray:4 3;"/>
+<text x="724" y="64.0" class="t t-xs t-m" text-anchor="start">entrada máx. 3,6 V</text>
+<text x="40" y="368" class="t t-xs t-m" text-anchor="start">Un módulo que entrega 5 V en su salida dañaría la entrada: hace falta un divisor de voltaje o un adaptador de niveles.</text>
+</svg></div><figcaption><b>Niveles lógicos del ESP32 con 3,3 V.</b> A la izquierda, lo que el pin reconoce como entrada: 1 desde 2,475 V, 0 hasta 0,825 V y una zona prohibida entre los dos. A la derecha, lo que garantiza como salida: al menos 2,64 V para un 1 y como mucho 0,33 V para un 0.</figcaption></figure><div class="prose"><p>Los pines tienen límites que no se negocian:</p><ul><li><b>No son tolerantes a 5 V.</b> La entrada admite <span class="math">V_{DD}</span> + 0,3 V, es decir, unos 3,6 V. Un módulo que entrega 5 V en su salida (como algunos sensores de ultrasonido) daña el pin: se necesita un divisor de voltaje o un adaptador de niveles.</li><li><b>Corriente por pin.</b> La hoja de datos da, como valor típico, 40 mA de corriente de salida por pin con la fuerza de salida al máximo, y 28 mA hacia GND. Eso es el límite de lo que el pin <b>puede</b>, no lo que <b>conviene</b>: un diseño sano se queda muy por debajo. El LED del monitor toma 5,9 mA.</li><li><b>Un pin no alimenta una carga de potencia.</b> Una bomba, un motor o un relé consumen decenas o cientos de miliamperios. El pin solo da la <b>señal</b>; la potencia sale de otra fuente por un transistor o un módulo de relé (capítulo 4).</li><li><b>Pines con papel especial.</b> Los GPIO 34 a 39 son solo de entrada. Los GPIO 6 a 11 están conectados a la flash del módulo y no se deben usar. Y el <b>GPIO 0 y el GPIO 2</b> son pines de arranque (<i>strapping pins</i>): el chip lee su nivel al reiniciar para decidir cómo arrancar. Conectar un LED con resistencia al GPIO 2, como hace el monitor, es seguro; forzar ese pin a un nivel contrario desde un circuito externo al encender puede impedir el arranque.</li></ul></div></section>
+<section><h2>El monitor de plantas lee el sensor de humedad del suelo</h2><div class="prose"><p>Un sensor capacitivo de humedad del suelo entrega un voltaje que <b>baja</b> cuando el suelo está más húmedo. Wokwi no tiene ese sensor, así que en el curso <b>un potenciómetro hace de sensor de humedad del suelo</b>: es una resistencia variable con tres terminales, y entre sus extremos conectados a 3,3 V y GND, su terminal central entrega un voltaje que depende de la posición de la perilla. Para el programa, es lo mismo: un voltaje entre 0 y 3,3 V en el GPIO 34 (el canal <code>ADC1_CH6</code>). Wokwi simula el potenciómetro de forma idealizada, como un valor entre 0 y 1: el simulador no resuelve el divisor de voltaje de verdad.</p><p><b>Calibración.</b> El número crudo del ADC no es una humedad. La calibración del curso, que se mide una vez con el sensor al aire y metido en agua (el capítulo <a href="04-sensores-y-actuadores.html">4</a> la explica a fondo), es:</p><ul><li>lectura cruda en el aire: <b>3200</b> = 0 %;</li><li>lectura cruda en agua: <b>1400</b> = 100 %;</li><li>entre las dos, una recta (más agua, menos voltaje): <span class="math">\text{humedad} = \dfrac{3200 - \text{crudo}}{3200 - 1400} \times 100\,\%</span>, recortada a 0–100 %.</li></ul><p>Así, el crudo 2300 es el 50 %; 2660 es el 30 %, y 2120 es el 60 %, los dos umbrales de riego del capítulo 4. En voltios (con la escala idealizada de 0,806 mV por código), 3200 son 2,58 V, 2300 son 1,85 V y 1400 son 1,13 V. Esta calibración no debe depender del tamaño del ADC ni del sensor: queda en dos constantes y una función, para cambiarlas sin tocar el resto.</p><p>El programa del capítulo, que parte del anterior, lee la humedad cada 500 ms, mueve el brillo del LED con PWM y cuenta las pulsaciones del botón con el filtro de 20 ms:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">// embebidos/cap02/sketch.ino: el monitor de plantas, capitulo 2</span>
+<span class="ln">const int LED = 2;          // LED de estado, ahora con PWM</span>
+<span class="ln">const int BOTON = 14;       // a GND, con INPUT_PULLUP</span>
+<span class="ln">const int HUMEDAD = 34;     // ADC1_CH6: el potenciometro hace de sensor de humedad del suelo</span>
+<span class="ln"></span>
+<span class="ln">const int CRUDO_SECO = 3200;     // lectura en el aire = 0 %</span>
+<span class="ln">const int CRUDO_MOJADO = 1400;   // lectura en agua = 100 %</span>
+<span class="ln">const unsigned long REBOTE_MS = 20;</span>
+<span class="ln"></span>
+<span class="ln">int estadoBoton = HIGH;          // ultimo nivel aceptado</span>
+<span class="ln">int ultimaLectura = HIGH;        // ultima lectura cruda</span>
+<span class="ln">unsigned long cambioMs = 0;</span>
+<span class="ln">unsigned long pulsaciones = 0;</span>
+<span class="ln"></span>
+<span class="ln">float humedadPct(int crudo) {</span>
+<span class="ln">  float p = (CRUDO_SECO - crudo) * 100.0f / (CRUDO_SECO - CRUDO_MOJADO);</span>
+<span class="ln">  return constrain(p, 0.0f, 100.0f);</span>
+<span class="ln">}</span>
+<span class="ln"></span>
+<span class="ln">void setup() {</span>
+<span class="ln">  Serial.begin(115200);</span>
+<span class="ln">  pinMode(BOTON, INPUT_PULLUP);</span>
+<span class="ln">  analogReadResolution(12);                      // 0 a 4095</span>
+<span class="ln">  analogSetPinAttenuation(HUMEDAD, ADC_11db);    // rango hasta unos 3,1 V</span>
+<span class="ln">  ledcAttach(LED, 5000, 8);                      // 5 kHz, 8 bits: codigo de 0 a 255</span>
+<span class="ln">  Serial.println("Monitor de plantas: capitulo 2");</span>
+<span class="ln">}</span>
+<span class="ln"></span>
+<span class="ln">void loop() {</span>
+<span class="ln">  unsigned long ahora = millis();</span>
+<span class="ln"></span>
+<span class="ln">  // 1) Boton con antirrebote: se acepta un nivel cuando lleva 20 ms estable</span>
+<span class="ln">  int lectura = digitalRead(BOTON);</span>
+<span class="ln">  if (lectura != ultimaLectura) { cambioMs = ahora; ultimaLectura = lectura; }</span>
+<span class="ln">  if ((ahora - cambioMs) &gt;= REBOTE_MS &amp;&amp; lectura != estadoBoton) {</span>
+<span class="ln">    estadoBoton = lectura;</span>
+<span class="ln">    if (estadoBoton == LOW) {</span>
+<span class="ln">      pulsaciones++;</span>
+<span class="ln">      Serial.printf("boton: %lu pulsaciones\n", pulsaciones);</span>
+<span class="ln">    }</span>
+<span class="ln">  }</span>
+<span class="ln"></span>
+<span class="ln">  // 2) Cada 500 ms: leer la humedad y mover el brillo del LED</span>
+<span class="ln">  static unsigned long ultimoMs = 0;</span>
+<span class="ln">  if (ahora - ultimoMs &gt;= 500) {</span>
+<span class="ln">    ultimoMs = ahora;</span>
+<span class="ln">    int crudo = analogRead(HUMEDAD);</span>
+<span class="ln">    float h = humedadPct(crudo);</span>
+<span class="ln">    int duty = map(crudo, 0, 4095, 0, 255);</span>
+<span class="ln">    ledcWrite(LED, duty);</span>
+<span class="ln">    Serial.printf("humedad: crudo=%d  %.1f %%  brillo=%d\n", crudo, h, duty);</span>
+<span class="ln">  }</span>
+<span class="ln">}</span></code></pre><button type="button" class="ver-todo" aria-expanded="false">Ver las 53 líneas</button><button type="button" class="copiar copiar-todo">Copiar</button></div></div><div class="practica"><div class="practica-title"><span class="tag">En el navegador</span><h3>En Wokwi, conecta un potenciómetro a una entrada analógica y un LED a una salida PWM, y haz que el brillo siga al potenciómetro</h3></div><p>Parte del proyecto del capítulo 1 (LED en el GPIO 2 con 220 Ω). Necesitas, además del botón de la práctica anterior, el potenciómetro y el analizador lógico.</p><ol class="steps"><li><span>En <code>diagram.json</code>, agrega estas piezas a <code>parts</code> y estas conexiones a <code>connections</code> (el botón del GPIO 14 ya está de la práctica anterior):</span></li></ol><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">{ "type": "wokwi-potentiometer", "id": "humedad", "top": -120, "left": -160, "attrs": {} },</span>
+<span class="ln">{ "type": "wokwi-logic-analyzer", "id": "la", "top": 120, "left": -100, "attrs": {} }</span>
+<span class="ln"></span>
+<span class="ln">[ "humedad:VCC", "esp:3V3", "red", [] ],</span>
+<span class="ln">[ "humedad:GND", "esp:GND.1", "black", [] ],</span>
+<span class="ln">[ "humedad:SIG", "esp:34", "orange", [] ],</span>
+<span class="ln">[ "la:D2", "esp:2", "green", [] ],</span>
+<span class="ln">[ "la:GND", "esp:GND.1", "black", [] ]</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><ol class="steps" start="2" style="counter-reset:st 1"><li><span>Pega en <code>sketch.ino</code> el programa de «El monitor de plantas lee el sensor de humedad del suelo» y ejecútalo.</span></li><li><span>Gira la perilla del potenciómetro de un extremo al otro con el ratón. Anota el crudo en cada extremo y el crudo que da el 50 % de humedad (cerca de 2300).</span></li><li><span>Detén la simulación. El navegador descarga <code>wokwi-logic.vcd</code> (VCD, <i>Value Change Dump</i>, un archivo que guarda cuándo cambió cada señal). Ábrelo en <a href="https://sigrok.org/wiki/PulseView" target="_blank" rel="noopener">PulseView</a> (en el menú junto a «Open», «Import Value Change Dump data…»; en el cuadro de opciones sube el factor de submuestreo a 50, como recomienda la guía de Wokwi, para que no use tanta memoria), o en GTKWave.</span></li><li><span>Mide con los cursores el periodo de la señal del canal D2 y el tiempo que está en alto, con la perilla en dos posiciones distintas.</span></li></ol><p><b>Qué observar:</b> el brillo del LED sube y baja con la perilla; la consola imprime el crudo (de 0 a 4095 en el simulador, de forma lineal según el giro) con su porcentaje de humedad. En el analizador, la señal del GPIO 2 es un tren de pulsos de <b>periodo constante de 200 µs</b> (5 kHz) cuyo tiempo en alto cambia: con el crudo cerca de 2048 el ciclo de trabajo es de cerca del 50 % (unos 100 µs en alto), y con el crudo cerca de 0 o de 4095 el pin queda casi todo el tiempo en bajo o en alto. Eso es PWM: el voltaje no cambia, cambia el reparto del tiempo.</p></div><div class="ml"><b>En la práctica</b><p><b>Dónde vive esto hoy.</b> Cada vez que atenúas la pantalla de un teléfono, una lámpara regulable o el ventilador de un computador, hay un PWM. Medir el nivel de una batería es leer un ADC a través de un divisor de voltaje; medir una temperatura con un termistor, también. Y los botones se limpian de rebote en software o con un circuito integrado dedicado. Las bibliotecas (<code>digitalWrite</code>, <code>analogRead</code>, <code>ledcWrite</code>) son una capa fina sobre los registros de esta sección.</p></div></section>
+<section><h2>La idea clave</h2><div class="prose"><p>Para el programa, el mundo físico son direcciones: un registro de GPIO es un conjunto de interruptores donde una escritura sube o baja pines, y un botón con <i>pull-up</i> da un 0 al presionarlo y un 1 al soltarlo, con unos milisegundos de rebote que el <i>software</i> debe filtrar. El ADC traduce un voltaje en un código de <span class="math">n</span> bits, con un escalón de <span class="math">V_{ref}/2^n</span> y un error de medio escalón; el PWM simula un voltaje intermedio con un ciclo de trabajo, <span class="math">V_{prom} = D\cdot V_{DD}</span>. Y los pines tienen límites: 3,3 V, pocas decenas de miliamperios y ninguna carga de potencia. Para el código, el mundo físico son direcciones de memoria: leer un registro es medir y escribirlo es actuar.</p></div></section>
+<section><h2>Pruébate</h2><div class="quiz"><h3>Pruébate</h3><details><summary>¿Qué valor escribes en <code>GPIO_OUT_W1TC_REG</code> para apagar solo el pin 25, y qué pasa con los demás pines?</summary><p><code>1u &lt;&lt; 25</code> = <code>0x02000000</code>. Solo se limpia el bit 25; los demás, que se escriben con 0, no cambian. Por eso <code>W1TC</code> evita leer antes de escribir.</p></details><details><summary>Un botón con <code>INPUT_PULLUP</code> está presionado. ¿Qué corriente circula por la resistencia de 45 kΩ y qué lee <code>digitalRead</code>?</summary><p>3,3 / 45.000 = 73 µA (0,073 mA); <code>digitalRead</code> da <code>LOW</code>.</p></details><details><summary>Un ADC de 10 bits con <span class="math">V_{ref}</span> = 3,3 V mide 1,000 V. ¿Qué código entrega y cuánto vale un escalón?</summary><p>El escalón es 3,3 / 1.024 = 3,22 mV y el código es ⌊1,000 / 3,3 · 1.024⌋ = ⌊310,3⌋ = 310.</p></details><details><summary>Con PWM de 8 bits y 5 kHz, ¿qué código da un ciclo de trabajo del 75 % y cuánto dura el pulso en alto?</summary><p>0,75 · 256 = 192; el periodo es de 200 µs y el pulso en alto, de 150 µs; el voltaje promedio es 0,75 · 3,3 = 2,48 V.</p></details><details><summary>Un filtro de rebote de 50 ms en un botón que alguien pulsa durante 30 ms, ¿qué hace?</summary><p>Ignora la pulsación: la señal no llega a estar estable 50 ms en el nivel presionado.</p></details><details><summary>Con la calibración del curso, ¿qué humedad corresponde a una lectura cruda de 2660?</summary><p>(3200 − 2660) / 1800 · 100 = 30 %: es el umbral de encendido del riego del capítulo 4.</p></details><details><summary>¿Por qué el sensor de humedad del monitor va en el GPIO 34 y no en uno del ADC2?</summary><p>Porque con el Wi-Fi encendido la radio usa el ADC2 y no se puede leer; el ADC1 (GPIO 32 a 39) sí.</p></details></div></section>
+<section><h2>Para investigar</h2><div class="investiga"><h3>Para investigar</h3><p class="hint">Estas preguntas no se responden en el capítulo: búscalas por tu cuenta.</p><ol><li>¿Qué es un disparador de Schmitt y por qué se usa junto a un filtro RC para limpiar el rebote?<small>Pista: busca «Schmitt trigger hysteresis debounce RC».</small></li><li>¿Por qué el ADC del ESP32 no es lineal y cómo mejora la calibración de fábrica guardada en las eFuses (<code>analogReadMilliVolts</code>)?<small>Pista: busca «ESP32 ADC calibration eFuse Vref».</small></li><li>¿Qué es el sobremuestreo (<i>oversampling</i>) y cómo permite ganar bits de resolución promediando lecturas?<small>Pista: busca «oversampling and decimation ADC extra bits».</small></li><li>¿Cómo se calcula una tabla de corrección gamma de 256 entradas para un PWM de 8 bits y qué exponente se usa de ordinario?<small>Pista: busca «LED PWM gamma lookup table 2.2 Arduino».</small></li><li>¿Qué decide el nivel de cada pin de arranque del ESP32 (GPIO 0, 2, 5, 12 y 15) y por qué conviene tener cuidado con el GPIO 12?<small>Pista: busca «ESP32 strapping pins MTDI flash voltage».</small></li></ol></div></section>
+<section><h2>Para saber más</h2><div class="vids"><span>Para saber más</span><a class="vid" href="https://www.espressif.com/sites/default/files/documentation/esp32_datasheet_en.pdf" target="_blank" rel="noopener">Hoja de datos del ESP32 <small>niveles lógicos, corrientes y pines con funciones especiales, en inglés</small></a><a class="vid" href="https://docs.espressif.com/projects/arduino-esp32/en/latest/api/adc.html" target="_blank" rel="noopener">Arduino-ESP32: API del ADC <small>API (<i>Application Programming Interface</i>, interfaz de programación) con atenuación, resolución y calibración, en inglés</small></a><a class="vid" href="https://docs.espressif.com/projects/arduino-esp32/en/latest/api/ledc.html" target="_blank" rel="noopener">Arduino-ESP32: API de LEDC (PWM) <small><code>ledcAttach</code> y <code>ledcWrite</code>, en inglés</small></a><a class="vid" href="https://docs.wokwi.com/parts/wokwi-pushbutton" target="_blank" rel="noopener">Wokwi: botón (<code>wokwi-pushbutton</code>) y su rebote <small>cómo simula el simulador el rebote, en inglés</small></a><a class="vid" href="https://docs.wokwi.com/guides/logic-analyzer" target="_blank" rel="noopener">Wokwi: analizador lógico <small>del VCD a PulseView, en inglés</small></a><a class="vid" href="http://www.ganssle.com/debouncing.htm" target="_blank" rel="noopener">Ganssle, <i>A Guide to Debouncing</i> <small>la comparación clásica de métodos de antirrebote, en inglés</small></a></div></section>
+<label class="got"><input type="checkbox" id="got"> Lo tengo claro</label>
+<nav class="pager" id="pager" aria-label="Capítulo anterior y siguiente"></nav>
+</main>
+</div>
+<footer><span>Generado, editado y curado por <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">Alexander A. Ramírez M.</a></span><span>El contenido se comparte bajo la licencia <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.es" target="_blank" rel="noopener">CC BY-SA 4.0, Atribución/Reconocimiento-CompartirIgual 4.0 Internacional</a>.</span><span>© 2002–<span data-anio>2026</span> Alexander A. Ramírez M. · <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">LinkedIn</a> · <a href="https://github.com/aaramirez" target="_blank" rel="noopener">GitHub</a></span><script>document.querySelectorAll('[data-anio]').forEach(function (e) { e.textContent = new Date().getFullYear(); });</script></footer>
+</div>
+<script src="assets/lab.js"></script>
+<script>
+(function(){
+  var raiz=document.querySelector('[id="02-lab-1"]');
+  function $(id){return raiz.querySelector('#e2l1-'+id);}
+  function color(n){return getComputedStyle(raiz).getPropertyValue(n).trim()||'#2a4fd6';}
+  function hx(v){return '0x'+('00000000'+(v>>>0).toString(16).toUpperCase()).slice(-8);}
+  var NOM={2:'LED',5:'CS',14:'botón',18:'SCK',19:'MISO',21:'SDA',22:'SCL',23:'MOSI',25:'bomba',34:'hum.',35:'luz'};
+  var REGS={en:['GPIO_ENABLE_REG',0x3FF44020],ens:['GPIO_ENABLE_W1TS_REG',0x3FF44024],out:['GPIO_OUT_REG',0x3FF44004],w1ts:['GPIO_OUT_W1TS_REG',0x3FF44008],w1tc:['GPIO_OUT_W1TC_REG',0x3FF4400C]};
+  var mask=4,en=0,out=0,log=[],flot=null;
+  function azar(s){var a=s>>>0;return function(){a=(a+0x6D2B79F5)>>>0;var t=a;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return((t^(t>>>14))>>>0)/4294967296;};}
+  var r=azar(42);flot=r();
+  function bit(v,i){return (v>>>i)&1;}
+
+  function armarMask(){
+    var h='';
+    for(var fila=3;fila>=0;fila--){
+      h+='<span class="e2l1-sp">bits '+(fila*8+7)+' a '+(fila*8)+'</span>';
+      for(var c=7;c>=0;c--){var i=fila*8+c;h+='<button type="button" data-b="'+i+'" aria-pressed="'+bit(mask,i)+'" aria-label="Bit '+i+'"><span>'+i+'</span><small>'+(NOM[i]||'')+'</small></button>';}
+    }
+    $('mask').innerHTML=h;
+  }
+  function entrada(){ // lectura de GPIO_IN_REG
+    var v=0,pu=$('pu').checked,bt=$('bt').checked;
+    for(var i=0;i<32;i++){
+      var drive=bit(en,i),nivel;
+      if(drive)nivel=bit(out,i);
+      else if(i===14)nivel=bt?0:(pu?1:(flot>0.5?1:0));
+      else nivel=0;
+      if(nivel)v|=(1<<i);
+    }
+    return v>>>0;
+  }
+  function dibujar(){
+    var ink=color('--ink'),mu=color('--muted'),ln=color('--line'),ac=color('--accent'),acS=color('--accent-soft'),go=color('--good'),goS=color('--good-soft'),wa=color('--warm'),card=color('--card');
+    var pines=[2,14,25],h='';
+    h+='<rect x="8" y="10" width="170" height="195" rx="10" fill="'+acS+'" stroke="'+ac+'" stroke-width="2"/><text x="93" y="34" text-anchor="middle" font-size="13" font-weight="700" fill="'+ink+'" font-family="sans-serif">ESP32</text>';
+    var inn=entrada();
+    pines.forEach(function(p,k){
+      var y=64+k*55,drv=bit(en,p),niv=bit(out,p),leo=bit(inn,p);
+      h+='<text x="20" y="'+(y+4)+'" font-size="12" fill="'+ink+'" font-family="monospace">GPIO '+p+'</text>';
+      var col=drv?(niv?go:mu):ac;
+      h+='<path d="M178 '+y+'L300 '+y+'" stroke="'+col+'" stroke-width="3"/>';
+      h+='<text x="92" y="'+(y+18)+'" font-size="10" fill="'+mu+'" font-family="sans-serif">'+(drv?('salida: '+(niv?'1 (3,3 V)':'0 (0 V)')):'entrada: lee '+leo)+'</text>';
+    });
+    // LED
+    var led=bit(en,2)&&bit(out,2);
+    h+='<text x="330" y="40" font-size="11" fill="'+mu+'" font-family="sans-serif">LED con 220 Ω</text>';
+    h+='<circle cx="400" cy="64" r="18" fill="'+(led?go:card)+'" stroke="'+(led?go:mu)+'" stroke-width="2"/><text x="440" y="68" font-size="12" fill="'+ink+'" font-family="sans-serif">'+(led?'encendido':'apagado')+'</text>';
+    // botón
+    var bt=$('bt').checked;
+    h+='<text x="330" y="100" font-size="11" fill="'+mu+'" font-family="sans-serif">botón a GND</text>';
+    h+='<rect x="382" y="108" width="36" height="22" rx="5" fill="'+(bt?wa:card)+'" stroke="'+(bt?wa:mu)+'" stroke-width="2"/><text x="440" y="124" font-size="12" fill="'+ink+'" font-family="sans-serif">'+(bt?'presionado':'suelto')+'</text>';
+    // relé
+    var rel=bit(en,25)&&bit(out,25);
+    h+='<text x="330" y="158" font-size="11" fill="'+mu+'" font-family="sans-serif">relé de la bomba (IN)</text>';
+    h+='<rect x="382" y="166" width="36" height="22" rx="5" fill="'+(rel?go:card)+'" stroke="'+(rel?go:mu)+'" stroke-width="2"/><text x="440" y="182" font-size="12" fill="'+ink+'" font-family="sans-serif">'+(rel?'bomba encendida':'bomba apagada')+'</text>';
+    $('svg').innerHTML=h;
+    $('r-en').textContent=hx(en);$('r-out').textContent=hx(out);$('r-in').textContent=hx(inn);
+  }
+  function pinesAltos(){var l=[];for(var i=0;i<32;i++){if(bit(en,i)&&bit(out,i))l.push(i);}return l;}
+  function texto(){
+    var alt=pinesAltos(),sal=[];for(var i=0;i<32;i++)if(bit(en,i))sal.push(i);
+    var t='Salidas habilitadas: '+(sal.length?sal.join(', '):'ninguna')+'. Pines que entregan 3,3 V: <b>'+(alt.length?alt.join(', '):'ninguno')+'</b>. ';
+    if(bit(out,2)&&!bit(en,2))t+='<b class="warn">GPIO_OUT tiene el bit 2 en 1, pero el pin 2 no es una salida (falta GPIO_ENABLE): el LED sigue apagado.</b> ';
+    if(bit(out,25)&&!bit(en,25))t+='<b class="warn">El bit 25 está en 1 pero el pin no está habilitado como salida.</b> ';
+    var inn=entrada(),pu=$('pu').checked,bt=$('bt').checked;
+    if(!bit(en,14)){
+      if(bt)t+='GPIO 14 es entrada y el botón está presionado: lee 0. ';
+      else if(pu)t+='GPIO 14 es entrada con pull-up y el botón suelto: lee 1. ';
+      else t+='<b class="warn">GPIO 14 es entrada sin pull-up y el botón suelto: el pin flota y su lectura ('+bit(inn,14)+') es impredecible.</b> ';
+    }
+    $('out').innerHTML='<span>'+t+'</span>';
+  }
+  function reg(a,txt){log.push(txt);if(log.length>5)log.shift();$('log').textContent=log.join('\n');}
+  function aplicar(a){
+    var n=REGS[a][0];
+    if(a==='en')en=mask>>>0;
+    else if(a==='ens')en=(en|mask)>>>0;
+    else if(a==='out')out=mask>>>0;
+    else if(a==='w1ts')out=(out|mask)>>>0;
+    else out=(out&~mask)>>>0;
+    reg(a,n+' = '+hx(mask)+';   // '+hx(REGS[a][1]));
+    redib();
+  }
+  function redib(){$('hex').textContent=hx(mask);dibujar();texto();}
+  $('mask').addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;var i=+b.getAttribute('data-b');mask=(mask^(1<<i))>>>0;b.setAttribute('aria-pressed',bit(mask,i));redib();});
+  $('acc').addEventListener('click',function(e){var b=e.target.closest('button');if(!b||!b.hasAttribute('data-a'))return;aplicar(b.getAttribute('data-a'));});
+  $('pu').addEventListener('change',redib);$('bt').addEventListener('change',redib);
+  $('reset').addEventListener('click',function(){mask=4;en=0;out=0;log=[];$('log').textContent='';$('pu').checked=false;$('bt').checked=false;armarMask();redib();});
+  armarMask();$('log').textContent='';redib();
+  if(window.MutationObserver)new MutationObserver(dibujar).observe(document.documentElement,{attributes:true});
+  if(window.matchMedia)window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',dibujar);
+})();
+</script>
+<script>
+(function(){
+  var raiz=document.querySelector('[id="02-lab-2"]');
+  function $(id){return raiz.querySelector('#e2l2-'+id);}
+  function color(n){return getComputedStyle(raiz).getPropertyValue(n).trim()||'#2a4fd6';}
+  function nf(n,d){return n.toFixed(d).replace('.',',');}
+
+  /*CORE*/
+  function azar(semilla){var a=semilla>>>0;return function(){a=(a+0x6D2B79F5)>>>0;var t=a;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return((t^(t>>>14))>>>0)/4294967296;};}
+  var TF=260,T0=20;
+  // Señal cruda: lista de cambios [t, nivel]; empieza en 1 (suelto, con pull-up).
+  function rebotes(r,t0,dur,hasta){ // tras el flanco principal en t0, pares de transiciones dentro de dur ms que terminan en `hasta`
+    var ev=[],k=dur<=0?0:1+Math.floor(r()*4),ts=[],i;
+    for(i=0;i<2*k;i++)ts.push(t0+r()*dur);
+    ts.sort(function(a,b){return a-b;});
+    for(i=0;i<ts.length;i++)ev.push([ts[i],(i%2===0)?1-hasta:hasta]);
+    return ev;
+  }
+  function pulsacion(semilla,rebote,mantener){
+    var r=azar(semilla),ev=[[0,1]],tp=T0,tr=T0+mantener;
+    ev.push([tp,0]);
+    rebotes(r,tp,rebote,0).forEach(function(e){ev.push(e);});
+    ev.push([tr,1]);
+    rebotes(r,tr,rebote,1).forEach(function(e){ev.push(e);});
+    return ev;
+  }
+  function bajadas(ev){var n=0;for(var i=1;i<ev.length;i++)if(ev[i-1][1]===1&&ev[i][1]===0)n++;return n;}
+  // Filtro: la salida adopta un nivel cuando la entrada lleva F ms sin cambiar.
+  function filtrar(ev,F){
+    if(F<=0)return ev.slice();
+    var sal=[[0,1]],cur=1;
+    for(var i=0;i<ev.length;i++){
+      var fin=(i+1<ev.length)?ev[i+1][0]:1e9,dur=fin-ev[i][0];
+      if(dur>=F&&ev[i][1]!==cur){cur=ev[i][1];sal.push([ev[i][0]+F,cur]);}
+    }
+    return sal;
+  }
+  /*FIN CORE*/
+
+  var semilla=42,nr=0,ns=0,nf_=0,ev=null,evf=null,corr=0;
+  function leer(){return {b:+$('b').value,h:+$('h').value,f:+$('f').value};}
+  function actualizarEtq(){
+    var p=leer();
+    $('b-o').textContent=nf(p.b,1)+' ms';$('h-o').textContent=p.h+' ms';
+    $('f-o').textContent=p.f===0?'0 ms (sin filtro)':p.f+' ms';
+  }
+  function una(){
+    var p=leer();
+    ev=pulsacion(semilla*1000+corr,p.b,p.h);corr++;
+    evf=filtrar(ev,p.f);
+    nr++;ns+=bajadas(ev);nf_+=bajadas(evf);
+  }
+  function refiltrar(){var p=leer();if(ev){evf=filtrar(ev,p.f);}}
+  function dibujar(){
+    var cv=$('c'),cx=cv.getContext('2d');
+    var mu=color('--muted'),ln=color('--line'),wa=color('--warm'),go=color('--good'),card=color('--card'),ink=color('--ink');
+    var W=cv.width,H=cv.height,m=34;
+    cx.fillStyle=card;cx.fillRect(0,0,W,H);
+    function X(t){return m+t/TF*(W-m-10);}
+    cx.font='10px sans-serif';
+    cx.strokeStyle=ln;cx.lineWidth=1;cx.fillStyle=mu;
+    for(var t=0;t<=TF;t+=20){cx.beginPath();cx.moveTo(X(t),12);cx.lineTo(X(t),H-22);cx.stroke();if(t%40===0)cx.fillText(t,X(t)-6,H-8);}
+    cx.fillText('ms',W-22,H-8);
+    cx.fillText('1',14,36);cx.fillText('0',14,92);cx.fillText('1',14,146);cx.fillText('0',14,202);
+    function traza(lista,y1,y0,col,ancho){
+      cx.strokeStyle=col;cx.lineWidth=ancho;cx.beginPath();
+      var nivel=lista[0][1],x=X(0),y=nivel?y1:y0;cx.moveTo(x,y);
+      for(var i=1;i<lista.length;i++){var xt=X(Math.min(TF,lista[i][0]));cx.lineTo(xt,y);y=lista[i][1]?y1:y0;cx.lineTo(xt,y);}
+      cx.lineTo(X(TF),y);cx.stroke();
+    }
+    cx.fillStyle=ink;cx.fillText('señal cruda',m+4,12+9);
+    cx.fillText('salida filtrada',m+4,114+9);
+    if(!ev){cx.fillStyle=mu;cx.font='12px sans-serif';cx.fillText('Presiona el botón para ver la señal',m+120,100);return;}
+    traza(ev,36,92,wa,2);
+    traza(evf,146,202,go,2.4);
+    // marcas de flancos de bajada contados
+    for(var i=1;i<ev.length;i++)if(ev[i-1][1]===1&&ev[i][1]===0){cx.fillStyle=wa;cx.beginPath();cx.arc(X(ev[i][0]),100,3,0,7);cx.fill();}
+    for(var j=1;j<evf.length;j++)if(evf[j-1][1]===1&&evf[j][1]===0){cx.fillStyle=go;cx.beginPath();cx.arc(X(evf[j][0]),210,4,0,7);cx.fill();}
+  }
+  function texto(){
+    var p=leer();
+    $('n-r').textContent=nr;$('n-s').textContent=ns;$('n-f').textContent=nf_;
+    $('ley').innerHTML='<span><i style="background:'+color('--warm')+'"></i>señal cruda (cada punto es un flanco de bajada)</span><span><i style="background:'+color('--good')+'"></i>salida del filtro</span>';
+    var t='';
+    if(!ev){t='Con el botón en reposo la señal vale 1. Presiona y suelta: una sola pulsación produce varios flancos en la señal cruda.';}
+    else{
+      var bc=bajadas(ev),bf=bajadas(evf);
+      t='Última pulsación: la señal cruda tuvo <b>'+bc+' flancos de bajada</b> (uno al presionar y el resto por los rebotes, también al soltar); el filtro de '+p.f+' ms contó <b>'+bf+'</b>. ';
+      if(p.f===0)t+='Sin filtro, cada rebote parece una pulsación nueva.';
+      else if(p.h<p.f)t+='<b class="warn">La pulsación (de '+p.h+' ms) dura menos que la espera del filtro ('+p.f+' ms): el filtro la ignora por completo.</b>';
+      else if(bf===1)t+='<b class="ok">Una pulsación, una cuenta.</b> Costo: la aceptación llega '+p.f+' ms después de la última transición.';
+      else t+='<b class="warn">La espera de '+p.f+' ms es menor que lo que dura el rebote en este caso: aún cuenta de más.</b>';
+    }
+    t+=' Totales: '+nr+' pulsaciones reales, '+ns+' contadas sin filtro y '+nf_+' con filtro.';
+    $('out').innerHTML='<span>'+t+'</span>';
+  }
+  function todo(){actualizarEtq();dibujar();texto();}
+  $('uno').addEventListener('click',function(){una();todo();});
+  $('diez').addEventListener('click',function(){for(var i=0;i<10;i++)una();todo();});
+  $('seed').addEventListener('click',function(){semilla++;corr=0;todo();});
+  $('reset').addEventListener('click',function(){nr=ns=nf_=0;ev=evf=null;semilla=42;corr=0;todo();});
+  ['b','h'].forEach(function(id){$(id).addEventListener('input',function(){actualizarEtq();});});
+  $('f').addEventListener('input',function(){refiltrar();todo();});
+  todo();
+  if(window.MutationObserver)new MutationObserver(todo).observe(document.documentElement,{attributes:true});
+  if(window.matchMedia)window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',todo);
+})();
+</script>
+<script>
+(function(){
+  var raiz=document.querySelector('[id="02-lab-3"]');
+  function $(id){return raiz.querySelector('#e2l3-'+id);}
+  function color(n){return getComputedStyle(raiz).getPropertyValue(n).trim()||'#2a4fd6';}
+  function nf(n,d){var s=Math.abs(n).toFixed(d).split('.');s[0]=s[0].replace(/\B(?=(\d{3})+(?!\d))/g,'.');return (n<0?'−':'')+s.join(',');}
+
+  /*CORE*/
+  var VREF=3.3;
+  function adc(vin,bits){ // código ideal y su error de cuantización
+    var n=Math.pow(2,bits),paso=VREF/n,cod=Math.min(n-1,Math.max(0,Math.floor(vin/paso)));
+    return {cod:cod,paso:paso,n:n,centro:(cod+0.5)*paso,err:vin-(cod+0.5)*paso};
+  }
+  function pwm(code,bits,fkhz){
+    var n=Math.pow(2,bits),c=Math.min(code,n-1),D=c/n,T=1000/fkhz; // T en µs
+    return {D:D,T:T,alto:T*D,vprom:D*VREF,n:n,paso:T/n,fmax:80e6/n/1000};
+  }
+  /*FIN CORE*/
+
+  function dib1(){
+    var cv=$('c1'),cx=cv.getContext('2d');
+    var mu=color('--muted'),ln=color('--line'),ac=color('--accent'),wa=color('--warm'),card=color('--card'),ink=color('--ink');
+    var W=cv.width,H=cv.height,m=40,r=10,top=14,hA=150,y2=H-52;
+    var bits=+$('n').value,vin=+$('v').value,n=Math.pow(2,bits);
+    cx.fillStyle=card;cx.fillRect(0,0,W,H);
+    function X(v){return m+v/VREF*(W-m-r);}
+    function Y(c){return top+hA-c/n*hA;}
+    cx.font='10px sans-serif';cx.strokeStyle=ln;cx.fillStyle=mu;cx.lineWidth=1;
+    [0,0.5,1,1.5,2,2.5,3].forEach(function(v){cx.beginPath();cx.moveTo(X(v),top);cx.lineTo(X(v),H-30);cx.stroke();cx.fillText(nf(v,1)+' V',X(v)-8,H-16);});
+    cx.fillText('0',m-14,top+hA+3);cx.fillText(nf(n-1,0),m-4-String(n-1).length*5,top+8);
+    // ideal
+    cx.strokeStyle=mu;cx.setLineDash([5,4]);cx.beginPath();cx.moveTo(X(0),Y(0));cx.lineTo(X(VREF),Y(n));cx.stroke();cx.setLineDash([]);
+    // escalera
+    cx.strokeStyle=ac;cx.lineWidth=2;cx.beginPath();
+    var pasos=Math.min(n,512);
+    if(n<=512){for(var k=0;k<n;k++){var x0=X(k*VREF/n),x1=X((k+1)*VREF/n),y=Y(k+0.5);if(k===0)cx.moveTo(x0,y);else cx.lineTo(x0,y);cx.lineTo(x1,y);}}
+    else{cx.moveTo(X(0),Y(0));cx.lineTo(X(VREF),Y(n));}
+    cx.stroke();
+    // error
+    var e0=y2,eh=26;
+    cx.strokeStyle=ln;cx.beginPath();cx.moveTo(m,e0);cx.lineTo(W-r,e0);cx.stroke();
+    cx.fillStyle=mu;cx.fillText('error: ± ½ escalón',m+4,e0-eh-3);
+    cx.strokeStyle=wa;cx.lineWidth=1.6;cx.beginPath();
+    var M=400;
+    for(var i=0;i<=M;i++){var v=VREF*i/M,a=adc(Math.min(v,VREF-1e-9),bits),y=e0-(a.err/a.paso)*eh;if(i===0)cx.moveTo(X(v),y);else cx.lineTo(X(v),y);}
+    cx.stroke();
+    var a=adc(vin,bits);
+    cx.strokeStyle=wa;cx.lineWidth=1.6;cx.setLineDash([4,3]);cx.beginPath();cx.moveTo(X(vin),top);cx.lineTo(X(vin),H-30);cx.stroke();cx.setLineDash([]);
+    cx.fillStyle=wa;cx.beginPath();cx.arc(X(vin),Y(a.cod+0.5),5,0,7);cx.fill();
+    cx.fillStyle=wa;cx.beginPath();cx.arc(X(vin),e0-(a.err/a.paso)*eh,3.5,0,7);cx.fill();
+  }
+  function txt1(){
+    var bits=+$('n').value,vin=+$('v').value,a=adc(vin,bits);
+    $('v-o').textContent=nf(vin,3)+' V';$('n-o').textContent=bits+' bits';
+    var t='Con '+bits+' bits hay '+nf(a.n,0)+' códigos y cada escalón vale 3,3 V / '+nf(a.n,0)+' = <b>'+nf(a.paso*1000,a.paso*1000<1?3:2)+' mV</b>. ';
+    t+='Para '+nf(vin,3)+' V el código es ⌊'+nf(vin,3)+' / '+nf(a.paso,6)+'⌋ = <b>'+nf(a.cod,0)+'</b>; ese código representa '+nf(a.centro,4)+' V, así que el error de cuantización es '+nf(a.err*1000,2)+' mV (nunca pasa de ± '+nf(a.paso*500,2)+' mV). ';
+    if(vin>3.1)t+='<b class="warn">En el ESP32 real, con 11 dB de atenuación, por encima de unos 3,1 V la lectura se satura y el ADC no es lineal.</b>';
+    else if(bits<=6)t+='Con tan pocos bits, las lecturas de dos voltajes distintos suelen dar el mismo código.';
+    $('o1').innerHTML='<span>'+t+'</span>';
+  }
+  function dib2(){
+    var cv=$('c2'),cx=cv.getContext('2d');
+    var mu=color('--muted'),ln=color('--line'),ac=color('--accent'),wa=color('--warm'),go=color('--good'),card=color('--card');
+    var W=cv.width,H=cv.height,m=60,r=110,top=30,bot=H-44;
+    cx.fillStyle=card;cx.fillRect(0,0,W,H);
+    var bits=+$('pb').value,code=+$('pd').value,f=fkhz(),p=pwm(code,bits,f);
+    var xs=m,xe=W-r,pp=(xe-xs)/5;
+    cx.font='10px sans-serif';cx.fillStyle=mu;cx.strokeStyle=ln;cx.lineWidth=1;
+    cx.fillText('3,3 V',8,top+4);cx.fillText('0 V',16,bot+3);
+    for(var k=0;k<=5;k++){cx.beginPath();cx.moveTo(xs+k*pp,top-8);cx.lineTo(xs+k*pp,bot+6);cx.stroke();}
+    cx.fillText('T = '+nf(p.T,p.T<10?2:0)+' µs',xs+pp/2-26,bot+22);
+    cx.strokeStyle=ac;cx.lineWidth=2.6;cx.beginPath();
+    var x=xs;cx.moveTo(x,p.D>0?top:bot);
+    for(var k2=0;k2<5;k2++){
+      var xa=xs+k2*pp,xb=xa+pp*p.D,xc=xa+pp;
+      if(p.D>0){cx.lineTo(xa,top);cx.lineTo(xb,top);}
+      if(p.D<1){cx.lineTo(xb,bot);cx.lineTo(xc,bot);}
+      else cx.lineTo(xc,top);
+      if(p.D===0){cx.lineTo(xc,bot);}
+    }
+    cx.stroke();
+    var yp=bot-(bot-top)*p.D;
+    cx.strokeStyle=wa;cx.lineWidth=1.8;cx.setLineDash([6,4]);cx.beginPath();cx.moveTo(xs,yp);cx.lineTo(xe+6,yp);cx.stroke();cx.setLineDash([]);
+    cx.fillStyle=wa;cx.font='bold 11px sans-serif';cx.fillText('promedio '+nf(p.vprom,2)+' V',xe+10,yp+4);
+    // LED
+    var lx=W-52,ly=top+130;
+    cx.beginPath();cx.arc(lx,ly,20,0,7);cx.fillStyle=card;cx.fill();
+    cx.globalAlpha=0.12+0.88*p.D;cx.fillStyle=go;cx.beginPath();cx.arc(lx,ly,20,0,7);cx.fill();cx.globalAlpha=1;
+    cx.strokeStyle=go;cx.lineWidth=2;cx.beginPath();cx.arc(lx,ly,20,0,7);cx.stroke();
+    cx.fillStyle=mu;cx.font='11px sans-serif';cx.textAlign='center';cx.fillText('LED',lx,ly+38);cx.textAlign='start';
+  }
+  function fkhz(){var f=Math.pow(10,+$('pf').value);return f<10?Math.round(f*10)/10:(f<100?Math.round(f):Math.round(f/5)*5);}
+  function ajustarCodigo(){
+    var bits=+$('pb').value,n=Math.pow(2,bits),d=$('pd');
+    d.max=n-1;if(+d.value>n-1)d.value=n-1;
+  }
+  function txt2(){
+    var bits=+$('pb').value,code=+$('pd').value,f=fkhz(),p=pwm(code,bits,f);
+    $('pb-o').textContent=bits+' bits';$('pd-o').textContent=nf(code,0)+' de '+nf(p.n-1,0);$('pf-o').textContent=nf(f,1).replace(/,0$/,'')+' kHz';
+    var t='Con '+bits+' bits el código va de 0 a '+nf(p.n-1,0)+': el ciclo de trabajo cambia en pasos de '+nf(100/p.n,2)+' %. Código '+nf(code,0)+' → <b>D = '+nf(p.D*100,1)+' %</b>. Periodo T = '+nf(p.T,p.T<10?2:1)+' µs, de los cuales '+nf(p.alto,p.alto<10?2:1)+' µs en alto. Voltaje promedio = D × 3,3 V = <b>'+nf(p.vprom,2)+' V</b>';
+    t+='; con una corriente de 5,9 mA cuando está encendido, el promedio es '+nf(p.D*5.9,2)+' mA. ';
+    t+='Con el reloj de 80 MHz del temporizador, la frecuencia máxima para '+bits+' bits es aproximadamente 80 MHz / '+nf(p.n,0)+' = '+nf(p.fmax,p.fmax<10?2:0)+' kHz. ';
+    if(f>p.fmax)t+='<b class="warn">La frecuencia elegida supera ese máximo: el chip no puede producir esa combinación de frecuencia y resolución.</b> ';
+    if(f<0.1)t+='';
+    if(f<1)t+='<b class="warn">A menos de 1 kHz un LED muestra parpadeo visible.</b>';
+    $('o2').innerHTML='<span>'+t+'</span>';
+  }
+  function todo(){txt1();dib1();ajustarCodigo();txt2();dib2();}
+  ['v','n'].forEach(function(id){$(id).addEventListener('input',function(){txt1();dib1();});});
+  ['pb','pd','pf'].forEach(function(id){$(id).addEventListener('input',function(){ajustarCodigo();txt2();dib2();});});
+  $('pb').addEventListener('input',function(){$('pd').value=Math.round(Math.pow(2,+$('pb').value)/2);ajustarCodigo();txt2();dib2();});
+  $('reset').addEventListener('click',function(){$('v').value=1.65;$('n').value=12;$('pb').value=8;$('pd').max=255;$('pd').value=128;$('pf').value=0.699;todo();});
+  todo();
+  if(window.MutationObserver)new MutationObserver(function(){dib1();dib2();}).observe(document.documentElement,{attributes:true});
+  if(window.matchMedia)window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',function(){dib1();dib2();});
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,849 @@
+<!doctype html>
+<html lang="es">
+<head>
+<!-- Google Tag Manager -->
+<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+})(window,document,'script','dataLayer','GTM-KX76XF8R');</script>
+<!-- End Google Tag Manager -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Seguridad y actualizaciones · Sistemas embebidos e IoT · Sistemas embebidos e IoT</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="Computadores pequeños que miden y actúan sobre el mundo: microcontroladores, entradas y salidas, interrupciones, tiempo real, sensores, energía, los buses I2C y SPI, MQTT y LoRa, seguridad y actualizaciones remotas, de la placa a la nube.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;600&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400;1,8..60,600&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous" referrerpolicy="no-referrer">
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<!-- Google Tag Manager (noscript) -->
+<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-KX76XF8R"
+height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+<!-- End Google Tag Manager (noscript) -->
+<div class="wrap" data-page="seguridad-y-actualizaciones">
+<header class="topbar"><a class="brand" href="index.html">Sistemas embebidos e <b>IoT</b></a><span class="eyebrow">Curso visual e interactivo · Computación</span><a class="al-sitio" href="https://aaramirez.github.io/">← Todos los cursos</a></header>
+<div class="layout">
+<nav class="toc" id="toc" aria-label="Ruta de aprendizaje"></nav>
+<main>
+<header class="page-head"><span class="num">CAPÍTULO 10 DE 11</span><h1>Seguridad de dispositivos y actualizaciones remotas</h1><p class="lede">Un monitor de plantas en el escritorio puede ser un prototipo; uno colgado de una pared, con Wi-Fi y sin nadie que lo toque en años, es un computador de Internet que cualquiera puede intentar abrir. Este capítulo le da al monitor lo que separa un prototipo de un producto. Parte de lo que salió mal en la botnet Mirai (una lista de 62 contraseñas de fábrica), construye la cadena de confianza del arranque seguro desde la ROM, le da al monitor una identidad propia con un certificado, cifra su conversación con el *broker* por el puerto 8883 de `test.mosquitto.org` y mide lo que cuesta, y termina con la pieza que más vidas salva en el campo: la actualización por el aire con dos particiones (A y B), imagen firmada y reversión automática, con las versiones 1.0.0, 1.1.0 y 1.2.0 que falla al arrancar.</p></header>
+<p class="aviso-curado" role="note">El material de Computación está en proceso de curado: puede tener errores.</p>
+<section><div class="prose"><p><b>El hilo del curso.</b> El monitor ya mide (<a href="04-sensores-y-actuadores.html">capítulo 4</a>), duerme (<a href="06-consumo-de-energia.html">6</a>), habla con sus sensores por I2C y SPI (<a href="07-buses-de-la-placa.html">7</a>) y publica en un <i>broker</i> y en un panel (<a href="08-protocolos-de-iot.html">8</a> y <a href="09-de-la-placa-a-la-nube.html">9</a>). Este capítulo le agrega lo que un producto necesita y un prototipo no: <b>probar quién es</b>, <b>aceptar solo código firmado</b>, <b>hablar cifrado</b> y <b>poder volver atrás</b> cuando una actualización sale mal. Las matemáticas de hashes, firmas y cifrado de la conexión están en <a href="https://aaramirez.github.io/criptografia/10-tls-13.html" target="_blank" rel="noopener">Criptografía</a>; aquí interesa dónde viven en un microcontrolador y cuánto cuestan.</p></div></section>
+<section><h2>Lo que sale mal en IoT: contraseñas de fábrica, puertos abiertos y la botnet Mirai</h2><div class="analogia"><b>Imagínalo así</b><p>Un constructor entrega mil departamentos con la misma llave, y en la etiqueta de la llave dice «admin». Nadie la cambia, porque nadie lo pide y la puerta abre. Un ladrón no necesita ingenio: prueba la llave de fábrica en cada puerta de la ciudad, de una en una, sin parar. Lo que falla no es una cerradura sino la costumbre de entregar todas iguales.</p></div><div class="prose"><p>En 2016 eso fue literal. <b>Mirai</b> fue un programa malicioso que no explotaba ninguna vulnerabilidad sofisticada. Un bot escaneaba direcciones de Internet buscando servicios <b>Telnet</b> (<i>Telnet</i>: un acceso remoto antiguo y sin cifrar) en los puertos 23 y 2323. Al encontrar uno, probaba 10 pares de usuario y contraseña tomados al azar de una lista de <b>62</b> credenciales de fábrica de cámaras, grabadoras y enrutadores. Si entraba, un <b>cargador</b> (<i>loader</i>) instalaba el programa y el dispositivo se volvía otro bot que también escaneaba. Antonakakis y colaboradores (USENIX Security, 2017) midieron un pico de unos <b>600.000</b> dispositivos infectados en noviembre de 2016. Con ellos se lanzaron inundaciones que superaron los <b>600 Gbps</b> contra el sitio de un periodista (septiembre de 2016) y dejaron sin servicio a Dyn, un proveedor del sistema de nombres de dominio (<i>Domain Name System</i>, DNS), el 21 de octubre de 2016.</p></div><figure class="fig fig-flujo" id="10-diagrama-1"><div class="lienzo"><svg viewBox="0 0 880 430" style="min-width:880px" role="img" aria-label="Cómo se propagó Mirai y qué hizo. Un bot escanea Internet buscando servicios Telnet en los puertos 23 y 2323 y prueba 10 pares de usuario y contraseña elegidos al azar de una lista de 62. Si entra a una cámara IP con la clave de fábrica, informa la dirección y las credenciales a un servidor de informe. Un cargador entra a la cámara, descarga y ejecuta el programa malicioso, y la cámara se vuelve un bot nuevo que también escanea. El atacante, desde su servidor de mando y control, ordena a todos los bots inundar a un objetivo: el ataque contra el sitio de un periodista superó los 600 gigabits por segundo en septiembre de 2016." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="f10diagrama1-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="f10diagrama1-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="f10diagrama1-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="f10diagrama1-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="f10diagrama1-i" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker></defs>
+<text x="20" y="24" class="t t-xs t-b t-m" text-anchor="start">MIRAI (2016): UNA LISTA DE 62 CLAVES DE FÁBRICA BASTÓ PARA ARMAR UNA BOTNET</text>
+<rect x="20" y="70" width="200" height="72" rx="8" class="caja" style="fill:var(--accent-soft)"/>
+<text x="120" y="102" class="t t-s t-b" text-anchor="middle">Bot que escanea</text>
+<text x="120" y="118" class="t t-xs t-m" text-anchor="middle">dispositivo ya infectado</text>
+<rect x="340" y="70" width="200" height="72" rx="8" class="caja" style="stroke:var(--warm);stroke-width:2"/>
+<text x="440" y="102" class="t t-s t-b" text-anchor="middle">Cámara IP</text>
+<text x="440" y="118" class="t t-xs t-m" text-anchor="middle">Telnet abierto, clave de fábrica</text>
+<rect x="660" y="70" width="200" height="72" rx="8" class="caja"/>
+<text x="760" y="102" class="t t-s t-b" text-anchor="middle">Servidor de informe</text>
+<text x="760" y="118" class="t t-xs t-m" text-anchor="middle">y cargador del atacante</text>
+<path d="M220 106L336 106" class="ln" style="stroke-width:2;stroke:var(--warm);" marker-end="url(#f10diagrama1-w)"/>
+<circle cx="278" cy="86" r="10" style="fill:var(--warm)"/>
+<text x="278" y="89.5" class="t t-xs t-b" text-anchor="middle" style="fill:var(--card)">1</text>
+<text x="278" y="128" class="t t-xs t-m" text-anchor="middle">escanea 23 y 2323</text>
+<path d="M120 70L120 56L760 56L760 66" class="ln" style="stroke-width:1.6;stroke:var(--muted);" marker-end="url(#f10diagrama1-m)"/>
+<circle cx="440" cy="56" r="10" style="fill:var(--accent)"/>
+<text x="440" y="59.5" class="t t-xs t-b" text-anchor="middle" style="fill:var(--card)">3</text>
+<text x="460" y="46" class="t t-xs t-m" text-anchor="start">informa IP y credenciales</text>
+<path d="M660 126L544 126" class="ln" style="stroke-width:2;stroke:var(--muted);" marker-end="url(#f10diagrama1-m)"/>
+<circle cx="602" cy="106" r="10" style="fill:var(--accent)"/>
+<text x="602" y="109.5" class="t t-xs t-b" text-anchor="middle" style="fill:var(--card)">4</text>
+<text x="602" y="164" class="t t-xs t-m" text-anchor="middle">entra y descarga el programa</text>
+<circle cx="40" cy="168" r="10" style="fill:var(--warm)"/>
+<text x="40" y="171.5" class="t t-xs t-b" text-anchor="middle" style="fill:var(--card)">2</text>
+<text x="58" y="172" class="t t-xs t-m" text-anchor="start" style="fill:var(--warm)">prueba 10 pares de una lista de 62</text>
+<rect x="340" y="230" width="200" height="72" rx="8" class="caja" style="fill:var(--accent-soft);stroke:var(--warm);stroke-width:2"/>
+<text x="440" y="262" class="t t-s t-b" text-anchor="middle">Bot nuevo</text>
+<text x="440" y="278" class="t t-xs t-m" text-anchor="middle">la misma cámara, ahora del atacante</text>
+<path d="M440 142L440 226" class="ln" style="stroke-width:2;stroke:var(--warm);" marker-end="url(#f10diagrama1-w)"/>
+<circle cx="460" cy="188" r="10" style="fill:var(--warm)"/>
+<text x="460" y="191.5" class="t t-xs t-b" text-anchor="middle" style="fill:var(--card)">5</text>
+<text x="474" y="192" class="t t-xs t-m" text-anchor="start">ejecuta el programa y también escanea</text>
+<rect x="20" y="230" width="200" height="72" rx="8" class="caja"/>
+<text x="120" y="262" class="t t-s t-b" text-anchor="middle">Atacante</text>
+<text x="120" y="278" class="t t-xs t-m" text-anchor="middle">mando y control (C&amp;C)</text>
+<path d="M220 266L336 266" class="ln" style="stroke-width:2;stroke:var(--muted);" marker-end="url(#f10diagrama1-m)"/>
+<circle cx="278" cy="246" r="10" style="fill:var(--accent)"/>
+<text x="278" y="249.5" class="t t-xs t-b" text-anchor="middle" style="fill:var(--card)">6</text>
+<text x="278" y="288" class="t t-xs t-m" text-anchor="middle">orden: atacar</text>
+<rect x="660" y="230" width="200" height="72" rx="8" class="caja" style="stroke:var(--accent);stroke-width:2"/>
+<text x="760" y="262" class="t t-s t-b" text-anchor="middle">Objetivo</text>
+<text x="760" y="278" class="t t-xs t-m" text-anchor="middle">un sitio o un servicio de DNS</text>
+<path d="M540 266L656 266" class="ln" style="stroke-width:3;stroke:var(--warm);" marker-end="url(#f10diagrama1-w)"/>
+<circle cx="598" cy="246" r="10" style="fill:var(--warm)"/>
+<text x="598" y="249.5" class="t t-xs t-b" text-anchor="middle" style="fill:var(--card)">7</text>
+<text x="598" y="288" class="t t-xs t-m" text-anchor="middle">inundan con tráfico</text>
+<rect x="20" y="340" width="840" height="66" rx="8" class="caja" style="fill:var(--paper);stroke-dasharray:5 4"/>
+<text x="440" y="369" class="t t-s t-b" text-anchor="middle">El objetivo no cayó por un fallo del objetivo: cayó por cientos de miles de dispositivos baratos con la contraseña de fábrica.</text>
+<text x="440" y="385" class="t t-xs t-m" text-anchor="middle">Pico de unos 600.000 dispositivos infectados a fines de noviembre de 2016 (Antonakakis y colaboradores, 2017); ataque a Dyn el 21 de octubre de 2016.</text>
+</svg></div><figcaption><b>Cómo se propagó Mirai.</b> ① Un bot escanea Internet en busca de Telnet (puertos 23 y 2323) y ② prueba 10 pares usuario-contraseña de una lista de 62. ③ Si entra a una cámara con la clave de fábrica, informa la dirección y las credenciales a un servidor de informe. ④ El cargador entra y descarga el programa. ⑤ La cámara es ahora un bot que también escanea. ⑥ El atacante ordena atacar y ⑦ cientos de miles de dispositivos inundan al objetivo. Nada de esto requirió un fallo de programación: bastó una lista corta y un puerto abierto.</figcaption></figure><div class="prose"><p>Una contraseña única y aleatoria por dispositivo habría detenido a Mirai por aritmética. Una de 12 caracteres de 62 símbolos (letras y dígitos) tiene <span class="math">62^{12} \approx 3{,}2 \times 10^{21}</span> combinaciones; a mil intentos por segundo, probarlas todas tomaría unos <span class="math">10^{11}</span> años, contra los 62 intentos que necesitaba Mirai por dispositivo. La lección: <b>la seguridad de la flota es la del dispositivo más débil</b>, porque el atacante prueba la misma llave en todos.</p><p>Mirai dejó una lista de errores que se repiten: contraseñas iguales en todas las unidades, servicios abiertos que nadie usa, ninguna forma de actualizar el <i>firmware</i> y comunicación sin cifrar. Antes de elegir defensas hay que preguntarse <b>de quién se defiende el dispositivo</b> (el <b>modelo de amenazas</b>, <i>threat model</i>). El monitor tiene tres atacantes: uno <b>de la red</b> (escucha o altera lo que viaja por Wi-Fi), uno <b>remoto</b> (intenta entrar por un puerto abierto o mandar una actualización falsa) y uno <b>físico</b> (tiene el aparato en la mano). Cada sección que sigue cierra una puerta distinta.</p></div></section>
+<section><h2>Arranque seguro: la cadena de confianza desde la ROM</h2><div class="analogia"><b>Imagínalo así</b><p>En una cadena de custodia, cada persona que recibe una prueba revisa el sello de la anterior antes de firmar la entrega. Si alguien rompió un sello, la cadena se detiene ahí, aunque el resto de las firmas esté en orden. Pero el primer sello tiene que venir de alguien en quien se confía sin revisar: en el arranque, ese primero es una pieza que ni siquiera se puede reescribir.</p></div><div class="prose"><p>Cuando el ESP32 recibe corriente, corre primero la <b>ROM</b> (<i>Read-Only Memory</i>), un programa grabado en silicio por Espressif que nadie puede cambiar. La ROM carga el <b>cargador de segundo nivel</b> (<i>second-stage bootloader</i>) desde la <i>flash</i>, y este carga la aplicación, el <i>firmware</i> del monitor. Sin protección, cada etapa ejecuta lo que encuentra: quien reescriba la <i>flash</i> (por el puerto serie, con una actualización falsa, con un clip sobre el chip) controla el aparato.</p><p>El <b>arranque seguro</b> (<i>secure boot</i>) agrega una verificación en cada traspaso. Necesita dos ideas de Criptografía:</p><ul><li>Un <b>hash</b> (<i>hash function</i>), aquí SHA-256 (<i>Secure Hash Algorithm</i>, de 256 bits), convierte cualquier imagen en un resumen de 32 bytes. Cambiar <b>un solo bit</b> de la imagen cambia aproximadamente la mitad de los 256 bits del resumen, de modo que es inútil intentar «arreglar» el resumen a mano. Lo verás en el segundo laboratorio.</li><li>Una <b>firma digital</b> (<i>digital signature</i>) liga ese hash a quien posee una <b>clave privada</b>. En RSA (<i>Rivest-Shamir-Adleman</i>, por sus autores), el fabricante calcula <span class="math">s = H^d \bmod n</span> con su clave privada <span class="math">d</span>; cualquiera con la clave pública <span class="math">(n, e)</span> comprueba que <span class="math">s^e \bmod n</span> da de nuevo <span class="math">H</span> (en la práctica con un relleno, RSA-PSS, <i>Probabilistic Signature Scheme</i>). Nadie sin <span class="math">d</span> puede producir una firma válida para un hash nuevo. Cómo y por qué funciona está en el <a href="https://aaramirez.github.io/criptografia/09-firmas-digitales.html" target="_blank" rel="noopener">capítulo de firmas digitales</a>.</li></ul><p>La cadena del ESP32, según la documentación de Espressif para Secure Boot v2, es esta. El <b>hash de la clave pública</b> del fabricante se <b>quema</b> en los <b>eFuse</b> (<i>electronic fuses</i>, fusibles electrónicos del chip: bits que se programan una vez y no se borran). La ROM verifica el bloque de firma del cargador: comprueba que el hash de la clave del bloque coincide con el quemado en el eFuse, que la firma RSA-PSS es auténtica y que el hash de la imagen es el firmado. Si las tres cosas son ciertas, le entrega el control; el cargador repite la verificación con la aplicación, <b>cada vez que arranca y también en cada actualización por el aire</b>. La clave es RSA de 3072 bits y el esquema aplica a partir de la revisión 3.0 del ESP32; los chips anteriores usan la versión 1 de Secure Boot.</p></div><figure class="fig fig-esquema" id="10-diagrama-2"><div class="lienzo"><svg viewBox="0 0 900 420" style="min-width:900px" role="img" aria-label="La cadena de confianza del arranque seguro. El hash de la clave pública se quema una vez en los eFuse del chip. La ROM, grabada en silicio y que no se puede cambiar, verifica la firma del cargador de segundo nivel contra ese hash. El cargador verifica la firma de la aplicación firmada y solo entonces la ejecuta: el firmware del monitor de plantas. Si cambia un solo byte de cualquier etapa, el hash no coincide, la verificación falla y la etapa siguiente no corre." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="f10diagrama2-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="f10diagrama2-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="f10diagrama2-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="f10diagrama2-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="f10diagrama2-i" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker></defs>
+<text x="20" y="24" class="t t-xs t-b t-m" text-anchor="start">ARRANQUE SEGURO: CADA ETAPA VERIFICA A LA SIGUIENTE ANTES DE ENTREGARLE EL CONTROL</text>
+<rect x="150" y="50" width="300" height="56" rx="8" class="caja" style="fill:var(--accent-soft);stroke:var(--accent);stroke-width:2"/>
+<text x="300" y="74" class="t t-s t-b" text-anchor="middle">eFuse del chip (se quema una sola vez)</text>
+<text x="300" y="90" class="t t-xs t-m" text-anchor="middle">hash SHA-256 de la clave pública de firma</text>
+<rect x="30" y="150" width="200" height="84" rx="8" class="caja" style="fill:var(--paper)"/>
+<text x="130" y="180" class="t t-s t-b" text-anchor="middle">ROM del chip</text>
+<text x="130" y="196" class="t t-xs t-m" text-anchor="middle">grabada en silicio</text>
+<text x="130" y="212" class="t t-xs t-m" text-anchor="middle">no se puede cambiar</text>
+<rect x="350" y="150" width="200" height="84" rx="8" class="caja"/>
+<text x="450" y="180" class="t t-s t-b" text-anchor="middle">Cargador de 2.º nivel</text>
+<text x="450" y="196" class="t t-xs t-m" text-anchor="middle">imagen + bloque de firma</text>
+<text x="450" y="212" class="t t-xs t-m" text-anchor="middle">(RSA-PSS)</text>
+<rect x="670" y="150" width="200" height="84" rx="8" class="caja"/>
+<text x="770" y="180" class="t t-s t-b" text-anchor="middle">Aplicación firmada</text>
+<text x="770" y="196" class="t t-xs t-m" text-anchor="middle">ota_0 u ota_1</text>
+<text x="770" y="212" class="t t-xs t-m" text-anchor="middle">imagen + bloque de firma</text>
+<path d="M230 192L346 192" class="ln" style="stroke-width:2;stroke:var(--good);" marker-end="url(#f10diagrama2-g)"/>
+<path d="M550 192L666 192" class="ln" style="stroke-width:2;stroke:var(--good);" marker-end="url(#f10diagrama2-g)"/>
+<circle cx="288" cy="172" r="10" style="fill:var(--good)"/>
+<text x="288" y="175.5" class="t t-xs t-b" text-anchor="middle" style="fill:var(--card)">1</text>
+<circle cx="608" cy="172" r="10" style="fill:var(--good)"/>
+<text x="608" y="175.5" class="t t-xs t-b" text-anchor="middle" style="fill:var(--card)">2</text>
+<text x="288" y="216" class="t t-xs t-m" text-anchor="middle">verifica</text>
+<text x="608" y="216" class="t t-xs t-m" text-anchor="middle">verifica</text>
+<path d="M290 106L290 130L288 160" class="ln" style="stroke-width:1.6;stroke:var(--accent); stroke-dasharray:6 4;" marker-end="url(#f10diagrama2-a)"/>
+<text x="300" y="130" class="t t-xs t-m" text-anchor="start" style="fill:var(--accent)">compara con el hash quemado</text>
+<text x="608" y="240" class="t t-xs t-m" text-anchor="middle">con la misma clave</text>
+<path d="M770 234L770 290" class="ln" style="stroke-width:2;stroke:var(--good);" marker-end="url(#f10diagrama2-g)"/>
+<rect x="670" y="292" width="200" height="60" rx="8" class="caja" style="fill:var(--accent-soft);stroke:var(--good);stroke-width:2"/>
+<text x="770" y="318" class="t t-s t-b" text-anchor="middle">Corre el firmware</text>
+<text x="770" y="334" class="t t-xs t-m" text-anchor="middle">el monitor de plantas</text>
+<rect x="30" y="292" width="590" height="60" rx="8" class="caja" style="stroke:var(--warm);stroke-width:2;stroke-dasharray:5 4"/>
+<text x="325" y="318" class="t t-s t-b" text-anchor="middle">Si cambia un solo byte de una etapa, su hash ya no coincide</text>
+<text x="325" y="334" class="t t-xs t-m" text-anchor="middle">la verificación falla y la etapa siguiente no corre: el chip se niega a ejecutar código sin firma válida</text>
+<text x="30" y="386" class="t t-xs t-m" text-anchor="start">ESP32 revisión 3.0 en adelante: Secure Boot v2 (RSA-3072 con RSA-PSS). Chips anteriores: Secure Boot v1. Según la documentación de Espressif.</text>
+</svg></div><figcaption><b>La cadena de confianza del arranque seguro.</b> Arriba, el eFuse con el hash de la clave pública, quemado una sola vez. La ROM, grabada en silicio, verifica ① la firma del cargador de segundo nivel; el cargador verifica ② la de la aplicación con la misma clave, y solo entonces corre el firmware del monitor. Si cambia un byte de cualquier etapa, su hash ya no coincide con el firmado, la verificación falla y la etapa siguiente no corre.</figcaption></figure><div class="prose"><p>El segundo laboratorio muestra por qué el hash de la clave va en el eFuse y no en la <i>flash</i>: en la <i>flash</i>, el atacante la reemplazaría por la suya y firmaría lo que quisiera. El silicio, o un eFuse protegido contra escritura, no se reescribe con un programador.</p></div><div class="lab" id="10-lab-2"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Cadena de confianza: cambia un byte de cualquier etapa del arranque y mira dónde se detiene la verificación</h3></div><p class="hint">Las tres etapas muestran sus 16 bytes de ejemplo (una imagen real tiene cientos de miles), su hash SHA-256 real y las tres comprobaciones del cargador: la clave del bloque contra el eFuse, la firma y el hash de la imagen. Elige qué hace el atacante y qué byte cambia. Pruebas guiadas: (1) cambia un byte del cargador: se detiene ahí y la aplicación nunca recibe el control; (2) cambia la aplicación y fírmala con la clave del atacante: la firma es auténtica, pero la clave no coincide con el eFuse; (3) fírmala con la clave robada del fabricante: la cadena no puede distinguirla, la clave de firma es el secreto más valioso; (4) apaga el arranque seguro: el chip corre cualquier cosa. Cambia la posición del byte y mira que el hash cambia por completo.</p><style>
+[id="10-lab-2"] .e102-sel{display:grid;gap:4px;font:600 .82rem var(--f-display);color:var(--muted)}
+[id="10-lab-2"] .e102-sel select{font:500 .85rem var(--f-display);padding:6px 8px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);min-width:0;max-width:100%}
+[id="10-lab-2"] .e102-cad{display:grid;gap:8px;margin:10px 0}
+[id="10-lab-2"] .e102-et{display:grid;gap:6px;padding:10px 12px;border-radius:10px;border:2px solid var(--line);background:var(--card);min-width:0}
+[id="10-lab-2"] .e102-et h4{margin:0;font:700 .92rem var(--f-display);color:var(--ink);display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline}
+[id="10-lab-2"] .e102-et h4 small{font:500 .75rem var(--f-display);color:var(--muted)}
+[id="10-lab-2"] .e102-et.ok{border-color:var(--good)}
+[id="10-lab-2"] .e102-et.mal{border-color:var(--warm)}
+[id="10-lab-2"] .e102-et.off{opacity:.55;border-style:dashed}
+[id="10-lab-2"] .e102-hex{display:flex;flex-wrap:wrap;gap:3px;font:600 .8rem var(--f-mono)}
+[id="10-lab-2"] .e102-hex span{padding:2px 4px;border-radius:4px;background:var(--paper);color:var(--ink)}
+[id="10-lab-2"] .e102-hex span.cam{background:var(--warm);color:var(--card)}
+[id="10-lab-2"] .e102-ln{font:500 .78rem var(--f-mono);color:var(--muted);overflow-wrap:anywhere}
+[id="10-lab-2"] .e102-chk{display:flex;flex-wrap:wrap;gap:3px 14px;font:600 .8rem var(--f-display)}
+[id="10-lab-2"] .e102-chk .si{color:var(--good)}
+[id="10-lab-2"] .e102-chk .no{color:var(--warm)}
+[id="10-lab-2"] .e102-chk .na{color:var(--muted)}
+[id="10-lab-2"] .e102-fl{text-align:center;color:var(--muted);font:700 1rem var(--f-display);line-height:1}
+</style>
+<div class="opciones">
+  <label class="e102-sel">Qué hace el atacante
+    <select id="e102-ata" aria-label="Qué modificación hace el atacante en la cadena de arranque">
+      <option value="nada">Nada: el arranque normal</option>
+      <option value="boot">Cambia un byte del cargador de segundo nivel</option>
+      <option value="app">Cambia un byte de la aplicación</option>
+      <option value="app-suya">Cambia la aplicación y la firma con su propia clave</option>
+      <option value="app-robada">Cambia la aplicación y la firma con la clave robada del fabricante</option>
+    </select>
+  </label>
+  <label class="ctl">Byte que cambia (0 a 15) <output id="e102-b-o">5</output><input id="e102-b" type="range" min="0" max="15" step="1" value="5" aria-label="Posición del byte que cambia el atacante, de 0 a 15"></label>
+  <label><span><input type="checkbox" id="e102-sb" checked> Arranque seguro activado (eFuse quemado)</span></label>
+</div>
+<div class="btns">
+  <button type="button" id="e102-go" class="primary">Arrancar de nuevo</button>
+  <button type="button" id="e102-reset">Restaurar</button>
+</div>
+<div class="e102-cad" id="e102-cad" aria-live="off"></div>
+<div class="readout texto" id="e102-out" aria-live="polite"><span>Cargando…</span></div></div><div class="prose"><p>Tres decisiones de operación acompañan al arranque seguro. <b>Los eFuse no se borran</b>: quemar el hash de la clave es irreversible, así que se prueba primero en una placa de sacrificio. <b>La clave privada es el secreto más valioso de la empresa</b>: si se pierde, no hay cómo firmar actualizaciones; si se filtra, cualquiera firma código «legítimo». Vive en un servidor de firma o en un módulo de seguridad de <i>hardware</i>, nunca en el repositorio ni en una laptop; el ESP32 guarda un solo hash de clave; otros chips admiten varias y revocación. Y <b>Wokwi no quema eFuse</b>: aquí se aprende con el laboratorio y la documentación, y la práctica real exige una placa.</p></div></section>
+<section><h2>Identidad por dispositivo: certificados, elementos seguros y TPM</h2><div class="analogia"><b>Imagínalo así</b><p>Una contraseña compartida es como un santo y seña que conocen todos los empleados: sirve para entrar, pero no dice <i>quién</i> entró. Una cédula con foto, firmada por una autoridad, dice quién eres y se puede revocar sin cambiar la de nadie más. En IoT, la cédula es un certificado y la autoridad es una <b>CA</b> (<i>Certificate Authority</i>, autoridad certificadora).</p></div><div class="prose"><p>Un <b>certificado X.509</b> (<i>X.509 certificate</i>) es un archivo corto con tres cosas: el nombre del dispositivo (aquí <code>monitor-01</code>), su <b>clave pública</b> y la <b>firma de una CA</b> que dice «esta clave pública le pertenece a este nombre». El dispositivo guarda además su <b>clave privada</b>, que nunca sale de él. Para probar quién es, firma un reto con esa clave; quien tiene el certificado puede comprobarlo con la clave pública, y puede comprobar que la CA lo firmó.</p><p>Lo que importa en una flota es que <b>cada unidad tenga su propia identidad</b>: así se revoca una cámara robada sin tocar las demás y la extracción de una clave no compromete las mil. Una sola clave compartida y escrita en el código convierte el ataque físico a un aparato en un ataque a toda la flota.</p><p>La <b>provisión</b> (<i>provisioning</i>) la da en fábrica, en cuatro pasos: el dispositivo genera su par de claves, envía una <b>solicitud de firma</b> (<i>Certificate Signing Request</i>, CSR) con su clave pública, la CA la firma y el certificado vuelve. La práctica siguiente recorre esos cuatro pasos con <code>openssl</code>. Lo ideal es que la clave privada <b>nunca exista fuera del chip</b>. Dónde guardarla tiene niveles:</p><div class="tbl"><table><thead><tr><th>Dónde vive la clave privada</th><th>Qué protege</th></tr></thead><tbody><tr><td>En la <i>flash</i>, en claro</td><td>Nada frente a quien lee la <i>flash</i>: la de las contraseñas «en el código»</td></tr><tr><td>En la <i>flash</i> con cifrado de <i>flash</i> y arranque seguro</td><td>Un clip sobre el chip ve solo texto cifrado: lo básico con ESP32</td></tr><tr><td>En un periférico de firma digital del chip (el de los ESP32-S2, S3 y C3; el ESP32 original no lo tiene)</td><td>Ni el propio <i>firmware</i> puede leer la clave</td></tr><tr><td>En un <b>elemento seguro</b> (<i>secure element</i>): un chip aparte, barato, que firma sin dejar salir la clave (por ejemplo, la familia ATECC de Microchip)</td><td>Ni un volcado completo del microcontrolador la revela</td></tr><tr><td>En un <b>TPM</b> (<i>Trusted Platform Module</i>, estándar del Trusted Computing Group)</td><td>Lo mismo; común en pasarelas y computadores, raro en microcontroladores</td></tr></tbody></table></div></div><div class="practica"><div class="practica-title"><span class="tag">En la terminal</span><h3>Fabrica la identidad de <code>monitor-01</code>: una CA propia, el certificado del dispositivo y una verificación que falla</h3></div><p>Necesitas <code>openssl</code>: en macOS y Linux ya viene; en Windows, si falta, instálalo con <code>winget install ShiningLight.OpenSSL.Light</code> y abre una terminal nueva. Las claves son de prueba.</p><div class="cmds"><div class="cmd-tabs" role="tablist" aria-label="Sistema operativo"><button type="button" role="tab" data-so="win">Windows</button><button type="button" role="tab" data-so="mac linux">macOS y Linux</button></div><div class="cmd-panel" role="tabpanel" data-so="win"><p class="cmd-nota">Windows (PowerShell)</p><div class="cmd-l"><code>New-Item -ItemType Directory -Force $HOME\embebidos\cap10</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>cd $HOME\embebidos\cap10</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="mac linux"><div class="cmd-l"><code>mkdir -p ~/embebidos/cap10</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>cd ~/embebidos/cap10</code><button type="button" class="copiar">Copiar</button></div></div></div><p>Crea la CA, que se queda en tu máquina, y el certificado del dispositivo. Claves de curva elíptica P-256: más pequeñas y rápidas que RSA para un microcontrolador.</p><div class="cmds"><div class="cmd-panel" data-so="win mac linux"><p class="cmd-nota">Windows, macOS y Linux</p><div class="cmd-l"><code>openssl ecparam -name prime256v1 -genkey -noout -out ca.key</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>openssl req -x509 -new -key ca.key -sha256 -days 365 -subj "/CN=CA del curso" -out ca.crt</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>openssl ecparam -name prime256v1 -genkey -noout -out monitor-01.key</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>openssl req -new -key monitor-01.key -subj "/CN=monitor-01" -out monitor-01.csr</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>openssl x509 -req -in monitor-01.csr -CA ca.crt -CAkey ca.key -CAcreateserial -days 365 -sha256 -out monitor-01.crt</code><button type="button" class="copiar">Copiar</button></div></div></div><p>Comprueba que la CA reconoce el certificado, mira lo que dice y después prueba con otra CA que no lo firmó:</p><div class="cmds"><div class="cmd-panel" data-so="win mac linux"><p class="cmd-nota">Windows, macOS y Linux</p><div class="cmd-l"><code>openssl verify -CAfile ca.crt monitor-01.crt</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>openssl x509 -in monitor-01.crt -noout -subject -issuer -dates</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>openssl ecparam -name prime256v1 -genkey -noout -out otra.key</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>openssl req -x509 -new -key otra.key -sha256 -days 365 -subj "/CN=CA falsa" -out otra.crt</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>openssl verify -CAfile otra.crt monitor-01.crt</code><button type="button" class="copiar">Copiar</button></div></div></div><p><b>Qué observar:</b> el primer <code>verify</code> dice <code>monitor-01.crt: OK</code>, y <code>x509</code> muestra <code>subject=CN=monitor-01</code> y <code>issuer=CN=CA del curso</code> con un año de vigencia. El segundo <code>verify</code> falla con <code>unable to get local issuer certificate</code>: un certificado vale solo frente a la CA que lo firmó. <code>monitor-01.crt</code> pesa unos 570 bytes; <code>monitor-01.key</code> es el secreto: quien la copie es <code>monitor-01</code>. En un producto, esa clave vive en el chip y no en un archivo.</p></div></section>
+<section><h2>Comunicación cifrada: TLS mutuo y sus costos en un microcontrolador</h2><div class="prose"><p><b>TLS</b> (<i>Transport Layer Security</i>) es el protocolo que da tres garantías a una conexión TCP: <b>confidencialidad</b> (nadie en el camino lee), <b>integridad</b> (nadie modifica sin que se note) y <b>autenticación</b> (sabes con quién hablas). Es lo que hace el candado de un navegador, y MQTT lo usa sin cambios: el mismo protocolo MQTT corre sobre un canal TLS, por convención en el puerto <b>8883</b> en lugar del 1883 sin cifrar. El detalle del saludo en TLS 1.3 está en <a href="https://aaramirez.github.io/criptografia/10-tls-13.html" target="_blank" rel="noopener">Criptografía</a>; aquí interesa lo que se le pide al monitor.</p><p>En el saludo, el <i>broker</i> manda su certificado, y el monitor debe comprobar <b>tres cosas</b>: que lo firmó una CA que él ya conocía (por eso el monitor guarda <code>mosquitto.org.crt</code>), que el <b>nombre</b> del certificado es el del servidor al que quería llegar (<code>test.mosquitto.org</code>) y que <b>está vigente</b>. Si falla cualquiera, la conexión se aborta. En <b>TLS mutuo</b> (<i>mutual TLS</i>, mTLS) se agrega lo contrario: el servidor pide el certificado del cliente y el monitor responde con el suyo y una firma hecha con su clave privada; así el <i>broker</i> sabe que es <code>monitor-01</code> y no un impostor con la contraseña de alguien. <code>test.mosquitto.org</code> ofrece las dos variantes: el 8883 con certificado solo del servidor y el 8884, que exige un certificado de cliente firmado por la CA de Mosquitto: el de la «CA del curso» de la práctica anterior no sirve ahí, porque ese <i>broker</i> no la conoce.</p></div><figure class="fig fig-flujo" id="10-diagrama-3"><div class="lienzo"><svg viewBox="0 0 880 500" style="min-width:880px" role="img" aria-label="El saludo de TLS entre el monitor de plantas y el broker. El monitor envía ClientHello con las versiones y los conjuntos de cifrado que acepta. El broker responde con su certificado y una firma. El monitor valida que el certificado esté firmado por la CA que guarda en su memoria (mosquitto.org.crt), que el nombre sea test.mosquitto.org y que esté vigente. En TLS mutuo el broker pide además el certificado del cliente y el monitor lo envía con una firma hecha con su clave privada. Ambos confirman con Finished y desde ahí el tráfico MQTT va cifrado. A la derecha, lo que cuesta: una ida y vuelta extra con TLS 1.3, dos con TLS 1.2, cálculo de firmas y unos 40 kilobytes de RAM por conexión." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="f10diagrama3-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="f10diagrama3-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="f10diagrama3-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="f10diagrama3-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="f10diagrama3-i" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker></defs>
+<text x="20" y="24" class="t t-xs t-b t-m" text-anchor="start">TLS ENTRE EL MONITOR Y EL BROKER: LO QUE SE DICEN ANTES DEL PRIMER MENSAJE MQTT</text>
+<rect x="60" y="40" width="220" height="58" rx="8" class="caja" style="fill:var(--accent-soft)"/>
+<text x="170" y="65" class="t t-s t-b" text-anchor="middle">Monitor de plantas</text>
+<text x="170" y="81" class="t t-xs t-m" text-anchor="middle">ESP32 (cliente)</text>
+<rect x="480" y="40" width="220" height="58" rx="8" class="caja" style="fill:var(--accent-soft)"/>
+<text x="590" y="65" class="t t-s t-b" text-anchor="middle">Broker MQTT</text>
+<text x="590" y="81" class="t t-xs t-m" text-anchor="middle">test.mosquitto.org:8883</text>
+<path d="M170 98L170 470" class="ln" style="stroke-width:1.6;stroke:var(--muted); stroke-dasharray:6 4;"/>
+<path d="M590 98L590 470" class="ln" style="stroke-width:1.6;stroke:var(--muted); stroke-dasharray:6 4;"/>
+<text x="60" y="486" class="t t-xs t-m" text-anchor="start">Guarda: certificado de la CA (mosquitto.org.crt). En TLS mutuo, también su certificado y su clave privada.</text>
+<path d="M172 130L588 130" class="ln" style="stroke-width:2;stroke:var(--accent);" marker-end="url(#f10diagrama3-a)"/>
+<circle cx="150" cy="116" r="10" style="fill:var(--accent)"/>
+<text x="150" y="119.5" class="t t-xs t-b" text-anchor="middle" style="fill:var(--card)">1</text>
+<text x="380" y="122" class="t t-xs t-b" text-anchor="middle">ClientHello: versiones, conjuntos de cifrado, nombre del servidor</text>
+<path d="M588 180L172 180" class="ln" style="stroke-width:2;stroke:var(--accent);" marker-end="url(#f10diagrama3-a)"/>
+<circle cx="150" cy="166" r="10" style="fill:var(--accent)"/>
+<text x="150" y="169.5" class="t t-xs t-b" text-anchor="middle" style="fill:var(--card)">2</text>
+<text x="380" y="172" class="t t-xs t-b" text-anchor="middle">ServerHello + certificado del broker + firma</text>
+<path d="M588 300L172 300" class="ln" style="stroke-width:2;stroke:var(--warm);" marker-end="url(#f10diagrama3-w)"/>
+<circle cx="150" cy="286" r="10" style="fill:var(--warm)"/>
+<text x="150" y="289.5" class="t t-xs t-b" text-anchor="middle" style="fill:var(--card)">4</text>
+<text x="380" y="292" class="t t-xs t-b" text-anchor="middle">CertificateRequest (solo en TLS mutuo)</text>
+<path d="M172 346L588 346" class="ln" style="stroke-width:2;stroke:var(--warm);" marker-end="url(#f10diagrama3-w)"/>
+<circle cx="150" cy="332" r="10" style="fill:var(--warm)"/>
+<text x="150" y="335.5" class="t t-xs t-b" text-anchor="middle" style="fill:var(--card)">5</text>
+<text x="380" y="338" class="t t-xs t-b" text-anchor="middle">Certificado del monitor + firma con su clave privada</text>
+<path d="M172 392L588 392" class="ln" style="stroke-width:2;stroke:var(--good);" marker-end="url(#f10diagrama3-g)"/>
+<path d="M588 398L172 398" class="ln" style="stroke-width:2;stroke:var(--good);" marker-end="url(#f10diagrama3-g)"/>
+<circle cx="150" cy="378" r="10" style="fill:var(--good)"/>
+<text x="150" y="381.5" class="t t-xs t-b" text-anchor="middle" style="fill:var(--card)">6</text>
+<text x="380" y="384" class="t t-xs t-b" text-anchor="middle">Finished: ambos confirman las claves de la sesión</text>
+<path d="M172 440L588 440" class="ln" style="stroke-width:2;stroke:var(--good);" marker-end="url(#f10diagrama3-g)"/>
+<circle cx="150" cy="426" r="10" style="fill:var(--good)"/>
+<text x="150" y="429.5" class="t t-xs t-b" text-anchor="middle" style="fill:var(--card)">7</text>
+<text x="380" y="432" class="t t-xs t-b" text-anchor="middle">MQTT CONNECT cifrado  →  CONNACK cifrado</text>
+<rect x="60" y="208" width="320" height="52" rx="8" class="caja" style="fill:var(--accent-soft);stroke:var(--good);stroke-width:2"/>
+<text x="220" y="230" class="t t-s t-b" text-anchor="middle">3  El monitor valida el certificado</text>
+<text x="220" y="246" class="t t-xs t-m" text-anchor="middle">¿firmado por mi CA? ¿el nombre coincide? ¿está vigente?</text>
+<rect x="640" y="130" width="220" height="150" rx="8" class="caja" style="fill:var(--paper);stroke-dasharray:5 4"/>
+<text x="750" y="158" class="t t-s t-b" text-anchor="middle">Lo que cuesta</text>
+<text x="750" y="188" class="t t-xs t-m" text-anchor="middle">+1 ida y vuelta con TLS 1.3</text>
+<text x="750" y="206" class="t t-xs t-m" text-anchor="middle">+2 idas y vueltas con TLS 1.2</text>
+<text x="750" y="224" class="t t-xs t-m" text-anchor="middle">firmas y claves: CPU y radio</text>
+<text x="750" y="242" class="t t-xs t-m" text-anchor="middle">encendidas más tiempo</text>
+<text x="750" y="260" class="t t-xs t-m" text-anchor="middle">≈ 40 KB de RAM por conexión</text>
+<rect x="640" y="310" width="220" height="90" rx="8" class="caja" style="stroke:var(--warm);stroke-width:2;stroke-dasharray:5 4"/>
+<text x="750" y="343" class="t t-s t-b" text-anchor="middle">Sin validar el certificado</text>
+<text x="750" y="359" class="t t-xs t-m" text-anchor="middle">cifras pero no sabes con quién</text>
+<text x="750" y="375" class="t t-xs t-m" text-anchor="middle">habla (setInsecure)</text>
+</svg></div><figcaption><b>El saludo de TLS entre el monitor y el <i>broker</i>.</b> ① ClientHello con las versiones y los conjuntos de cifrado. ② El <i>broker</i> responde con su certificado y una firma. ③ El monitor valida la cadena con la CA que guarda, el nombre y las fechas. ④ En TLS mutuo, el <i>broker</i> pide el certificado del cliente y ⑤ el monitor lo envía con una firma hecha con su clave privada. ⑥ Ambos confirman con Finished y ⑦ el MQTT CONNECT ya viaja cifrado. A la derecha, el costo: una ida y vuelta más con TLS 1.3, dos con TLS 1.2, cálculo de firmas y unos 40 KB de RAM.</figcaption></figure><div class="prose"><p>Una trampa que hace fallar la práctica a casi todos: <b>el reloj</b>. Un microcontrolador arranca creyendo que es 1970, y un certificado vigente desde 2020 «todavía no es válido». Antes del saludo hay que fijar la hora, normalmente con <b>NTP</b> (<i>Network Time Protocol</i>). La tentación opuesta, <code>setInsecure()</code>, cifra el canal pero no valida nada: no sabe con quién habla y cualquiera que se interponga sirve. Aparece en los ejemplos de Internet; en un producto no se usa.</p><p><b>Lo que cuesta.</b> TLS no es gratis en un aparato con 520 KB de RAM:</p><ul><li><b>Memoria.</b> Para su ejemplo de petición HTTPS con validación del servidor, Espressif publica unos <b>42.196 bytes</b> de montículo por omisión; sin guardar el certificado del servidor, 38.533 B, y con <i>buffers</i> dinámicos, 22.013 B. Da el orden: decenas de KB por conexión.</li><li><b>Tiempo.</b> Cada ida y vuelta (<i>round trip</i>, RTT) cuenta. Con una RTT de 180 ms (la que se midió hacia <code>test.mosquitto.org</code> desde una conexión doméstica; la tuya será otra), TCP cuesta 1 RTT y el CONNECT/CONNACK de MQTT otro: unos 0,36 s sin cifrar. TLS 1.3 agrega 1 RTT (0,54 s) y TLS 1.2 agrega 2 (0,72 s), más la CPU de verificar firmas y derivar claves.</li><li><b>Energía.</b> A los 120 mA del modelo del <a href="06-consumo-de-energia.html">capítulo 6</a>, <b>un segundo más de saludo</b> por ciclo de 10 minutos sube el promedio de 0,443 mA a 0,643 mA y baja la vida de la batería de 235 a <b>162 días</b>. Por eso el monitor publica en lotes.</li></ul></div><div class="practica"><div class="practica-title"><span class="tag">En la terminal</span><h3>Mira el saludo TLS de <code>test.mosquitto.org:8883</code> con <code>openssl s_client</code> y valida su certificado con <code>mosquitto.org.crt</code></h3></div><p>Necesitas <code>openssl</code> (como en la práctica anterior). Es un servidor público de pruebas: solo se conecta, no se envía nada. Su tiempo de respuesta varía mucho según la hora, porque lo usa mucha gente.</p><div class="cmds"><div class="cmd-tabs" role="tablist" aria-label="Sistema operativo"><button type="button" role="tab" data-so="win">Windows</button><button type="button" role="tab" data-so="mac linux">macOS y Linux</button></div><div class="cmd-panel" role="tabpanel" data-so="win"><p class="cmd-nota">Windows (PowerShell)</p><div class="cmd-l"><code>curl.exe -O https://test.mosquitto.org/ssl/mosquitto.org.crt</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>openssl s_client -connect test.mosquitto.org:8883 -CAfile mosquitto.org.crt -brief</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>openssl s_client -connect test.mosquitto.org:8883 -brief</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="mac linux"><div class="cmd-l"><code>curl -O https://test.mosquitto.org/ssl/mosquitto.org.crt</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>openssl s_client -connect test.mosquitto.org:8883 -CAfile mosquitto.org.crt -brief &lt; /dev/null</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>openssl s_client -connect test.mosquitto.org:8883 -brief &lt; /dev/null</code><button type="button" class="copiar">Copiar</button></div></div></div><p>En Windows el comando se queda esperando después de imprimir el saludo: pulsa Ctrl+C. El primero valida con la CA del curso; el segundo la omite.</p><p><b>Qué observar:</b> con <code>-CAfile</code> ves <code>Protocol version: TLSv1.3</code>, <code>Ciphersuite: TLS_AES_256_GCM_SHA384</code>, <code>Peer certificate: ... CN=test.mosquitto.org</code> y <code>Verification: OK</code>. Sin <code>-CAfile</code> la conexión se cifra igual, pero aparece <code>verify error:num=20:unable to get local issuer certificate</code>: el canal está cifrado y aun así no sabes con quién hablas, porque la CA de Mosquitto no está entre las de confianza de tu sistema.</p></div><div class="practica"><div class="practica-title"><span class="tag">En el navegador</span><h3>En Wokwi, conecta el monitor a <code>test.mosquitto.org</code> primero por el puerto 1883 y luego por el 8883 con TLS, y compara el tiempo y la memoria</h3></div><p>Parte del proyecto del capítulo 9 o de uno nuevo (<a href="https://wokwi.com/projects/new/esp32" target="_blank" rel="noopener">wokwi.com/projects/new/esp32</a>) con el <code>diagram.json</code> del curso; guarda una copia en <code>embebidos/cap10/</code>. La salida a Internet pasa por la pasarela pública de Wokwi, que está monitoreada: <b>ningún dato real ni contraseña propia</b>. Elige un <code>SUFIJO</code> de seis letras al azar para que tu árbol de temas no choque con el de nadie.</p><ol class="steps"><li><span>En la pestaña de bibliotecas (o en <code>libraries.txt</code>) agrega <code>PubSubClient</code>.</span></li><li><span>Reemplaza <code>sketch.ino</code> por este programa. Incluye el certificado de la CA (<code>mosquitto.org.crt</code>, público; es el que descargaste en la práctica anterior) y publica una telemetría de prueba en cada puerto.</span></li></ol><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">// embebidos/cap10/sketch.ino: el monitor de plantas, capitulo 10 (TLS al puerto 8883)</span>
+<span class="ln">#include &lt;WiFi.h&gt;</span>
+<span class="ln">#include &lt;WiFiClientSecure.h&gt;</span>
+<span class="ln">#include &lt;PubSubClient.h&gt;</span>
+<span class="ln">#include &lt;time.h&gt;</span>
+<span class="ln"></span>
+<span class="ln">const char* BROKER = "test.mosquitto.org";</span>
+<span class="ln">const char* SUFIJO = "abc123";            // cambia por seis letras tuyas</span>
+<span class="ln">const int PIN_HUMEDAD = 34;</span>
+<span class="ln"></span>
+<span class="ln">// CA que firma al broker: mosquitto.org.crt (publico)</span>
+<span class="ln">const char CA_PEM[] = R"EOF(</span>
+<span class="ln">-----BEGIN CERTIFICATE-----</span>
+<span class="ln">MIIEAzCCAuugAwIBAgIUBY1hlCGvdj4NhBXkZ/uLUZNILAwwDQYJKoZIhvcNAQEL</span>
+<span class="ln">BQAwgZAxCzAJBgNVBAYTAkdCMRcwFQYDVQQIDA5Vbml0ZWQgS2luZ2RvbTEOMAwG</span>
+<span class="ln">A1UEBwwFRGVyYnkxEjAQBgNVBAoMCU1vc3F1aXR0bzELMAkGA1UECwwCQ0ExFjAU</span>
+<span class="ln">BgNVBAMMDW1vc3F1aXR0by5vcmcxHzAdBgkqhkiG9w0BCQEWEHJvZ2VyQGF0Y2hv</span>
+<span class="ln">by5vcmcwHhcNMjAwNjA5MTEwNjM5WhcNMzAwNjA3MTEwNjM5WjCBkDELMAkGA1UE</span>
+<span class="ln">BhMCR0IxFzAVBgNVBAgMDlVuaXRlZCBLaW5nZG9tMQ4wDAYDVQQHDAVEZXJieTES</span>
+<span class="ln">MBAGA1UECgwJTW9zcXVpdHRvMQswCQYDVQQLDAJDQTEWMBQGA1UEAwwNbW9zcXVp</span>
+<span class="ln">dHRvLm9yZzEfMB0GCSqGSIb3DQEJARYQcm9nZXJAYXRjaG9vLm9yZzCCASIwDQYJ</span>
+<span class="ln">KoZIhvcNAQEBBQADggEPADCCAQoCggEBAME0HKmIzfTOwkKLT3THHe+ObdizamPg</span>
+<span class="ln">UZmD64Tf3zJdNeYGYn4CEXbyP6fy3tWc8S2boW6dzrH8SdFf9uo320GJA9B7U1FW</span>
+<span class="ln">Te3xda/Lm3JFfaHjkWw7jBwcauQZjpGINHapHRlpiCZsquAthOgxW9SgDgYlGzEA</span>
+<span class="ln">s06pkEFiMw+qDfLo/sxFKB6vQlFekMeCymjLCbNwPJyqyhFmPWwio/PDMruBTzPH</span>
+<span class="ln">3cioBnrJWKXc3OjXdLGFJOfj7pP0j/dr2LH72eSvv3PQQFl90CZPFhrCUcRHSSxo</span>
+<span class="ln">E6yjGOdnz7f6PveLIB574kQORwt8ePn0yidrTC1ictikED3nHYhMUOUCAwEAAaNT</span>
+<span class="ln">MFEwHQYDVR0OBBYEFPVV6xBUFPiGKDyo5V3+Hbh4N9YSMB8GA1UdIwQYMBaAFPVV</span>
+<span class="ln">6xBUFPiGKDyo5V3+Hbh4N9YSMA8GA1UdEwEB/wQFMAMBAf8wDQYJKoZIhvcNAQEL</span>
+<span class="ln">BQADggEBAGa9kS21N70ThM6/Hj9D7mbVxKLBjVWe2TPsGfbl3rEDfZ+OKRZ2j6AC</span>
+<span class="ln">6r7jb4TZO3dzF2p6dgbrlU71Y/4K0TdzIjRj3cQ3KSm41JvUQ0hZ/c04iGDg/xWf</span>
+<span class="ln">+pp58nfPAYwuerruPNWmlStWAXf0UTqRtg4hQDWBuUFDJTuWuuBvEXudz74eh/wK</span>
+<span class="ln">sMwfu1HFvjy5Z0iMDU8PUDepjVolOCue9ashlS4EB5IECdSR2TItnAIiIwimx839</span>
+<span class="ln">LdUdRudafMu5T5Xma182OC0/u/xRlEm+tvKGGmfFcN0piqVl8OrSPBgIlb+1IKJE</span>
+<span class="ln">m/XriWr/Cq4h/JfB7NTsezVslgkBaoU=</span>
+<span class="ln">-----END CERTIFICATE-----</span>
+<span class="ln">)EOF";</span>
+<span class="ln"></span>
+<span class="ln">WiFiClient red;</span>
+<span class="ln">WiFiClientSecure redTLS;</span>
+<span class="ln">PubSubClient mqtt(red);</span>
+<span class="ln">PubSubClient mqttTLS(redTLS);</span>
+<span class="ln"></span>
+<span class="ln">String tema(const char* hoja) { return String("curso-iot/") + SUFIJO + "/monitor-01/" + hoja; }</span>
+<span class="ln"></span>
+<span class="ln">int humedadPct() {                          // calibracion del capitulo 2</span>
+<span class="ln">  int crudo = analogRead(PIN_HUMEDAD);</span>
+<span class="ln">  float p = (3200.0 - crudo) / (3200.0 - 1400.0) * 100.0;</span>
+<span class="ln">  return (int)constrain(p, 0.0, 100.0);</span>
+<span class="ln">}</span>
+<span class="ln"></span>
+<span class="ln">void esperarHora() {                        // sin hora valida, el certificado "aun no es valido"</span>
+<span class="ln">  configTime(0, 0, "pool.ntp.org");</span>
+<span class="ln">  Serial.print("Hora por NTP");</span>
+<span class="ln">  while (time(nullptr) &lt; 1700000000) { delay(200); Serial.print("."); }</span>
+<span class="ln">  Serial.println(" lista");</span>
+<span class="ln">}</span>
+<span class="ln"></span>
+<span class="ln">void probar(PubSubClient&amp; cliente, const char* etiqueta, int puerto) {</span>
+<span class="ln">  cliente.setServer(BROKER, puerto);</span>
+<span class="ln">  uint32_t antes = ESP.getFreeHeap();</span>
+<span class="ln">  uint32_t t0 = millis();</span>
+<span class="ln">  bool ok = cliente.connect((String("monitor-01-") + SUFIJO).c_str());</span>
+<span class="ln">  uint32_t ms = millis() - t0;</span>
+<span class="ln">  uint32_t despues = ESP.getFreeHeap();</span>
+<span class="ln">  Serial.printf("%s (puerto %d): %s en %lu ms; memoria libre %lu -&gt; %lu bytes (%ld ocupados); minimo desde el arranque %lu\n",</span>
+<span class="ln">                etiqueta, puerto, ok ? "conectado" : "FALLO", (unsigned long)ms,</span>
+<span class="ln">                (unsigned long)antes, (unsigned long)despues, (long)antes - (long)despues,</span>
+<span class="ln">                (unsigned long)ESP.getMinFreeHeap());</span>
+<span class="ln">  if (ok) {</span>
+<span class="ln">    String carga = String("{\"humedad\": ") + humedadPct() + ", \"temp\": 23.5, \"luz\": 61, \"bateria\": 3.92, \"bomba\": false}";</span>
+<span class="ln">    cliente.publish(tema("telemetria").c_str(), carga.c_str());</span>
+<span class="ln">    cliente.loop();</span>
+<span class="ln">    delay(300);</span>
+<span class="ln">    cliente.disconnect();</span>
+<span class="ln">  } else {</span>
+<span class="ln">    char buf[100] = "";</span>
+<span class="ln">    redTLS.lastError(buf, sizeof(buf));</span>
+<span class="ln">    Serial.printf("  estado MQTT %d; ultimo error TLS: %s\n", cliente.state(), buf);</span>
+<span class="ln">  }</span>
+<span class="ln">}</span>
+<span class="ln"></span>
+<span class="ln">void setup() {</span>
+<span class="ln">  Serial.begin(115200);</span>
+<span class="ln">  WiFi.begin("Wokwi-GUEST", "", 6);</span>
+<span class="ln">  while (WiFi.status() != WL_CONNECTED) { delay(100); }</span>
+<span class="ln">  Serial.println("Wi-Fi conectado");</span>
+<span class="ln">  esperarHora();</span>
+<span class="ln">  redTLS.setCACert(CA_PEM);</span>
+<span class="ln">  probar(mqtt, "Sin cifrar", 1883);</span>
+<span class="ln">  delay(1000);</span>
+<span class="ln">  probar(mqttTLS, "Con TLS", 8883);</span>
+<span class="ln">}</span>
+<span class="ln"></span>
+<span class="ln">void loop() { delay(1000); }</span></code></pre><button type="button" class="ver-todo" aria-expanded="false">Ver las 95 líneas</button><button type="button" class="copiar copiar-todo">Copiar</button></div><ol class="steps" start="3" style="counter-reset:st 2"><li><span>Ejecuta y mira la consola serie. Con <code>mosquitto_sub</code> (capítulo 8), suscríbete a <code>curso-iot/TU_SUFIJO/#</code> en <code>test.mosquitto.org</code> y ejecuta de nuevo para ver llegar los dos mensajes.</span></li><li><span>Daña a propósito una línea de datos del certificado, ejecuta y mira el mensaje de <code>lastError</code>. Luego restáuralo.</span></li></ol><p><b>Qué observar:</b> las dos líneas de la consola, con el tiempo en milisegundos y la memoria que ocupa cada conexión. Con TLS espera más tiempo y varias decenas de KB menos de memoria libre; la cifra exacta depende del núcleo Arduino-ESP32 y de la hora, porque la pasarela de Wokwi y el <i>broker</i> público son compartidos y la conexión puede tardar segundos. Con tus dos números y los 120 mA del capítulo 6, calcula cuántos días de batería cuesta el saludo en un ciclo de 10 minutos.</p></div></section>
+<section><h2>Actualizaciones por el aire (OTA): imagen firmada, particiones A/B y reversión</h2><div class="analogia"><b>Imagínalo así</b><p>Te mudas a una casa nueva sin vender la vieja: cargas la mudanza, enciendes la luz, abres la llave y pruebas que haya agua. Si todo anda, te quedas; si el techo gotea, vuelves a la vieja esa misma noche, porque nunca la dejaste. Con una sola casa, una mudanza que sale mal te deja en la calle.</p></div><div class="prose"><p>Un producto en el campo tendrá errores que no vio nadie: si no puede actualizarse, son permanentes; si se actualiza <b>mal</b>, un paquete defectuoso inutiliza la flota. La <b>actualización por el aire</b> (<i>over-the-air</i>, OTA) debe ser segura en cuatro sentidos: código auténtico, imagen completa, aparato intacto si se corta la corriente y posibilidad de deshacer si el código nuevo falla.</p><p><b>Dos particiones, A y B.</b> La memoria <i>flash</i> se divide en regiones (<b>particiones</b>) con una <b>tabla de particiones</b>. Para OTA se reservan <b>dos ranuras de aplicación</b>, <code>ota_0</code> y <code>ota_1</code>, más una pequeña partición <code>otadata</code> que dice cuál sigue. Las otras particiones del esquema guardan ajustes (<code>nvs</code>, almacenamiento no volátil), archivos (<code>spiffs</code>) y el volcado de un fallo (<code>coredump</code>). En el esquema por omisión de Arduino-ESP32 para 4 MB (las llama <code>app0</code> y <code>app1</code>, de subtipo <code>ota_0</code> y <code>ota_1</code>) cada una mide <code>0x140000</code> bytes, 1,25 MiB:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln"># Name,   Type, SubType, Offset,  Size, Flags</span>
+<span class="ln">nvs,      data, nvs,     0x9000,  0x5000,</span>
+<span class="ln">otadata,  data, ota,     0xe000,  0x2000,</span>
+<span class="ln">app0,     app,  ota_0,   0x10000, 0x140000,</span>
+<span class="ln">app1,     app,  ota_1,   0x150000,0x140000,</span>
+<span class="ln">spiffs,   data, spiffs,  0x290000,0x160000,</span>
+<span class="ln">coredump, data, coredump,0x3F0000,0x10000,</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>El precio de tener dos ranuras es la memoria: sin OTA, el mismo esquema reserva una sola de 2 MiB (<code>0x200000</code>); con OTA, cada imagen debe caber en 1,25 MiB.</p><p>La actualización corre así, con las versiones del curso. De fábrica, <code>ota_0</code> tiene la <b>1.0.0</b> y <code>otadata</code> la señala. El monitor <b>descarga</b> la 1.1.0 <b>en la ranura inactiva</b>, <code>ota_1</code>, sin tocar la que corre. Verifica la firma y el hash, y recién entonces llama a <code>esp_ota_set_boot_partition()</code>, que actualiza <code>otadata</code>. Reinicia, y el cargador elige <code>ota_1</code>. Si la 1.1.0 arranca bien, queda; <code>ota_0</code> conserva la 1.0.0 como respaldo. Para la 1.2.0 la ranura inactiva es ahora <code>ota_0</code> (se sobrescribe la 1.0.0): se descarga, se activa, pero <b>falla al arrancar</b>, y el cargador vuelve a la 1.1.0 en <code>ota_1</code>. Una propiedad lo hace seguro: <b>la versión que corre nunca se sobrescribe</b>. Si se corta la corriente a mitad de la descarga, <code>otadata</code> sigue señalando la ranura buena.</p></div><figure class="fig fig-esquema" id="10-diagrama-4"><div class="lienzo"><svg viewBox="0 0 900 470" style="min-width:900px" role="img" aria-label="La memoria flash del monitor con el esquema de particiones A/B y tres momentos de una actualización. Arriba, el mapa: cargador, tabla de particiones, nvs, otadata, ota_0, ota_1, spiffs y volcado de fallos. Primero, de fábrica, la versión 1.0.0 corre desde ota_0 y ota_1 está vacía. Después de la actualización a 1.1.0, la nueva versión se escribe en ota_1 y corre desde ahí, y ota_0 conserva la 1.0.0 como respaldo. Después se intenta la 1.2.0: se escribe en ota_0, no confirma que arrancó bien, el cargador la marca ABORTED y vuelve a arrancar la 1.1.0 desde ota_1." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="f10diagrama4-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="f10diagrama4-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="f10diagrama4-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="f10diagrama4-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="f10diagrama4-i" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker></defs>
+<text x="20" y="24" class="t t-xs t-b t-m" text-anchor="start">PARTICIONES A/B: LA VERSIÓN QUE CORRE NUNCA SE SOBRESCRIBE</text>
+<rect x="30" y="44" width="80" height="56" rx="8" class="caja" style="fill:var(--paper)"/>
+<text x="70" y="76" class="t t-s t-b" text-anchor="middle">cargador</text>
+<rect x="110" y="44" width="70" height="56" rx="8" class="caja" style="fill:var(--paper)"/>
+<text x="145" y="76" class="t t-s t-b" text-anchor="middle">tabla</text>
+<rect x="180" y="44" width="60" height="56" rx="8" class="caja" style="fill:var(--paper)"/>
+<text x="210" y="76" class="t t-s t-b" text-anchor="middle">nvs</text>
+<rect x="240" y="44" width="90" height="56" rx="8" class="caja" style="fill:var(--paper);stroke:var(--accent);stroke-width:2"/>
+<text x="285" y="76" class="t t-s t-b" text-anchor="middle">otadata</text>
+<rect x="330" y="44" width="190" height="56" rx="8" class="caja" style="fill:var(--accent-soft)"/>
+<text x="425" y="68" class="t t-s t-b" text-anchor="middle">ota_0</text>
+<text x="425" y="84" class="t t-xs t-m" text-anchor="middle">0x10000 · 1,25 MiB</text>
+<rect x="520" y="44" width="190" height="56" rx="8" class="caja" style="fill:var(--accent-soft)"/>
+<text x="615" y="68" class="t t-s t-b" text-anchor="middle">ota_1</text>
+<text x="615" y="84" class="t t-xs t-m" text-anchor="middle">0x150000 · 1,25 MiB</text>
+<rect x="710" y="44" width="80" height="56" rx="8" class="caja" style="fill:var(--paper)"/>
+<text x="750" y="76" class="t t-s t-b" text-anchor="middle">spiffs</text>
+<rect x="790" y="44" width="80" height="56" rx="8" class="caja" style="fill:var(--paper)"/>
+<text x="830" y="76" class="t t-s t-b" text-anchor="middle">coredump</text>
+<text x="30" y="120" class="t t-xs t-m" text-anchor="start">Mapa de la flash del monitor (esquema de Arduino-ESP32 de 4 MB: ota_0 se llama app0 y ota_1, app1)</text>
+<text x="30" y="172" class="t t-s t-b" text-anchor="start">1  De fábrica</text>
+<text x="30" y="190" class="t t-xs t-m" text-anchor="start">otadata vacía: arranca ota_0</text>
+<rect x="330" y="150" width="190" height="60" rx="8" class="caja" style="fill:var(--accent-soft);stroke:var(--accent);stroke-width:2"/>
+<text x="425" y="176" class="t t-s t-b" text-anchor="middle">1.0.0 · VALID</text>
+<text x="425" y="192" class="t t-xs t-m" text-anchor="middle">corre</text>
+<rect x="520" y="150" width="190" height="60" rx="8" class="caja"/>
+<text x="615" y="184" class="t t-s t-b" text-anchor="middle">vacía</text>
+<text x="30" y="262" class="t t-s t-b" text-anchor="start">2  OTA a 1.1.0 (buena)</text>
+<text x="30" y="280" class="t t-xs t-m" text-anchor="start">se escribe en ota_1, se verifica, se confirma</text>
+<rect x="330" y="240" width="190" height="60" rx="8" class="caja"/>
+<text x="425" y="266" class="t t-s t-b" text-anchor="middle">1.0.0 · VALID</text>
+<text x="425" y="282" class="t t-xs t-m" text-anchor="middle">respaldo</text>
+<rect x="520" y="240" width="190" height="60" rx="8" class="caja" style="fill:var(--accent-soft);stroke:var(--good);stroke-width:2"/>
+<text x="615" y="266" class="t t-s t-b" text-anchor="middle">1.1.0 · VALID</text>
+<text x="615" y="282" class="t t-xs t-m" text-anchor="middle">corre</text>
+<text x="30" y="352" class="t t-s t-b" text-anchor="start">3  OTA a 1.2.0 (falla)</text>
+<text x="30" y="370" class="t t-xs t-m" text-anchor="start">se escribe en ota_0; no se confirma; vuelve a ota_1</text>
+<rect x="330" y="330" width="190" height="60" rx="8" class="caja" style="stroke:var(--warm);stroke-width:2"/>
+<text x="425" y="356" class="t t-s t-b" text-anchor="middle">1.2.0 · ABORTED</text>
+<text x="425" y="372" class="t t-xs t-m" text-anchor="middle">no arranca más</text>
+<rect x="520" y="330" width="190" height="60" rx="8" class="caja" style="fill:var(--accent-soft);stroke:var(--good);stroke-width:2"/>
+<text x="615" y="356" class="t t-s t-b" text-anchor="middle">1.1.0 · VALID</text>
+<text x="615" y="372" class="t t-xs t-m" text-anchor="middle">corre otra vez</text>
+<path d="M425 330L425 316L615 316L615 326" class="ln" style="stroke-width:1.6;stroke:var(--warm);" marker-end="url(#f10diagrama4-w)"/>
+<text x="520" y="311" class="t t-xs t-m" text-anchor="middle" style="fill:var(--warm)">reversión</text>
+<text x="30" y="424" class="t t-xs t-m" text-anchor="start">otadata guarda cuál ranura sigue y su estado (NEW, PENDING_VERIFY, VALID, ABORTED, INVALID).</text>
+<text x="30" y="442" class="t t-xs t-m" text-anchor="start">Si la corriente se corta mientras se escribe la ranura inactiva, otadata sigue apuntando a la que funciona.</text>
+</svg></div><figcaption><b>Particiones A/B y tres momentos de una actualización.</b> Arriba, el mapa de la <i>flash</i>: cargador, tabla, <code>nvs</code>, <code>otadata</code>, <code>ota_0</code>, <code>ota_1</code>, <code>spiffs</code> y <code>coredump</code>. Abajo, tres filas: de fábrica, la 1.0.0 corre desde <code>ota_0</code> y <code>ota_1</code> está vacía; después de la OTA a 1.1.0, esta corre desde <code>ota_1</code> y <code>ota_0</code> guarda la 1.0.0 de respaldo; en la OTA a 1.2.0 se escribe en <code>ota_0</code>, no se confirma, el cargador la marca ABORTED y vuelve a la 1.1.0 de <code>ota_1</code>.</figcaption></figure><div class="prose"><p><b>La reversión.</b> Que el cargador sepa volver exige que la versión nueva tenga que <b>ganarse</b> la confirmación. ESP-IDF lo hace con estados en <code>otadata</code>, siempre que el cargador se compile con <code>CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE</code>:</p><ol class="steps"><li><span>Una imagen recién activada queda <b>NEW</b>. En el arranque, el cargador la elige <b>una sola vez</b> y la pasa a <b>PENDING_VERIFY</b>.</span></li><li><span>Si la aplicación arranca y supera sus propias pruebas, llama a <code>esp_ota_mark_app_valid_cancel_rollback()</code> y la imagen queda <b>VALID</b>, que se elige siempre.</span></li><li><span>Si el aparato se reinicia (por un pánico, por el <i>watchdog</i> del <a href="03-interrupciones-y-temporizadores.html">capítulo 3</a> o por corte de energía) sin haberla confirmado, el cargador la pasa a <b>ABORTED</b> y arranca la anterior. Despertar del sueño profundo también es un reinicio: <b>no se duerme en PENDING_VERIFY</b>. Si la propia aplicación detecta que no puede seguir, llama a <code>esp_ota_mark_app_invalid_rollback_and_reboot()</code> y queda <b>INVALID</b>.</span></li></ol></div><figure class="fig fig-esquema" id="10-diagrama-5"><div class="lienzo"><svg viewBox="0 0 880 410" style="min-width:880px" role="img" aria-label="Los estados de una imagen de aplicación en el esquema de reversión de ESP-IDF. Al escribir una versión nueva y marcarla como siguiente queda en NEW. El cargador la elige una sola vez y la pasa a PENDING_VERIFY. Si la aplicación arranca y supera sus pruebas llama a esp_ota_mark_app_valid_cancel_rollback y pasa a VALID, que se elige siempre. Si se reinicia sin confirmar, el cargador la pasa a ABORTED. Si la propia aplicación detecta una falla llama a esp_ota_mark_app_invalid_rollback_and_reboot y queda INVALID. ABORTED e INVALID no se eligen: el cargador arranca la versión anterior." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="f10diagrama5-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="f10diagrama5-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="f10diagrama5-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="f10diagrama5-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="f10diagrama5-i" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker></defs>
+<text x="20" y="24" class="t t-xs t-b t-m" text-anchor="start">ESTADOS DE UNA IMAGEN: LA REVERSIÓN ES UNA MÁQUINA DE ESTADOS EN OTADATA</text>
+<rect x="20" y="150" width="150" height="70" rx="8" class="caja"/>
+<text x="95" y="173" class="t t-s t-b" text-anchor="middle">Escritura</text>
+<text x="95" y="189" class="t t-xs t-m" text-anchor="middle">esp_ota_set_boot_</text>
+<text x="95" y="205" class="t t-xs t-m" text-anchor="middle">partition(ota_N)</text>
+<rect x="230" y="150" width="130" height="70" rx="8" class="caja" style="fill:var(--accent-soft)"/>
+<text x="295" y="181" class="t t-s t-b" text-anchor="middle">NEW</text>
+<text x="295" y="197" class="t t-xs t-m" text-anchor="middle">recién escrita</text>
+<rect x="430" y="150" width="170" height="70" rx="8" class="caja" style="fill:var(--accent-soft);stroke:var(--accent);stroke-width:2"/>
+<text x="515" y="173" class="t t-s t-b" text-anchor="middle">PENDING_VERIFY</text>
+<text x="515" y="189" class="t t-xs t-m" text-anchor="middle">el cargador la eligió</text>
+<text x="515" y="205" class="t t-xs t-m" text-anchor="middle">una sola vez</text>
+<rect x="690" y="60" width="170" height="64" rx="8" class="caja" style="fill:var(--accent-soft);stroke:var(--good);stroke-width:2"/>
+<text x="775" y="88" class="t t-s t-b" text-anchor="middle">VALID</text>
+<text x="775" y="104" class="t t-xs t-m" text-anchor="middle">se elige siempre</text>
+<rect x="690" y="168" width="170" height="64" rx="8" class="caja" style="stroke:var(--warm);stroke-width:2"/>
+<text x="775" y="196" class="t t-s t-b" text-anchor="middle">ABORTED</text>
+<text x="775" y="212" class="t t-xs t-m" text-anchor="middle">no se elige más</text>
+<rect x="690" y="276" width="170" height="64" rx="8" class="caja" style="stroke:var(--warm);stroke-width:2"/>
+<text x="775" y="304" class="t t-s t-b" text-anchor="middle">INVALID</text>
+<text x="775" y="320" class="t t-xs t-m" text-anchor="middle">no se elige más</text>
+<path d="M170 185L226 185" class="ln" style="stroke-width:2;stroke:var(--muted);" marker-end="url(#f10diagrama5-m)"/>
+<path d="M360 185L426 185" class="ln" style="stroke-width:2;stroke:var(--muted);" marker-end="url(#f10diagrama5-m)"/>
+<text x="393" y="172" class="t t-xs t-m" text-anchor="middle">reinicio</text>
+<path d="M600 168L686 100" class="ln" style="stroke-width:2;stroke:var(--good);" marker-end="url(#f10diagrama5-g)"/>
+<text x="560" y="84" class="t t-xs t-m" text-anchor="end" style="fill:var(--good)">la app confirma:</text>
+<text x="560" y="98" class="t t-xs t-m" text-anchor="end" style="fill:var(--good)">esp_ota_mark_app_valid_</text>
+<text x="560" y="112" class="t t-xs t-m" text-anchor="end" style="fill:var(--good)">cancel_rollback()</text>
+<path d="M600 200L686 200" class="ln" style="stroke-width:2;stroke:var(--warm);" marker-end="url(#f10diagrama5-w)"/>
+<text x="643" y="218" class="t t-xs t-m" text-anchor="middle" style="fill:var(--warm)">se reinicia</text>
+<text x="643" y="232" class="t t-xs t-m" text-anchor="middle" style="fill:var(--warm)">sin confirmar</text>
+<path d="M560 220L686 306" class="ln" style="stroke-width:2;stroke:var(--warm);" marker-end="url(#f10diagrama5-w)"/>
+<text x="860" y="362" class="t t-xs t-m" text-anchor="end" style="fill:var(--warm)">la app detecta la falla y llama a</text>
+<text x="860" y="376" class="t t-xs t-m" text-anchor="end" style="fill:var(--warm)">esp_ota_mark_app_invalid_rollback_and_reboot()</text>
+<rect x="20" y="276" width="330" height="64" rx="8" class="caja" style="fill:var(--paper);stroke-dasharray:5 4"/>
+<text x="185" y="304" class="t t-s t-b" text-anchor="middle">Con ABORTED o INVALID, el cargador arranca la versión anterior</text>
+<text x="185" y="320" class="t t-xs t-m" text-anchor="middle">(la que está en VALID)</text>
+<path d="M690 308L354 308" class="ln" style="stroke-width:2;stroke:var(--warm); stroke-dasharray:6 4;" marker-end="url(#f10diagrama5-w)"/>
+</svg></div><figcaption><b>Los estados de una imagen.</b> Una imagen escrita y activada queda NEW; el cargador la elige una vez y pasa a PENDING_VERIFY; si la aplicación la confirma, VALID; si se reinicia sin confirmar, ABORTED; si la aplicación detecta la falla y se descarta, INVALID. ABORTED e INVALID no se eligen más: arranca la anterior.</figcaption></figure><div class="prose"><p>Lo importante, y donde se equivoca el código de ejemplo, es <b>cuándo</b> confirmar: en la primera ventana despierta, con una prueba de salud local o un plazo, antes de dormir. La prueba de que una versión sirve no es que llegó a <code>setup()</code>; es que hace lo que el monitor debe hacer: conectó al Wi-Fi, abrió la sesión con el <i>broker</i> y publicó una telemetría. En el núcleo Arduino-ESP32, que también soporta la reversión (con <code>verifyRollbackLater()</code> y <code>verifyOta()</code> como ganchos, cuando el núcleo se compila con la opción), el patrón es este:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">#include &lt;esp_ota_ops.h&gt;</span>
+<span class="ln"></span>
+<span class="ln">extern "C" bool verifyRollbackLater() { return true; }   // la declara debil en C; el nucleo no confirma solo</span>
+<span class="ln"></span>
+<span class="ln">void confirmarSiTodoBien(bool conectadoAlBroker, bool publicoTelemetria) {</span>
+<span class="ln">  const esp_partition_t* corriendo = esp_ota_get_running_partition();</span>
+<span class="ln">  esp_ota_img_states_t estado;</span>
+<span class="ln">  if (esp_ota_get_state_partition(corriendo, &amp;estado) != ESP_OK) return;</span>
+<span class="ln">  if (estado != ESP_OTA_IMG_PENDING_VERIFY) return;        // ya confirmada antes</span>
+<span class="ln">  if (conectadoAlBroker &amp;&amp; publicoTelemetria) {</span>
+<span class="ln">    esp_ota_mark_app_valid_cancel_rollback();              // VALID: se queda</span>
+<span class="ln">  } else {</span>
+<span class="ln">    esp_ota_mark_app_invalid_rollback_and_reboot();        // INVALID: vuelve a la anterior</span>
+<span class="ln">  }</span>
+<span class="ln">}</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Si, en cambio, se confirma en la primera línea de <code>setup()</code>, la 1.2.0 de este capítulo se declara válida antes de fallar, y el cargador no vuelve atrás: el laboratorio lo muestra con la lista desplegable. En el Arduino-ESP32 precompilado la reversión depende de cómo se compiló el núcleo; con ESP-IDF se activa en <code>menuconfig</code>. En ambos casos comprueba en una placa que una imagen que falla se descarta.</p></div><div class="lab" id="10-lab-1"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Actualización A/B: instala una versión buena y una que falla al arrancar, y mira cómo el cargador vuelve a la anterior</h3></div><p class="hint">El monitor sale de fábrica con la 1.0.0 en <code>ota_0</code>. Pulsa «Actualizar a 1.1.0» y avanza con «Paso» (o «Iniciar»): se descarga en <code>ota_1</code>, se activa y, si arranca bien, se confirma. Después pulsa «Actualizar a 1.2.0»: se escribe en <code>ota_0</code>, falla al arrancar y el cargador vuelve a la 1.1.0. Pruebas guiadas: (1) apaga la reversión y repite la 1.2.0: queda en un bucle de reinicios; (2) con la reversión activada, elige confirmar «en la primera línea de <code>setup()</code>» y repite la 1.2.0: el cargador no vuelve atrás; (3) marca «se corta la corriente» y actualiza: la imagen a medias nunca se elige. «Reiniciar el monitor» devuelve la 1.0.0 de fábrica.</p><style>
+[id="10-lab-1"] .e101-fig{margin:0;display:grid;gap:4px}
+[id="10-lab-1"] .e101-fig canvas{width:100%;max-width:640px;height:auto;display:block;border-radius:8px;border:1px solid var(--line);background:var(--paper)}
+[id="10-lab-1"] .e101-fig figcaption{font:600 .78rem var(--f-display);color:var(--muted)}
+[id="10-lab-1"] .e101-ley{display:flex;flex-wrap:wrap;gap:4px 14px;font:500 .78rem var(--f-display);color:var(--muted)}
+[id="10-lab-1"] .e101-sw{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:-2px;border:2px solid var(--line)}
+[id="10-lab-1"] .e101-sel{display:grid;gap:4px;font:600 .82rem var(--f-display);color:var(--muted)}
+[id="10-lab-1"] .e101-sel select{font:500 .85rem var(--f-display);padding:6px 8px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);min-width:0;max-width:100%}
+</style>
+<div class="opciones">
+  <label><span><input type="checkbox" id="e101-rb" checked> Reversión activada en el cargador (<code>CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE</code>)</span></label>
+  <label class="e101-sel">Cuándo confirma la versión nueva que arrancó bien
+    <select id="e101-conf" aria-label="Cuándo llama la aplicación a esp_ota_mark_app_valid_cancel_rollback">
+      <option value="tarde">Después de conectar al broker y publicar</option>
+      <option value="pronto">En la primera línea de setup() (mala práctica)</option>
+    </select>
+  </label>
+  <label><span><input type="checkbox" id="e101-cut"> Se corta la corriente a mitad de la descarga</span></label>
+</div>
+<div class="btns">
+  <button type="button" id="e101-a11" class="primary">Actualizar a 1.1.0 (buena)</button>
+  <button type="button" id="e101-a12">Actualizar a 1.2.0 (falla al arrancar)</button>
+  <button type="button" id="e101-play" aria-pressed="false" disabled>Iniciar</button>
+  <button type="button" id="e101-paso" disabled>Paso</button>
+  <button type="button" id="e101-reset">Reiniciar el monitor</button>
+</div>
+<figure class="e101-fig">
+  <canvas id="e101-c" width="640" height="300" role="img" aria-label="Las dos particiones de aplicación del monitor, ota_0 y ota_1, con la versión y el estado de cada una, y la partición otadata arriba que dice cuál sigue. La partición que corre se marca con un borde grueso."></canvas>
+  <div class="e101-ley"><span><i class="e101-sw" id="e101-s1"></i>VALID (confirmada)</span><span><i class="e101-sw" id="e101-s2"></i>NEW o PENDING_VERIFY (a prueba)</span><span><i class="e101-sw" id="e101-s3"></i>ABORTED o INVALID (descartada)</span><span>borde grueso: la que corre</span></div>
+</figure>
+<div class="readout texto" id="e101-out" aria-live="polite"><span>Cargando…</span></div></div><div class="prose"><p><b>Firmar, no solo cifrar.</b> La OTA suele descargarse por HTTPS, y TLS protege el <b>canal</b>: nadie en el camino cambia los bytes. No protege contra un servidor comprometido o un espejo malicioso, que entregaría código «legítimo» por un canal perfecto. Por eso la imagen se <b>firma</b> con la clave privada del fabricante y el dispositivo verifica la firma antes de activarla. Con Secure Boot v2, el cargador comprueba la firma otra vez al arrancar y ESP-IDF la verifica durante la OTA; sin arranque seguro, ESP-IDF aún puede verificarla en la OTA. El dispositivo debe tener el mismo cuidado con las versiones: la <b>reversión</b> (volver a la versión anterior que funcionaba, la de este capítulo) es distinta de la <b>protección contra retroceso</b> (<i>anti-rollback</i>), que impide instalar una versión <i>vieja</i> con una vulnerabilidad conocida; ESP-IDF la implementa con un número de versión de seguridad guardado en un eFuse (<code>CONFIG_BOOTLOADER_APP_ANTI_ROLLBACK</code>).</p><p>Una OTA de 1 MiB a 100 KB/s son unos 10 s con la radio a 120 mA: unos 0,35 mAh, el 0,014 % de la batería de 2.500 mAh. La energía no es el problema; lo es la operación: se despliega <b>por oleadas</b> (primero el 1 % de la flota, que verá la versión defectuosa), se mide y se sigue o se detiene. La reversión local no la sustituye: los dispositivos que arrancan pero hacen algo mal (publicar valores erróneos) solo los detecta el servidor.</p></div></section>
+<section><h2>Ataques físicos: depuradores abiertos, lectura de la <i>flash</i> y canales laterales</h2><div class="prose"><p>Todo lo anterior supone un atacante lejano. Un monitor en un lugar público o una cámara robada dejan <b>al atacante con el aparato en la mano</b>, con entradas que no existen en la red:</p><ul><li><b>El puerto serie de descarga</b> del ESP32, con el que se programa de fábrica, puede reescribir o leer el <i>firmware</i> si se deja abierto.</li><li><b>JTAG</b> (<i>Joint Test Action Group</i>, el grupo que lo definió), el puerto de depuración, da control completo de la CPU y la memoria. ESP-IDF lo deshabilita con un eFuse, y lo hace automáticamente cuando se activa el cifrado de <i>flash</i>.</li><li><b>El chip de <i>flash</b></i>: con un clip de pruebas sobre sus patas se copia todo, incluidas claves y contraseñas del Wi-Fi guardadas. La defensa es el <b>cifrado de <i>flash</b></i>: el contenido se cifra con AES-256 (<i>Advanced Encryption Standard</i>, clave de 256 bits) con una clave que vive en un eFuse y que el <i>software</i> no puede leer; el cargador la genera y la quema en el primer arranque, y el hardware descifra sobre la marcha.</li><li><b>Inyección de fallas</b> (<i>fault injection</i>): un pulso en la alimentación o en el reloj, en el instante preciso, hace que la CPU salte una comprobación, por ejemplo la verificación de firma del arranque.</li><li><b>Canales laterales</b> (<i>side channels</i>): medir el consumo de corriente mientras el chip cifra deja deducir la clave, aunque nunca salga por un pin.</li></ul></div><figure class="fig fig-comparacion" id="10-diagrama-6"><div class="lienzo"><svg viewBox="0 0 900 440" style="min-width:900px" role="img" aria-label="Ataques físicos contra un dispositivo que el atacante tiene en la mano, con su contramedida. El puerto serie de descarga permite reescribir o leer el firmware: se protege con arranque seguro y desactivando el modo de descarga. El depurador JTAG da control de la CPU: se desactiva con un eFuse. Un clip sobre el chip de flash copia el firmware y sus secretos: se protege con cifrado de flash. La inyección de fallas en la alimentación o el reloj puede saltar una comprobación y el análisis del consumo puede recuperar claves: no tienen cura total, se mitigan con claves distintas por dispositivo y con las actualizaciones de seguridad del fabricante." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="f10diagrama6-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="f10diagrama6-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="f10diagrama6-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="f10diagrama6-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="f10diagrama6-i" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker></defs>
+<text x="20" y="24" class="t t-xs t-b t-m" text-anchor="start">EL ATACANTE TIENE EL DISPOSITIVO EN LA MANO: POR DÓNDE ENTRA Y CÓMO SE CIERRA</text>
+<text x="30" y="56" class="t t-xs t-b t-m" text-anchor="start">POR DÓNDE ENTRA</text>
+<text x="350" y="56" class="t t-xs t-b t-m" text-anchor="start">QUÉ CONSIGUE</text>
+<text x="660" y="56" class="t t-xs t-b t-m" text-anchor="start">CONTRAMEDIDA</text>
+<rect x="30" y="70" width="280" height="60" rx="8" class="caja"/>
+<text x="170" y="96" class="t t-s t-b" text-anchor="middle">Puerto serie de descarga</text>
+<text x="170" y="112" class="t t-xs t-m" text-anchor="middle">(UART0 en modo de carga)</text>
+<rect x="350" y="70" width="260" height="60" rx="8" class="caja" style="fill:var(--paper)"/>
+<text x="480" y="104" class="t t-s t-b" text-anchor="middle">reescribe o lee el firmware</text>
+<rect x="650" y="70" width="220" height="60" rx="8" class="caja" style="stroke:var(--good);stroke-width:2"/>
+<text x="760" y="96" class="t t-s t-b" text-anchor="middle">arranque seguro; desactivar el modo</text>
+<text x="760" y="112" class="t t-xs t-m" text-anchor="middle">de descarga con un eFuse</text>
+<path d="M310 100L346 100" class="ln" style="stroke-width:2;stroke:var(--warm);" marker-end="url(#f10diagrama6-w)"/>
+<path d="M610 100L646 100" class="ln" style="stroke-width:2;stroke:var(--good);" marker-end="url(#f10diagrama6-g)"/>
+<rect x="30" y="142" width="280" height="60" rx="8" class="caja"/>
+<text x="170" y="168" class="t t-s t-b" text-anchor="middle">Depurador JTAG</text>
+<text x="170" y="184" class="t t-xs t-m" text-anchor="middle">(pines de depuración)</text>
+<rect x="350" y="142" width="260" height="60" rx="8" class="caja" style="fill:var(--paper)"/>
+<text x="480" y="176" class="t t-s t-b" text-anchor="middle">controla la CPU y lee la memoria</text>
+<rect x="650" y="142" width="220" height="60" rx="8" class="caja" style="stroke:var(--good);stroke-width:2"/>
+<text x="760" y="168" class="t t-s t-b" text-anchor="middle">desactivar JTAG por eFuse</text>
+<text x="760" y="184" class="t t-xs t-m" text-anchor="middle">(el cifrado de flash lo apaga)</text>
+<path d="M310 172L346 172" class="ln" style="stroke-width:2;stroke:var(--warm);" marker-end="url(#f10diagrama6-w)"/>
+<path d="M610 172L646 172" class="ln" style="stroke-width:2;stroke:var(--good);" marker-end="url(#f10diagrama6-g)"/>
+<rect x="30" y="214" width="280" height="60" rx="8" class="caja"/>
+<text x="170" y="240" class="t t-s t-b" text-anchor="middle">Chip de flash externo</text>
+<text x="170" y="256" class="t t-xs t-m" text-anchor="middle">(un clip sobre sus patas)</text>
+<rect x="350" y="214" width="260" height="60" rx="8" class="caja" style="fill:var(--paper)"/>
+<text x="480" y="248" class="t t-s t-b" text-anchor="middle">copia el firmware, claves y redes Wi-Fi</text>
+<rect x="650" y="214" width="220" height="60" rx="8" class="caja" style="stroke:var(--good);stroke-width:2"/>
+<text x="760" y="240" class="t t-s t-b" text-anchor="middle">cifrado de flash AES-256, con la</text>
+<text x="760" y="256" class="t t-xs t-m" text-anchor="middle">clave en un eFuse ilegible</text>
+<path d="M310 244L346 244" class="ln" style="stroke-width:2;stroke:var(--warm);" marker-end="url(#f10diagrama6-w)"/>
+<path d="M610 244L646 244" class="ln" style="stroke-width:2;stroke:var(--good);" marker-end="url(#f10diagrama6-g)"/>
+<rect x="30" y="286" width="280" height="60" rx="8" class="caja"/>
+<text x="170" y="312" class="t t-s t-b" text-anchor="middle">Alimentación y reloj</text>
+<text x="170" y="328" class="t t-xs t-m" text-anchor="middle">(inyección de fallas)</text>
+<rect x="350" y="286" width="260" height="60" rx="8" class="caja" style="fill:var(--paper)"/>
+<text x="480" y="320" class="t t-s t-b" text-anchor="middle">salta una comprobación del arranque</text>
+<rect x="650" y="286" width="220" height="60" rx="8" class="caja" style="stroke:var(--good);stroke-width:2"/>
+<text x="760" y="312" class="t t-s t-b" text-anchor="middle">sin cura total: avisos del fabricante,</text>
+<text x="760" y="328" class="t t-xs t-m" text-anchor="middle">defensa en capas</text>
+<path d="M310 316L346 316" class="ln" style="stroke-width:2;stroke:var(--warm);" marker-end="url(#f10diagrama6-w)"/>
+<path d="M610 316L646 316" class="ln" style="stroke-width:2;stroke:var(--good);" marker-end="url(#f10diagrama6-g)"/>
+<rect x="30" y="358" width="280" height="60" rx="8" class="caja"/>
+<text x="170" y="384" class="t t-s t-b" text-anchor="middle">Consumo de corriente</text>
+<text x="170" y="400" class="t t-xs t-m" text-anchor="middle">(canal lateral)</text>
+<rect x="350" y="358" width="260" height="60" rx="8" class="caja" style="fill:var(--paper)"/>
+<text x="480" y="392" class="t t-s t-b" text-anchor="middle">deduce claves de la computación</text>
+<rect x="650" y="358" width="220" height="60" rx="8" class="caja" style="stroke:var(--good);stroke-width:2"/>
+<text x="760" y="384" class="t t-s t-b" text-anchor="middle">una clave distinta por dispositivo</text>
+<text x="760" y="400" class="t t-xs t-m" text-anchor="middle">(no una global en el código)</text>
+<path d="M310 388L346 388" class="ln" style="stroke-width:2;stroke:var(--warm);" marker-end="url(#f10diagrama6-w)"/>
+<path d="M610 388L646 388" class="ln" style="stroke-width:2;stroke:var(--good);" marker-end="url(#f10diagrama6-g)"/>
+</svg></div><figcaption><b>Por dónde entra un atacante con el dispositivo en la mano y cómo se cierra.</b> Cinco filas: puerto serie de descarga (se cierra con arranque seguro y desactivando el modo de descarga), JTAG (eFuse), el chip de <i>flash</i> (cifrado de <i>flash</i> con la clave en un eFuse), la alimentación y el reloj (inyección de fallas: sin cura total) y el consumo (canal lateral: una clave distinta por dispositivo).</figcaption></figure><div class="prose"><p>Los dos últimos <b>no tienen cura total</b>. Espressif publica avisos sobre estos ataques contra algunos de sus chips, con mitigaciones. La respuesta de ingeniería es <b>limitar el daño</b>: una clave y un certificado distintos por unidad (extraer una no abre las demás), cifrado de <i>flash</i> y arranque seguro en capas, y los avisos del fabricante aplicados como una actualización más. Y decidir cuánta defensa se justifica: un monitor de plantas no se protege como el medidor de un servicio público.</p></div></section>
+<section><h2>Normas y listas de control: ETSI EN 303 645 y OWASP IoT</h2><div class="prose"><p>No hay que inventar la lista de qué revisar. La norma europea <b>ETSI EN 303 645</b> (<i>Cyber Security for Consumer Internet of Things: Baseline Requirements</i>; su primera versión como norma europea es de 2020) reúne 13 disposiciones para IoT de consumo, y el monitor responde a casi todas: sin contraseñas universales de fábrica (5.1, identidad por dispositivo), un medio para reportar vulnerabilidades (5.2), <i>software</i> actualizable (5.3, la OTA), parámetros sensibles guardados con seguridad (5.4, cifrado de <i>flash</i>), comunicación segura (5.5, TLS), superficie de ataque mínima (5.6, JTAG y descarga cerrados), integridad del <i>software</i> (5.7, arranque seguro), datos personales protegidos (5.8), resistencia a cortes (5.9, reconexión y ranura A/B), revisar la telemetría (5.10), borrar los datos del usuario (5.11), facilidad de instalación (5.12) y validar los datos de entrada (5.13, como los comandos del tema <code>comando</code>).</p><p>La lista <b>OWASP IoT Top 10</b> de 2018 (OWASP: <i>Open Worldwide Application Security Project</i>) es más corta: I1 contraseñas débiles o fijas, I2 servicios de red inseguros, I3 interfaces inseguras del ecosistema, I4 sin mecanismo seguro de actualización, I5 componentes desactualizados, I6 privacidad insuficiente, I7 transferencia y almacenamiento inseguros, I8 sin gestión de dispositivos, I9 configuración por omisión insegura e I10 sin endurecimiento físico. Casi cada una tiene su apartado aquí; la explotación está en <a href="https://aaramirez.github.io/seguridad-informatica/11-cadena-de-suministro.html" target="_blank" rel="noopener">Seguridad informática</a>.</p><p>Las normas son cada vez más obligaciones. La <b>Ley de Ciberresiliencia de la Unión Europea</b> (<i>Cyber Resilience Act</i>) entró en vigor el 10 de diciembre de 2024; sus obligaciones principales se aplican desde el 11 de diciembre de 2027 y la de reportar vulnerabilidades explotadas, desde el 11 de septiembre de 2026, según la Comisión Europea. Un producto conectado debe poder recibir actualizaciones de seguridad durante su periodo de soporte para venderse en ese mercado.</p><p><b>Lista de control del monitor</b> antes de llevarlo al campo, que el <a href="11-prompts-embebidos-produccion.html">capítulo 11</a> convierte en criterios para pedir a un asistente de inteligencia artificial (IA):</p><div class="tbl"><table><thead><tr><th>Criterio</th><th>Cómo se comprueba</th></tr></thead><tbody><tr><td>Ninguna credencial repetida ni escrita en el código</td><td>Revisar el repositorio; buscar cadenas en la <i>flash</i> de una unidad</td></tr><tr><td>TLS con CA, nombre y fecha validados; sin <code>setInsecure()</code></td><td>Buscar <code>setInsecure</code>; conectar con una CA equivocada y ver el fallo</td></tr><tr><td>Arranque seguro y cifrado de <i>flash</i> activos; JTAG y descarga cerrados</td><td>Inspeccionar los eFuse en una placa de prueba</td></tr><tr><td>Imagen firmada y verificada antes de activar</td><td>Probar una imagen con un byte cambiado: debe rechazarse</td></tr><tr><td>Dos ranuras y reversión, con confirmación <i>después</i> de conectar</td><td>Probar una imagen que falle al arrancar: debe volver sola</td></tr></tbody></table></div></div><div class="ml"><b>En la práctica</b><p>Tres hábitos de quien pone dispositivos en el campo. <b>Uno</b>: la actualización se diseña <i>primero</i>. <b>Dos</b>: la clave de firma se trata como la llave de la empresa, con copia protegida, acceso restringido y un plan para el día en que se filtre. <b>Tres</b>: se prueba el camino malo, no solo el bueno: una imagen corrupta, una firma falsa, un corte a mitad de la descarga, un reloj en 1970.</p></div></section>
+<section><h2>La idea clave</h2><div class="prose"><p><b>Un dispositivo en el campo debe probar quién es, aceptar solo código firmado y poder volver atrás si una actualización falla.</b> Mirai mostró lo que pasa cuando cada unidad sale con la misma clave y sin forma de actualizarse. La respuesta es una cadena: la ROM verifica al cargador y este a la aplicación (arranque seguro, con el hash de la clave en un eFuse); cada unidad tiene su certificado y su clave privada; la conversación con el <i>broker</i> va por TLS con certificado y hora validados (un segundo de saludo extra cuesta, en el modelo del curso, de 235 a 162 días de batería); y las actualizaciones llegan firmadas a la ranura inactiva de un esquema A/B y se confirman solo después de comprobar que funcionan, de modo que una 1.2.0 que falla al arrancar devuelve al monitor a la 1.1.0. Los ataques físicos no tienen cura total: se limita el daño con una clave por unidad. El <a href="11-prompts-embebidos-produccion.html">capítulo 11</a> convierte todo esto en instrucciones por escrito para un asistente de IA.</p></div></section>
+<section><h2>Pruébate</h2><div class="quiz"><h3>Pruébate</h3><details><summary>¿Cuántos intentos por dispositivo necesitaba Mirai, y por qué una contraseña aleatoria única de 12 caracteres de 62 símbolos lo habría detenido?</summary><p>Hasta 62, los de la lista de credenciales de fábrica. Una contraseña única tiene <span class="math">62^{12} \approx 3{,}2 \times 10^{21}</span> combinaciones: del orden de <span class="math">10^{11}</span> años a mil intentos por segundo, y no sirve en otro dispositivo.</p></details><details><summary>En el arranque seguro del ESP32, ¿por qué el hash de la clave pública se quema en un eFuse y no se guarda en la <i>flash</i>?</summary><p>Porque la <i>flash</i> se puede reescribir: el atacante pondría su propia clave de confianza y firmaría su código. Un eFuse protegido no se modifica.</p></details><details><summary>Un atacante cambia un byte de la aplicación y la vuelve a firmar con su propia clave. ¿En qué comprobación falla?</summary><p>En la primera: el hash de la clave de su bloque de firma no coincide con el quemado en el eFuse. La firma sería auténtica, pero la clave no es la de confianza.</p></details><details><summary>Con un ciclo de 10 minutos, 0,443 mA de promedio y 235 días de batería, ¿cuántos días quedan si el saludo TLS agrega 1 s a 120 mA por ciclo?</summary><p>Se agregan 120 mA·s por ciclo: de 265,975 a 385,975 mA·s, o 0,643 mA de promedio. <span class="math">2.500 / 0{,}643 / 24 \approx 162</span> días.</p></details><details><summary>¿Por qué la 1.2.0 del laboratorio no vuelve a la 1.1.0 si la aplicación confirma la imagen en la primera línea de <code>setup()</code>?</summary><p>Porque la reversión solo descarta imágenes que siguen en PENDING_VERIFY. Al confirmar antes de probar nada, la imagen ya está en VALID cuando falla, y el cargador la sigue eligiendo: queda en un bucle de reinicios.</p></details><details><summary>¿Qué diferencia hay entre la reversión (<i>rollback</i>) y la protección contra retroceso (<i>anti-rollback</i>)?</summary><p>La reversión vuelve a la versión anterior cuando la nueva falla. La protección contra retroceso impide instalar una versión más vieja que la marcada por un contador de seguridad en un eFuse, para que nadie «actualice» a una con una vulnerabilidad conocida.</p></details></div></section>
+<section><h2>Para investigar</h2><div class="investiga"><h3>Para investigar</h3><p class="hint">Estas preguntas no se responden en el capítulo: búscalas por tu cuenta.</p><ol><li>¿Qué es un módulo de seguridad de <i>hardware</i> (HSM) y cómo firma un servidor de lanzamientos las imágenes sin que la clave privada salga de él?<small>Pista: busca «HSM code signing firmware release».</small></li><li>¿Qué es una lista de materiales de <i>software</i> (SBOM) y por qué la Ley de Ciberresiliencia europea la menciona para productos con elementos digitales?<small>Pista: busca «SBOM Cyber Resilience Act».</small></li><li>¿Qué es el TLS 1.3 con reanudación de sesión (<i>session resumption</i>) y cómo reduce el costo de reconectar en un dispositivo que despierta cada 10 minutos?<small>Pista: busca «TLS 1.3 session resumption PSK 0-RTT IoT».</small></li></ol></div></section>
+<section><h2>Para saber más</h2><div class="vids"><span>Para saber más</span><a class="vid" href="https://www.usenix.org/conference/usenixsecurity17/technical-sessions/presentation/antonakakis" target="_blank" rel="noopener">Antonakakis y colaboradores, «Understanding the Mirai Botnet» (USENIX Security 2017) <small>el análisis de siete meses de Mirai, en inglés</small></a><a class="vid" href="https://docs.espressif.com/projects/esp-idf/en/stable/esp32/api-reference/system/ota.html" target="_blank" rel="noopener">ESP-IDF: actualizaciones OTA, con la reversión y la protección contra retroceso <small>la documentación de Espressif, en inglés</small></a><a class="vid" href="https://www.etsi.org/deliver/etsi_en/303600_303699/303645/02.01.01_60/en_303645v020101p.pdf" target="_blank" rel="noopener">ETSI EN 303 645, requisitos básicos de ciberseguridad para IoT de consumo <small>el texto de la norma, en inglés</small></a><a class="vid" href="https://owasp.org/www-project-internet-of-things/" target="_blank" rel="noopener">OWASP Internet of Things <small>el Top 10 de 2018 y las guías de pruebas, en inglés</small></a><a class="vid" href="https://www.rfc-editor.org/rfc/rfc8446" target="_blank" rel="noopener">RFC 8446, TLS 1.3 <small>el protocolo completo, en inglés</small></a><a class="vid" href="https://digital-strategy.ec.europa.eu/en/policies/cyber-resilience-act" target="_blank" rel="noopener">Cyber Resilience Act, Comisión Europea <small>fechas y alcance de la ley, en inglés</small></a></div></section>
+<label class="got"><input type="checkbox" id="got"> Lo tengo claro</label>
+<nav class="pager" id="pager" aria-label="Capítulo anterior y siguiente"></nav>
+</main>
+</div>
+<footer><span>Generado, editado y curado por <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">Alexander A. Ramírez M.</a></span><span>El contenido se comparte bajo la licencia <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.es" target="_blank" rel="noopener">CC BY-SA 4.0, Atribución/Reconocimiento-CompartirIgual 4.0 Internacional</a>.</span><span>© 2002–<span data-anio>2026</span> Alexander A. Ramírez M. · <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">LinkedIn</a> · <a href="https://github.com/aaramirez" target="_blank" rel="noopener">GitHub</a></span><script>document.querySelectorAll('[data-anio]').forEach(function (e) { e.textContent = new Date().getFullYear(); });</script></footer>
+</div>
+<script src="assets/lab.js"></script>
+<script>
+(function () {
+  var raiz = document.querySelector('[id="10-lab-2"]');
+  function $(id) { return raiz.querySelector('#e102-' + id); }
+  /* SHA-256 síncrono y compacto (FIPS 180-4) sobre un arreglo de bytes */
+  var K = [0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2];
+  function rotr(x, n) { return (x >>> n) | (x << (32 - n)); }
+  function sha256(bytes) {
+    var l = bytes.length, h = [0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];
+    var n = ((l + 9 + 63) >> 6) << 6, m = new Uint8Array(n);
+    m.set(bytes); m[l] = 0x80;
+    var bits = l * 8; m[n - 4] = (bits >>> 24) & 255; m[n - 3] = (bits >>> 16) & 255; m[n - 2] = (bits >>> 8) & 255; m[n - 1] = bits & 255;
+    var w = new Array(64);
+    for (var o = 0; o < n; o += 64) {
+      for (var i = 0; i < 16; i++) w[i] = (m[o + 4 * i] << 24) | (m[o + 4 * i + 1] << 16) | (m[o + 4 * i + 2] << 8) | m[o + 4 * i + 3];
+      for (i = 16; i < 64; i++) {
+        var s0 = rotr(w[i - 15], 7) ^ rotr(w[i - 15], 18) ^ (w[i - 15] >>> 3);
+        var s1 = rotr(w[i - 2], 17) ^ rotr(w[i - 2], 19) ^ (w[i - 2] >>> 10);
+        w[i] = (w[i - 16] + s0 + w[i - 7] + s1) | 0;
+      }
+      var a = h[0], b = h[1], c = h[2], d = h[3], e = h[4], f = h[5], g = h[6], hh = h[7];
+      for (i = 0; i < 64; i++) {
+        var S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25), ch = (e & f) ^ (~e & g);
+        var t1 = (hh + S1 + ch + K[i] + w[i]) | 0;
+        var S0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22), mj = (a & b) ^ (a & c) ^ (b & c);
+        var t2 = (S0 + mj) | 0;
+        hh = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0;
+      }
+      h[0] = (h[0] + a) | 0; h[1] = (h[1] + b) | 0; h[2] = (h[2] + c) | 0; h[3] = (h[3] + d) | 0;
+      h[4] = (h[4] + e) | 0; h[5] = (h[5] + f) | 0; h[6] = (h[6] + g) | 0; h[7] = (h[7] + hh) | 0;
+    }
+    return h.map(function (x) { return ('00000000' + (x >>> 0).toString(16)).slice(-8); }).join('');
+  }
+  function bytesDe(texto) { var r = []; for (var i = 0; i < texto.length; i++) r.push(texto.charCodeAt(i) & 255); return r; }
+  function hex2(b) { return ('0' + b.toString(16)).slice(-2); }
+  function corto(h) { return h.slice(0, 12) + '…'; }
+
+  /* Los datos del monitor: 16 bytes de ejemplo por etapa (una imagen real tiene cientos de miles) */
+  var BOOT = bytesDe('bootloader-v1.0.'); // 16 bytes
+  var APP = bytesDe('monitor-plantas-1'); APP = APP.slice(0, 16);
+  var CLAVE_FAB = 'clave publica del fabricante';
+  var CLAVE_ATA = 'clave publica del atacante';
+  var EFUSE = sha256(bytesDe(CLAVE_FAB)); // lo que se quemó en fábrica, una sola vez
+
+  function escenario() {
+    var ata = $('ata').value, pos = +$('b').value, sb = $('sb').checked;
+    var boot = BOOT.slice(), app = APP.slice();
+    var firmaBoot = { hash: sha256(BOOT), valida: true, clave: CLAVE_FAB };
+    var firmaApp = { hash: sha256(APP), valida: true, clave: CLAVE_FAB };
+    var cam = { boot: -1, app: -1 };
+    if (ata === 'boot') { boot[pos] ^= 1; cam.boot = pos; }
+    if (ata === 'app' || ata === 'app-suya' || ata === 'app-robada') { app[pos] ^= 1; cam.app = pos; }
+    if (ata === 'app-suya') { firmaApp = { hash: sha256(app), valida: true, clave: CLAVE_ATA }; }
+    if (ata === 'app-robada') { firmaApp = { hash: sha256(app), valida: true, clave: CLAVE_FAB }; }
+    return { sb: sb, ata: ata, boot: boot, app: app, firmaBoot: firmaBoot, firmaApp: firmaApp, cam: cam };
+  }
+  /* Verificación de una etapa: tres comprobaciones, como las de Secure Boot v2 */
+  function verificar(img, firma, sb) {
+    if (!sb) return { sb: false, clave: null, firma: null, hash: null, ok: true };
+    var claveOk = sha256(bytesDe(firma.clave)) === EFUSE;
+    var firmaOk = firma.valida;
+    var hashOk = sha256(img) === firma.hash;
+    return { sb: true, clave: claveOk, firma: firmaOk, hash: hashOk, ok: claveOk && firmaOk && hashOk };
+  }
+  function marca(v) { return v === null ? '<span class="na">· no se comprueba</span>' : v ? '<span class="si">✓</span>' : '<span class="no">✗</span>'; }
+  function chk(v) {
+    if (!v.sb) return '<div class="e102-chk"><span class="na">Arranque seguro apagado: no se comprueba nada</span></div>';
+    return '<div class="e102-chk"><span>' + marca(v.clave) + ' la clave del bloque coincide con el hash del eFuse</span><span>' + marca(v.firma) + ' la firma es auténtica</span><span>' + marca(v.hash) + ' el hash de la imagen es el firmado</span></div>';
+  }
+  function hexes(img, cam) {
+    return '<div class="e102-hex" aria-label="Bytes de la imagen">' + img.map(function (b, i) { return '<span' + (i === cam ? ' class="cam"' : '') + '>' + hex2(b) + '</span>'; }).join('') + '</div>';
+  }
+  var anim = { fase: 99, t0: 0, raf: 0 };
+  function pintar() {
+    var e = escenario();
+    var vb = verificar(e.boot, e.firmaBoot, e.sb), va = verificar(e.app, e.firmaApp, e.sb);
+    var corre = vb.ok && va.ok;
+    var hb = sha256(e.boot), ha = sha256(e.app);
+    var f = anim.fase;
+    var h = '';
+    h += '<div class="e102-et ok"><h4>1 · ROM del chip <small>grabada en silicio, no se puede cambiar</small></h4><div class="e102-ln">eFuse (quemado en fábrica): SHA-256 de la clave pública = ' + corto(EFUSE) + '</div></div>';
+    h += '<div class="e102-fl" aria-hidden="true">↓ verifica el bloque de firma</div>';
+    var estB = f < 1 ? 'off' : (vb.ok ? 'ok' : 'mal');
+    h += '<div class="e102-et ' + estB + '"><h4>2 · Cargador de segundo nivel <small>' + (f < 1 ? 'esperando' : (vb.ok ? (e.sb ? 'verificado: corre' : 'corre sin verificar') : 'RECHAZADO: no corre')) + '</small></h4>' + hexes(e.boot, e.cam.boot) +
+      '<div class="e102-ln">SHA-256 de la imagen = ' + corto(hb) + ' · hash firmado = ' + corto(e.firmaBoot.hash) + ' · clave: ' + (e.firmaBoot.clave === CLAVE_FAB ? 'del fabricante' : 'del atacante') + '</div>' + (f < 1 ? '' : chk(vb)) + '</div>';
+    h += '<div class="e102-fl" aria-hidden="true">↓ ' + (vb.ok ? 'verifica la aplicación' : 'no llega el control') + '</div>';
+    var estA = f < 2 || !vb.ok ? 'off' : (va.ok ? 'ok' : 'mal');
+    h += '<div class="e102-et ' + estA + '"><h4>3 · Aplicación (ota_0 u ota_1) <small>' + (f < 2 ? 'esperando' : !vb.ok ? 'no corre' : va.ok ? (e.sb ? 'verificada: corre' : 'corre sin verificar') : 'RECHAZADA: no corre') + '</small></h4>' + hexes(e.app, e.cam.app) +
+      '<div class="e102-ln">SHA-256 de la imagen = ' + corto(ha) + ' · hash firmado = ' + corto(e.firmaApp.hash) + ' · clave: ' + (e.firmaApp.clave === CLAVE_FAB ? 'del fabricante' : 'del atacante') + '</div>' + (f < 2 || !vb.ok ? '' : chk(va)) + '</div>';
+    $('cad').innerHTML = h;
+    var modificado = e.ata !== 'nada';
+    var t;
+    if (f < 3) t = 'Verificando la cadena…';
+    else if (corre && !modificado) t = 'Arranque normal: las dos firmas coinciden y corre el firmware del monitor.';
+    else if (corre && modificado && !e.sb) t = 'El arranque seguro está apagado: el chip ejecutó el código modificado sin enterarse. Esto es lo que pasa en un dispositivo de fábrica sin protección.';
+    else if (corre && modificado) t = 'Corre código del atacante: firmó la aplicación modificada con la clave del fabricante, y la cadena no puede distinguirla de la legítima. La seguridad del arranque es la de la clave de firma.';
+    else if (!vb.ok) t = 'Se detiene en el cargador de segundo nivel: ' + (!vb.hash ? 'el hash de su imagen ya no es el firmado (un byte cambió y el hash cambia por completo).' : 'la verificación falló.') + ' La aplicación nunca recibe el control.';
+    else t = 'Se detiene en la aplicación: ' + (!va.clave ? 'la clave del bloque de firma no coincide con el hash que está quemado en el eFuse, así que su firma, aunque sea auténtica, no vale.' : !va.hash ? 'el hash de la imagen ya no es el firmado.' : 'la firma no es auténtica.') + ' El monitor no arranca el código modificado.';
+    var span = $('out').querySelector('span');
+    span.textContent = t;
+    span.className = (f < 3) ? '' : (corre && modificado) ? 'warn' : (!corre ? 'ok' : '');
+  }
+  function arrancar() {
+    if (anim.raf) cancelAnimationFrame(anim.raf);
+    anim.fase = 0; anim.t0 = 0; pintar();
+    function paso(t) {
+      if (!anim.t0) anim.t0 = t;
+      var nf = Math.min(3, Math.floor((t - anim.t0) / 550) + 1);
+      if (nf !== anim.fase) { anim.fase = nf; pintar(); }
+      if (anim.fase < 3) anim.raf = requestAnimationFrame(paso); else anim.raf = 0;
+    }
+    anim.raf = requestAnimationFrame(paso);
+  }
+  function quieto() { if (anim.raf) { cancelAnimationFrame(anim.raf); anim.raf = 0; } anim.fase = 3; pintar(); }
+  $('b').addEventListener('input', function () { $('b-o').textContent = this.value; arrancar(); });
+  $('ata').addEventListener('change', arrancar);
+  $('sb').addEventListener('change', arrancar);
+  $('go').addEventListener('click', arrancar);
+  $('reset').addEventListener('click', function () { $('ata').value = 'nada'; $('b').value = 5; $('b-o').textContent = '5'; $('sb').checked = true; quieto(); });
+  quieto();
+})();
+</script>
+<script>
+(function () {
+  var raiz = document.querySelector('[id="10-lab-1"]');
+  function $(id) { return raiz.querySelector('#e101-' + id); }
+  var cv = $('c'), cx = cv.getContext('2d');
+  var NOM = ['ota_0', 'ota_1'];
+  function clon(o) { return JSON.parse(JSON.stringify(o)); }
+  function colores() {
+    var g = function (n, d) { return getComputedStyle(raiz).getPropertyValue(n).trim() || d; };
+    return { ink: g('--ink', '#172036'), muted: g('--muted', '#56607a'), line: g('--line', '#d2d9e6'), card: g('--card', '#ffffff'),
+      paper: g('--paper', '#f4f6fa'), accent: g('--accent', '#2a4fd6'), soft: g('--accent-soft', '#e4eaff'), good: g('--good', '#16845a'), warm: g('--warm', '#d4492f') };
+  }
+  /* Estado del monitor: de fábrica trae la 1.0.0 en ota_0 con otadata en seq 1 */
+  function inicial() {
+    return { s: [{ v: '1.0.0', e: 'VALID', q: 1 }, { v: null, e: 'vacía', q: 0 }], run: 0, atascado: false };
+  }
+  var dev = inicial();
+  var vista = { s: dev.s, run: dev.run, msg: '', cls: '' };
+  var guion = null, paso = -1, jugando = false, tAcum = 0, ult = 0;
+
+  function nombreVer(i) { return dev.s[i].v; }
+  /* Construye el guion de una actualización a partir del estado actual del monitor */
+  function nuevoGuion(ver) {
+    var rb = $('rb').checked, pronto = $('conf').value === 'pronto', corte = $('cut').checked;
+    var st = clon(dev), pasos = [];
+    var act = st.run, ina = 1 - act;
+    function push(msg, cls) { pasos.push({ s: clon(st.s), run: st.run, msg: msg, cls: cls || '' }); }
+    var verAct = st.s[act].v;
+    push('Hoy corre la ' + verAct + ' desde ' + NOM[act] + '. El servidor publica la ' + ver + '.');
+    st.s[ina] = { v: ver, e: 'ESCRIBIENDO', q: 0 };
+    push('El monitor descarga la ' + ver + ' en la partición inactiva, ' + NOM[ina] + '. La que corre (' + NOM[act] + ') no se toca.');
+    if (corte) {
+      st.s[ina] = { v: 'incompleta', e: 'sin confirmar', q: 0 };
+      push('Se corta la corriente a mitad de la descarga: ' + NOM[ina] + ' queda con una imagen a medias.', 'warn');
+      push('Al volver la energía, el cargador lee otadata: sigue apuntando a ' + NOM[act] + ' (' + verAct + '). La imagen incompleta nunca se eligió. No pasó nada.', 'ok');
+      return { pasos: pasos, fin: st };
+    }
+    st.s[ina] = { v: ver, e: 'DESCARGADA', q: 0 };
+    push('Descarga completa. La aplicación verifica la firma y el hash de la imagen: correctos.');
+    var q = Math.max(st.s[0].q, st.s[1].q) + 1;
+    st.s[ina] = { v: ver, e: 'NEW', q: q };
+    push('esp_ota_set_boot_partition(' + NOM[ina] + '): otadata sube el contador de secuencia a ' + q + ' y marca la imagen NEW.');
+    st.run = ina;
+    st.s[ina] = { v: ver, e: rb ? 'PENDING_VERIFY' : 'NEW', q: q };
+    push(rb ? 'Reinicio. El cargador elige la imagen NEW, que pasa a PENDING_VERIFY, y arranca la ' + ver + ' desde ' + NOM[ina] + '.'
+            : 'Reinicio. Sin reversión, el cargador arranca la ' + ver + ' desde ' + NOM[ina] + ' y no lleva cuenta de si salió bien.');
+    if (pronto && rb) {
+      st.s[ina] = { v: ver, e: 'VALID', q: q };
+      push('La primera línea de setup() llama a esp_ota_mark_app_valid_cancel_rollback(): la imagen pasa a VALID antes de haber probado nada.', 'warn');
+    }
+    if (ver === '1.2.0') {
+      push('La 1.2.0 tiene un defecto: entra en pánico al inicializar el bus I2C y reinicia antes de llegar al broker.', 'warn');
+      if (rb && st.s[ina].e === 'PENDING_VERIFY') {
+        st.s[ina] = { v: ver, e: 'ABORTED', q: q };
+        st.run = act;
+        push('Reinicio. El cargador ve PENDING_VERIFY sin confirmar, la marca ABORTED y arranca la versión anterior.', 'warn');
+        push('Vuelve la ' + verAct + ' desde ' + NOM[act] + ' y el monitor sigue publicando. El técnico no tuvo que ir a ningún lado.', 'ok');
+        return { pasos: pasos, fin: st };
+      }
+      push(rb ? 'Reinicio. La imagen ya estaba en VALID: el cargador no tiene motivo para descartarla y arranca la 1.2.0 otra vez.'
+              : 'Reinicio. Sin reversión, el cargador sigue eligiendo la imagen de secuencia más alta: la 1.2.0 otra vez.', 'warn');
+      push('Falla de nuevo, y de nuevo: bucle de reinicios. Ninguna versión anterior vuelve sola; hay que ir con un cable al monitor.', 'warn');
+      st.atascado = true;
+      pasos[pasos.length - 1].s = clon(st.s);
+      return { pasos: pasos, fin: st };
+    }
+    push('La ' + ver + ' conecta al broker y publica la primera telemetría: el diagnóstico sale bien.');
+    if (rb) {
+      if (!pronto) { st.s[ina] = { v: ver, e: 'VALID', q: q }; }
+      push(pronto ? 'La imagen ya estaba confirmada desde el principio.' : 'Ahora sí llama a esp_ota_mark_app_valid_cancel_rollback(): VALID. Si hubiera fallado antes, se habría descartado.', 'ok');
+    } else {
+      push('Sin reversión no hay estado que confirmar: la imagen nueva se trata como válida, aunque nadie la haya probado.', 'ok');
+    }
+    return { pasos: pasos, fin: st };
+  }
+
+  function mostrar(p) { vista = p; dibujar(); }
+  function resumen() {
+    var n = guion ? guion.pasos.length : 0;
+    var t;
+    if (!guion) {
+      t = dev.atascado ? 'El monitor está en un bucle de reinicios: ninguna actualización lo alcanza. Pulsa «Reiniciar el monitor» para volver a la 1.0.0 de fábrica.'
+        : 'Corre la ' + dev.s[dev.run].v + ' desde ' + NOM[dev.run] + '. Elige una actualización; el guion avanza con «Paso» o «Iniciar».';
+    } else if (paso < 0) {
+      t = 'Actualización lista (' + n + ' pasos). Pulsa «Paso» o «Iniciar».';
+    } else {
+      t = 'Paso ' + (paso + 1) + ' de ' + n + '. ' + guion.pasos[paso].msg;
+    }
+    var span = $('out').querySelector('span');
+    span.textContent = t;
+    span.className = (guion && paso >= 0 && guion.pasos[paso].cls) || '';
+  }
+  function botones() {
+    var enMarcha = !!guion && paso < guion.pasos.length - 1;
+    $('a11').disabled = enMarcha || dev.atascado;
+    $('a12').disabled = enMarcha || dev.atascado;
+    $('play').disabled = !enMarcha;
+    $('paso').disabled = !enMarcha;
+    $('play').textContent = jugando ? 'Pausa' : 'Iniciar';
+    $('play').setAttribute('aria-pressed', jugando ? 'true' : 'false');
+  }
+  function iniciarGuion(ver) {
+    guion = nuevoGuion(ver);
+    paso = -1; jugando = false; tAcum = 0;
+    vista = { s: dev.s, run: dev.run, msg: '', cls: '' };
+    avanzar();
+  }
+  function avanzar() {
+    if (!guion) return;
+    if (paso < guion.pasos.length - 1) {
+      paso++;
+      mostrar(guion.pasos[paso]);
+      if (paso === guion.pasos.length - 1) {
+        dev = clon(guion.fin);
+        jugando = false;
+        guion = { pasos: guion.pasos, fin: guion.fin, listo: true };
+      }
+    }
+    botones(); resumen();
+  }
+  function bucle(t) {
+    if (!jugando) return;
+    if (!ult) ult = t;
+    tAcum += t - ult; ult = t;
+    if (tAcum > 1500) { tAcum = 0; avanzar(); }
+    if (jugando) requestAnimationFrame(bucle);
+  }
+  /* Dibujo */
+  function caja(c, x, y, w, h, relleno, borde, grueso) {
+    cx.fillStyle = relleno; cx.strokeStyle = borde; cx.lineWidth = grueso;
+    cx.beginPath();
+    if (cx.roundRect) cx.roundRect(x, y, w, h, 10); else cx.rect(x, y, w, h);
+    cx.fill(); cx.stroke();
+  }
+  function colorDe(e, c) {
+    if (e === 'VALID') return c.good;
+    if (e === 'NEW' || e === 'PENDING_VERIFY' || e === 'ESCRIBIENDO' || e === 'DESCARGADA') return c.accent;
+    if (e === 'ABORTED' || e === 'INVALID' || e === 'sin confirmar') return c.warm;
+    return c.muted;
+  }
+  function dibujar() {
+    var c = colores(), W = cv.width, H = cv.height;
+    cx.clearRect(0, 0, W, H);
+    cx.fillStyle = c.paper; cx.fillRect(0, 0, W, H);
+    cx.textAlign = 'center';
+    var s = vista.s, run = vista.run;
+    /* otadata */
+    var mejor = -1, q = 0;
+    for (var i = 0; i < 2; i++) { if (s[i].q > q && s[i].e !== 'ABORTED' && s[i].e !== 'INVALID') { q = s[i].q; mejor = i; } }
+    caja(c, 190, 14, 260, 62, c.card, c.line, 2);
+    cx.fillStyle = c.muted; cx.font = '600 12px sans-serif'; cx.fillText('otadata (cuál ranura sigue y su estado)', 320, 34);
+    cx.fillStyle = c.ink; cx.font = '700 14px sans-serif';
+    cx.fillText(mejor < 0 ? 'vacía: arranca la de fábrica' : 'siguiente: ' + NOM[mejor] + ', secuencia ' + q, 320, 58);
+    /* ranuras */
+    for (var k = 0; k < 2; k++) {
+      var x = 30 + k * 310, y = 112, w = 270, h = 150;
+      var col = colorDe(s[k].e, c), corre = (run === k);
+      caja(c, x, y, w, h, corre ? c.soft : c.card, corre ? col : c.line, corre ? 5 : 2);
+      if (!corre) { cx.fillStyle = col; cx.globalAlpha = 0.9; cx.fillRect(x + 12, y + 12, 6, h - 24); cx.globalAlpha = 1; }
+      cx.fillStyle = c.muted; cx.font = '600 13px sans-serif'; cx.fillText(NOM[k] + (k === 0 ? ' (app0)' : ' (app1)'), x + w / 2, y + 28);
+      cx.fillStyle = c.ink; cx.font = '700 26px sans-serif'; cx.fillText(s[k].v ? s[k].v : 'vacía', x + w / 2, y + 72);
+      cx.fillStyle = col; cx.font = '700 14px monospace'; cx.fillText(s[k].v ? s[k].e : '', x + w / 2, y + 100);
+      cx.fillStyle = c.muted; cx.font = '600 12px sans-serif';
+      cx.fillText(corre ? 'CORRE AHORA' : (s[k].v && s[k].e === 'VALID' ? 'respaldo' : ''), x + w / 2, y + 128);
+    }
+    /* flecha de otadata a la ranura siguiente */
+    if (mejor >= 0) {
+      var xm = 30 + mejor * 310 + 135;
+      cx.strokeStyle = c.accent; cx.fillStyle = c.accent; cx.lineWidth = 2.5;
+      cx.beginPath(); cx.moveTo(mejor === 0 ? 190 : 450, 45); cx.lineTo(xm, 45); cx.lineTo(xm, 104); cx.stroke();
+      cx.beginPath(); cx.moveTo(xm - 6, 98); cx.lineTo(xm + 6, 98); cx.lineTo(xm, 110); cx.closePath(); cx.fill();
+    }
+    /* mensaje del paso */
+    if (dev.atascado && !guion) {
+      cx.fillStyle = c.warm; cx.font = '700 13px sans-serif'; cx.fillText('Bucle de reinicios', 320, 288);
+    }
+  }
+  function leyenda() {
+    var c = colores();
+    $('s1').style.background = c.good; $('s1').style.borderColor = c.good;
+    $('s2').style.background = c.accent; $('s2').style.borderColor = c.accent;
+    $('s3').style.background = c.warm; $('s3').style.borderColor = c.warm;
+  }
+  function todo() { leyenda(); dibujar(); }
+
+  $('a11').addEventListener('click', function () { iniciarGuion('1.1.0'); });
+  $('a12').addEventListener('click', function () { iniciarGuion('1.2.0'); });
+  $('paso').addEventListener('click', function () { jugando = false; avanzar(); });
+  $('play').addEventListener('click', function () {
+    jugando = !jugando; ult = 0; tAcum = 1400;
+    botones();
+    if (jugando) requestAnimationFrame(bucle);
+  });
+  $('reset').addEventListener('click', function () {
+    dev = inicial(); guion = null; paso = -1; jugando = false;
+    vista = { s: dev.s, run: dev.run, msg: '', cls: '' };
+    botones(); resumen(); dibujar();
+  });
+  if (window.matchMedia) {
+    var mq = window.matchMedia('(prefers-color-scheme: dark)');
+    if (mq.addEventListener) mq.addEventListener('change', todo);
+  }
+  new MutationObserver(todo).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'class'] });
+  botones(); resumen(); todo();
+})();
+</script>
+</body>
+</html>

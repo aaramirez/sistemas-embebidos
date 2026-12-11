@@ -1,0 +1,746 @@
+<!doctype html>
+<html lang="es">
+<head>
+<!-- Google Tag Manager -->
+<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+})(window,document,'script','dataLayer','GTM-KX76XF8R');</script>
+<!-- End Google Tag Manager -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Qué es un sistema embebido · Sistemas embebidos e IoT · Sistemas embebidos e IoT</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="Computadores pequeños que miden y actúan sobre el mundo: microcontroladores, entradas y salidas, interrupciones, tiempo real, sensores, energía, los buses I2C y SPI, MQTT y LoRa, seguridad y actualizaciones remotas, de la placa a la nube.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;600&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400;1,8..60,600&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous" referrerpolicy="no-referrer">
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<!-- Google Tag Manager (noscript) -->
+<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-KX76XF8R"
+height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+<!-- End Google Tag Manager (noscript) -->
+<div class="wrap" data-page="que-es-un-sistema-embebido">
+<header class="topbar"><a class="brand" href="index.html">Sistemas embebidos e <b>IoT</b></a><span class="eyebrow">Curso visual e interactivo · Computación</span><a class="al-sitio" href="https://aaramirez.github.io/">← Todos los cursos</a></header>
+<div class="layout">
+<nav class="toc" id="toc" aria-label="Ruta de aprendizaje"></nav>
+<main>
+<header class="page-head"><span class="num">CAPÍTULO 01 DE 11</span><h1>Qué es un sistema embebido</h1><p class="lede">En una casa hay decenas de computadores que nadie llama computadores: el que decide cuándo dejar de calentar la plancha, el del control remoto, el del medidor de luz. Casi todos son un solo chip, el microcontrolador, con su memoria y sus puertos dentro, programado para hacer una cosa y vivir años con una batería o con unos pocos vatios. Este capítulo explica qué lo distingue de un computador de escritorio, qué familias de chips se usan hoy, cómo se ve su memoria desde el programa, cómo viaja el código desde tu laptop hasta la placa y por qué el programa corre sin sistema operativo, dentro de un bucle que no termina. Al final se enciende la primera pieza del monitor de plantas que recorre el curso: un ESP32 con un LED que parpadea.</p></header>
+<p class="aviso-curado" role="note">El material de Computación está en proceso de curado: puede tener errores.</p>
+<section><div class="prose"><p><b>El hilo del curso.</b> Durante once capítulos vas a construir un solo aparato, un <b>monitor de plantas</b>: una placa con un sensor de humedad del suelo, uno de temperatura y otro de luz, una pantalla pequeña, una tarjeta de memoria y una bomba de riego que avisa a la nube cuándo regar. Todo corre en un simulador gratuito en el navegador, <a href="https://wokwi.com" target="_blank" rel="noopener">Wokwi</a>, sin comprar nada. La pieza de este capítulo es la más pequeña posible: la placa y un LED de estado en el GPIO 2 (<i>General Purpose Input/Output</i>, entrada y salida de propósito general: un pin que el programa controla) que parpadea. Los capítulos <a href="02-entradas-y-salidas.html">2</a> y <a href="03-interrupciones-y-temporizadores.html">3</a> le agregan el sensor, el botón y las interrupciones.</p><p>Si ya programas en C o en Python, lo nuevo no es el lenguaje: es que ahora el programa vive dentro de una cosa, con una memoria contada en kilobytes, una batería y un plazo que cumplir.</p></div></section>
+<section><h2>Un computador dentro de otra cosa: restricciones de costo, energía, tamaño y tiempo</h2><div class="analogia"><b>Imagínalo así</b><p>La caja de cambios de un auto no tiene pantalla ni teclado, pero decide en milisegundos cuándo cambiar de marcha, y el dueño del auto jamás la «programa». Un sistema embebido es eso: un pequeño cerebro escondido dentro de un producto, dedicado a una sola tarea, que el usuario ni sabe que existe.</p></div><div class="prose"><p>Un <b>sistema embebido</b> (<i>embedded system</i>, sistema empotrado) es un computador dedicado a una función concreta dentro de un producto más grande: la lavadora, el control remoto, el medidor de luz, el sensor de la puerta del garaje, el router de la casa. Se llama <i>embebido</i> porque está metido dentro del objeto. Tiene procesador, memoria y programa, como cualquier computador, pero su diseño parte de cuatro restricciones que en un computador de escritorio casi no se sienten:</p><ul><li><b>Costo.</b> Si el producto se vende por millones, un chip que cuesta unos centavos de dólar más ya es una decisión de negocio. Por eso se usa el chip más pequeño que cumpla.</li><li><b>Energía.</b> Muchos funcionan con una batería o con un panel solar pequeño y deben durar meses o años. Una pila de botón CR2032 guarda unos 225 mAh (el valor exacto depende del fabricante). Un dispositivo que gasta 10 µA (0,01 mA, el consumo en sueño profundo que da la hoja de datos del ESP32) la agotaría en 225 / 0,01 = 22.500 horas, unos 2,6 años, si no hubiera autodescarga. Con 1 mA, en 225 horas: nueve días. Por eso aquí cada miliamperio cuenta (el capítulo <a href="06-consumo-de-energia.html">6</a> lo mide con cuidado).</li><li><b>Tamaño.</b> Cabe en una placa del tamaño de un dedo, detrás de un botón o dentro de una etiqueta.</li><li><b>Tiempo.</b> El mundo no espera. Un control de frenos debe responder antes de un plazo, no «lo más rápido que pueda». Es el tema del capítulo <a href="05-tiempo-real.html">5</a>.</li></ul><p>A estas cuatro se suma una quinta, menos visible: <b>no hay quien lo arregle en persona</b>. Un microcontrolador instalado en el campo no tiene teclado, y si su programa falla alguien debe viajar a reiniciarlo. De ahí salen el perro guardián del capítulo 3 y las actualizaciones remotas del capítulo <a href="10-seguridad-y-actualizaciones.html">10</a>.</p></div></section>
+<section><h2>Microcontrolador frente a microprocesador: todo en un chip</h2><div class="prose"><p>Un computador de escritorio es una colección de chips separados en una placa: el procesador (el <b>microprocesador</b>, <i>microprocessor</i>, MPU) hace las cuentas, pero la memoria RAM son otros chips, el almacenamiento es un disco aparte y cada cosa que se conecta pasa por un controlador propio. El sistema operativo (Linux, Windows) vive en el disco y se carga a la RAM cada vez que enciendes.</p><p>Un <b>microcontrolador</b> (<i>microcontroller unit</i>, MCU) mete casi todo eso dentro de <b>un solo chip</b>: uno o dos núcleos de procesador, memoria de programa, memoria de trabajo y los <b>periféricos</b> (<i>peripherals</i>), los bloques que hablan con el mundo exterior: pines de entrada y salida, convertidores analógico-digitales, generadores de pulsos, puertos serie, temporizadores, a veces la radio. Cuando además trae radio, memoria y varios procesadores se le suele llamar <b>sistema en un chip</b> (<i>system on a chip</i>, SoC); el ESP32 de este curso es de esos.</p></div><figure class="fig fig-comparacion" id="01-diagrama-1"><div class="lienzo"><svg viewBox="0 0 860 400" style="min-width:760px" role="img" aria-label="Microprocesador frente a microcontrolador. A la izquierda, un computador con microprocesador: la unidad central, la memoria RAM, el almacenamiento y los controladores de entrada y salida son chips separados unidos por buses en una placa. A la derecha, un microcontrolador ESP32: los dos núcleos Xtensa, la ROM de 448 kilobytes, la SRAM de 520 kilobytes y los periféricos (GPIO, ADC, PWM, UART, I2C, SPI, temporizadores, Wi-Fi y Bluetooth) están dentro de un solo chip; solo la memoria flash va aparte, en el mismo módulo." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="f01d1-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="f01d1-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="f01d1-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="f01d1-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="f01d1-k" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker><marker id="f01d1-l" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--line)"/></marker></defs>
+<text x="20" y="24" class="t t-xs t-b t-m" text-anchor="start">DOS FORMAS DE ARMAR UN COMPUTADOR</text>
+<rect x="20" y="40" width="400" height="340" rx="8" class="caja" style="fill:var(--card);stroke:var(--line);"/>
+<text x="34" y="62" class="t t-s t-b" text-anchor="start">Microprocesador: muchos chips en una placa</text>
+<rect x="150" y="150" width="120" height="56" rx="8" class="caja" style="fill:var(--accent-soft);stroke:var(--accent);"/>
+<text x="210" y="174" class="t t-b" text-anchor="middle">CPU</text>
+<text x="210" y="192" class="t t-xs t-m" text-anchor="middle">(solo el procesador)</text>
+<rect x="40" y="84" width="110" height="44" rx="8" class="caja" style="fill:var(--card);"/>
+<text x="95.0" y="104" class="t t-s t-b" text-anchor="middle">RAM</text>
+<text x="95.0" y="119" class="t t-xs t-m" text-anchor="middle">chips DRAM</text>
+<rect x="290" y="84" width="110" height="44" rx="8" class="caja" style="fill:var(--card);"/>
+<text x="345.0" y="104" class="t t-s t-b" text-anchor="middle">Disco / SSD</text>
+<text x="345.0" y="119" class="t t-xs t-m" text-anchor="middle">almacenamiento</text>
+<rect x="40" y="268" width="110" height="44" rx="8" class="caja" style="fill:var(--card);"/>
+<text x="95.0" y="288" class="t t-s t-b" text-anchor="middle">Controlador</text>
+<text x="95.0" y="303" class="t t-xs t-m" text-anchor="middle">de E/S</text>
+<rect x="290" y="268" width="110" height="44" rx="8" class="caja" style="fill:var(--card);"/>
+<text x="345.0" y="288" class="t t-s t-b" text-anchor="middle">Red / USB</text>
+<text x="345.0" y="303" class="t t-xs t-m" text-anchor="middle">tarjetas aparte</text>
+<path d="M95 128L160 152" class="ln" style="stroke:var(--muted);stroke-width:2;" marker-end="url(#f01d1-m)" marker-start="url(#f01d1-m)"/>
+<path d="M345 128L260 152" class="ln" style="stroke:var(--muted);stroke-width:2;" marker-end="url(#f01d1-m)" marker-start="url(#f01d1-m)"/>
+<path d="M95 268L160 204" class="ln" style="stroke:var(--muted);stroke-width:2;" marker-end="url(#f01d1-m)" marker-start="url(#f01d1-m)"/>
+<path d="M345 268L260 204" class="ln" style="stroke:var(--muted);stroke-width:2;" marker-end="url(#f01d1-m)" marker-start="url(#f01d1-m)"/>
+<text x="30" y="350" class="t t-s t-m" text-anchor="start">El sistema operativo (Linux, Windows) se carga de un disco a la RAM.</text>
+<text x="30" y="367" class="t t-s t-m" text-anchor="start">Capaz y flexible, pero con más piezas, más consumo y más costo.</text>
+<rect x="440" y="40" width="400" height="340" rx="8" class="caja" style="fill:var(--card);stroke:var(--line);"/>
+<text x="454" y="62" class="t t-s t-b" text-anchor="start">Microcontrolador (ESP32): todo en un chip</text>
+<rect x="460" y="76" width="360" height="232" rx="14" class="caja" style="fill:var(--good-soft);stroke:var(--good);stroke-width:2;"/>
+<text x="470" y="96" class="t t-xs t-b" text-anchor="start" style="fill:var(--good)">chip ESP32</text>
+<rect x="476" y="106" width="150" height="46" rx="8" class="caja" style="fill:var(--accent-soft);stroke:var(--accent);"/>
+<text x="551" y="126" class="t t-s t-b" text-anchor="middle">2 núcleos Xtensa LX6</text>
+<text x="551" y="142" class="t t-xs t-m" text-anchor="middle">hasta 240 MHz</text>
+<rect x="640" y="106" width="66" height="46" rx="8" class="caja" style="fill:var(--card);"/>
+<text x="673" y="126" class="t t-s t-b" text-anchor="middle">ROM</text>
+<text x="673" y="142" class="t t-xs t-m" text-anchor="middle">448 KB</text>
+<rect x="714" y="106" width="90" height="46" rx="8" class="caja" style="fill:var(--card);"/>
+<text x="759" y="126" class="t t-s t-b" text-anchor="middle">SRAM</text>
+<text x="759" y="142" class="t t-xs t-m" text-anchor="middle">520 KB</text>
+<rect x="476" y="172" width="77" height="46" rx="6" class="caja" style="fill:var(--warm-soft);stroke:var(--warm);"/>
+<text x="514.5" y="200" class="t t-s t-b" text-anchor="middle">GPIO</text>
+<rect x="561" y="172" width="77" height="46" rx="6" class="caja" style="fill:var(--warm-soft);stroke:var(--warm);"/>
+<text x="599.5" y="200" class="t t-s t-b" text-anchor="middle">ADC</text>
+<rect x="646" y="172" width="77" height="46" rx="6" class="caja" style="fill:var(--warm-soft);stroke:var(--warm);"/>
+<text x="684.5" y="200" class="t t-s t-b" text-anchor="middle">PWM</text>
+<rect x="731" y="172" width="77" height="46" rx="6" class="caja" style="fill:var(--warm-soft);stroke:var(--warm);"/>
+<text x="769.5" y="200" class="t t-s t-b" text-anchor="middle">UART</text>
+<rect x="476" y="234" width="77" height="46" rx="6" class="caja" style="fill:var(--warm-soft);stroke:var(--warm);"/>
+<text x="514.5" y="262" class="t t-s t-b" text-anchor="middle">I2C</text>
+<rect x="561" y="234" width="77" height="46" rx="6" class="caja" style="fill:var(--warm-soft);stroke:var(--warm);"/>
+<text x="599.5" y="262" class="t t-s t-b" text-anchor="middle">SPI</text>
+<rect x="646" y="234" width="77" height="46" rx="6" class="caja" style="fill:var(--warm-soft);stroke:var(--warm);"/>
+<text x="684.5" y="262" class="t t-s t-b" text-anchor="middle">Temporiz.</text>
+<rect x="731" y="234" width="77" height="46" rx="6" class="caja" style="fill:var(--warm-soft);stroke:var(--warm);"/>
+<text x="769.5" y="262" class="t t-s t-b" text-anchor="middle">Wi-Fi/BT</text>
+<text x="476" y="290" class="t t-xs t-m" text-anchor="start">periféricos: hablan con el mundo</text>
+<rect x="476" y="326" width="170" height="40" rx="8" class="caja" style="fill:var(--card);stroke:var(--accent);stroke-width:1.6;stroke-dasharray:5 4;"/>
+<text x="561" y="343" class="t t-s t-b" text-anchor="middle">Flash (4 MB, aparte)</text>
+<text x="561" y="357" class="t t-xs t-m" text-anchor="middle">en el mismo módulo</text>
+<path d="M561 308L561 326" class="ln" style="stroke:var(--accent);stroke-width:2;stroke-dasharray:4 3;" marker-end="url(#f01d1-a)" marker-start="url(#f01d1-a)"/>
+<text x="664" y="340" class="t t-xs t-m" text-anchor="start">Arranca en milisegundos</text>
+<text x="664" y="355" class="t t-xs t-m" text-anchor="start">sin sistema operativo</text>
+</svg></div><figcaption><b>Dos formas de armar un computador.</b> A la izquierda, el microprocesador necesita chips de memoria, almacenamiento y controladores alrededor, unidos por buses en una placa. A la derecha, el microcontrolador ESP32 trae dentro de su chip los núcleos (CPU, <i>central processing unit</i>, unidad central de proceso), la ROM (<i>read-only memory</i>, memoria de solo lectura) de 448 KB, la SRAM (<i>static random-access memory</i>, memoria de acceso aleatorio estática) de 520 KB y los periféricos; solo la memoria flash va aparte, pero dentro del mismo módulo.</figcaption></figure><div class="prose"><p>La diferencia se nota en cinco cosas:</p><div class="tbl"><table><thead><tr><th></th><th>Microprocesador</th><th>Microcontrolador</th></tr></thead><tbody><tr><td>Qué trae el chip</td><td>Solo la CPU y sus cachés</td><td>CPU, memoria y periféricos</td></tr><tr><td>Memoria</td><td>RAM externa de gigabytes</td><td>Kilobytes a unos cientos de kilobytes, dentro del chip</td></tr><tr><td>Sistema operativo</td><td>Casi siempre uno completo (Linux, Android)</td><td>Ninguno o uno mínimo (un RTOS, <i>real-time operating system</i>, sistema operativo de tiempo real)</td></tr><tr><td>Arranque</td><td>Segundos</td><td>Milisegundos</td></tr><tr><td>Gestión de memoria</td><td>Memoria virtual con MMU (<i>memory management unit</i>, unidad de gestión de memoria)</td><td>Normalmente sin MMU: las direcciones son físicas</td></tr></tbody></table></div><p>La memoria virtual y las cachés de un microprocesador son tema de <a href="https://aaramirez.github.io/arquitectura-del-computador/11-jerarquia-de-memoria.html" target="_blank" rel="noopener">Arquitectura del computador</a>. Aquí importa lo que <b>falta</b> en un microcontrolador: sin memoria virtual, un puntero es una dirección real del chip, y un error de tu programa puede pisar el registro de un periférico. A cambio, el tiempo de cada instrucción es predecible.</p><p>Un poco de historia, para ubicarse. El Intel 4004 (1971) fue el primer microprocesador comercial. Poco después se empezó a poner CPU, memoria y puertos en un solo chip: el TMS1000 de Texas Instruments (1974) se cita a menudo como el primer microcontrolador, y el Intel 8051 (1980) fue tan popular que sigue vendiéndose, en versiones modernas, cuatro décadas después. Un microcontrolador de hoy es más potente que muchos computadores de escritorio de los años ochenta y puede costar menos que un café.</p></div></section>
+<section><h2>Familias de hoy: AVR (Arduino), ARM Cortex-M, ESP32 y RISC-V</h2><div class="prose"><p>Hay miles de modelos, pero la mayoría cae en cuatro familias. Las cifras son órdenes de magnitud típicos; cada modelo varía.</p><div class="tbl"><table><thead><tr><th>Familia</th><th>Nace</th><th>Bits y reloj típicos</th><th>Memoria típica</th><th>Se usa para</th></tr></thead><tbody><tr><td><b>AVR</b> (Atmel, hoy Microchip), en las placas Arduino clásicas</td><td>1996 (Arduino, 2005)</td><td>8 bits, 16 MHz</td><td>ATmega328P: 32 KB de flash y 2 KB de RAM</td><td>Aprender, proyectos pequeños</td></tr><tr><td><b>ARM Cortex-M</b> (Cortex-M3: 2004)</td><td>2004</td><td>32 bits, de decenas a unos cientos de MHz</td><td>Cientos de KB de flash y de decenas a cientos de KB de RAM</td><td>Industria, automóviles, electrodomésticos</td></tr><tr><td><b>ESP32</b> (Espressif; el ESP8266 salió en 2014 y el ESP32 en 2016)</td><td>2016</td><td>32 bits, hasta 240 MHz, uno o dos núcleos</td><td>520 KB de SRAM y flash externa de 4 MB o más</td><td>IoT con Wi-Fi y Bluetooth</td></tr><tr><td><b>RP2040</b> (Raspberry Pi)</td><td>2021</td><td>Dos núcleos Cortex-M0+, 133 MHz</td><td>264 KB de SRAM, flash externa</td><td>Aficionados y productos de bajo costo</td></tr><tr><td><b>RISC-V</b> (por ejemplo ESP32-C3)</td><td>2010 (Berkeley)</td><td>32 bits</td><td>Como un Cortex-M pequeño</td><td>Alternativa abierta a ARM</td></tr></tbody></table></div><p><b>ARM</b> vende diseños de procesador con licencia, y los fabricantes de chips (STMicroelectronics, NXP, Texas Instruments, Nordic y otros) los rodean de sus periféricos. <b>RISC-V</b>, en cambio, es una arquitectura de instrucciones abierta: cualquiera puede fabricar un procesador sin pagar licencia, y Espressif ya la usa en varios chips (como el ESP32-C3). Para quien programa, la diferencia aparece poco: el compilador esconde el juego de instrucciones. Lo que sí cambia es qué periféricos trae el chip y cuánta memoria tiene.</p><p>Este curso usa el <b>ESP32 original</b> (dos núcleos Xtensa LX6 de hasta 240 MHz, 448 KB de ROM, 520 KB de SRAM, Wi-Fi 802.11 b/g/n y Bluetooth) por tres razones: trae Wi-Fi, que el monitor necesita desde el capítulo 8; es barato, y Wokwi lo simula muy bien. Todo lo que aprendas se traslada a otra familia cambiando nombres de registros y de bibliotecas.</p></div></section>
+<section><h2>El mapa de memoria: flash, RAM y periféricos</h2><div class="analogia"><b>Imagínalo así</b><p>Imagina una calle larga donde cada casa tiene un número. Detrás de algunas puertas hay bodegas donde solo se lee (la memoria flash); detrás de otras, escritorios donde se anota y se borra (la RAM); y detrás de otras hay ventanillas de máquinas: si dejas una nota en la ventanilla número 17, una máquina se enciende. Para quien programa, todo es lo mismo: ir a una dirección. El <b>mapa de memoria</b> es el plano de esa calle.</p></div><div class="prose"><p>El procesador solo sabe leer y escribir en direcciones. Un microcontrolador pone <b>memoria y periféricos en el mismo espacio de direcciones</b>: algunas direcciones son bytes de memoria y otras son <b>registros</b> (<i>registers</i>) de un periférico. A esto se le llama <b>entrada y salida mapeada en memoria</b> (<i>memory-mapped I/O</i>) y es la idea central del capítulo <a href="02-entradas-y-salidas.html">2</a>. En el ESP32 (según la hoja de datos y los encabezados de ESP-IDF) el mapa se parece al de la figura:</p></div><figure class="fig fig-esquema" id="01-diagrama-2"><div class="lienzo"><svg viewBox="0 0 860 438" style="min-width:760px" role="img" aria-label="Mapa de memoria del ESP32, sin escala. De arriba abajo, por dirección: constantes de la flash, periféricos, memoria RTC rápida, SRAM de datos, ROM interna (448 KB en dos bloques separados), SRAM de instrucciones, código en flash y memoria RTC lenta, con el rango de direcciones de cada región y qué vive en ella." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="f01d2-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="f01d2-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="f01d2-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="f01d2-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="f01d2-k" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker><marker id="f01d2-l" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--line)"/></marker></defs>
+<text x="20" y="24" class="t t-xs t-b t-m" text-anchor="start">MAPA DE MEMORIA DEL ESP32 (SIN ESCALA): UN SOLO ESPACIO DE DIRECCIONES PARA MEMORIA Y PERIFÉRICOS</text>
+<text x="20" y="69" class="t t-s t-mono" text-anchor="start">0x3F400000 – 0x3F7FFFFF</text>
+<rect x="232" y="44" width="250" height="38" rx="6" class="caja" style="fill:var(--accent-soft);stroke:var(--accent);stroke-width:1.6;"/>
+<text x="357" y="68" class="t t-s t-b" text-anchor="middle">Constantes en flash (DROM)</text>
+<text x="498" y="68" class="t t-s t-m" text-anchor="start">el .rodata y las cadenas; se leen a través de la caché</text>
+<text x="20" y="115" class="t t-s t-mono" text-anchor="start">0x3FF40000 – 0x3FF7FFFF</text>
+<rect x="232" y="90" width="250" height="38" rx="6" class="caja" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:1.6;"/>
+<text x="357" y="114" class="t t-s t-b" text-anchor="middle">Periféricos</text>
+<text x="498" y="114" class="t t-s t-m" text-anchor="start">GPIO en 0x3FF44000, UART0 en 0x3FF40000, I2C en 0x3FF53000</text>
+<text x="20" y="161" class="t t-s t-mono" text-anchor="start">0x3FF80000 – 0x3FF81FFF</text>
+<rect x="232" y="136" width="250" height="38" rx="6" class="caja" style="fill:var(--card);stroke:var(--muted);stroke-width:1.6;stroke-dasharray:5 4;"/>
+<text x="357" y="160" class="t t-s t-b" text-anchor="middle">RTC rápida (8 KB)</text>
+<text x="498" y="160" class="t t-s t-m" text-anchor="start">sobrevive al sueño profundo (RTC_DATA_ATTR)</text>
+<text x="20" y="207" class="t t-s t-mono" text-anchor="start">0x3FFAE000 – 0x3FFFFFFF</text>
+<rect x="232" y="182" width="250" height="38" rx="6" class="caja" style="fill:var(--good-soft);stroke:var(--good);stroke-width:1.6;"/>
+<text x="357" y="206" class="t t-s t-b" text-anchor="middle">SRAM de datos (DRAM)</text>
+<text x="498" y="206" class="t t-s t-m" text-anchor="start">.data, .bss, montículo (heap) y pilas</text>
+<text x="20" y="245" class="t t-s t-mono" text-anchor="start">0x40000000 – 0x4005FFFF</text>
+<text x="20" y="261" class="t t-s t-mono" text-anchor="start">0x3FF90000 – 0x3FF9FFFF</text>
+<rect x="232" y="228" width="250" height="38" rx="6" class="caja" style="fill:var(--card);stroke:var(--line);stroke-width:1.6;"/>
+<text x="357" y="252" class="t t-s t-b" text-anchor="middle">ROM interna (448 KB)</text>
+<text x="498" y="252" class="t t-s t-m" text-anchor="start">2 bloques (384 + 64 KB): arranque y funciones básicas</text>
+<text x="20" y="299" class="t t-s t-mono" text-anchor="start">0x40080000 – 0x4009FFFF</text>
+<rect x="232" y="274" width="250" height="38" rx="6" class="caja" style="fill:var(--good-soft);stroke:var(--good);stroke-width:1.6;"/>
+<text x="357" y="298" class="t t-s t-b" text-anchor="middle">SRAM de instrucciones (IRAM)</text>
+<text x="498" y="298" class="t t-s t-m" text-anchor="start">las ISR y el código que no puede esperar a la flash</text>
+<text x="20" y="345" class="t t-s t-mono" text-anchor="start">0x400D0000 – 0x403FFFFF</text>
+<rect x="232" y="320" width="250" height="38" rx="6" class="caja" style="fill:var(--accent-soft);stroke:var(--accent);stroke-width:1.6;"/>
+<text x="357" y="344" class="t t-s t-b" text-anchor="middle">Código en flash (IROM)</text>
+<text x="498" y="344" class="t t-s t-m" text-anchor="start">.text de tu programa, ejecutado a través de la caché</text>
+<text x="20" y="391" class="t t-s t-mono" text-anchor="start">0x50000000 – 0x50001FFF</text>
+<rect x="232" y="366" width="250" height="38" rx="6" class="caja" style="fill:var(--card);stroke:var(--muted);stroke-width:1.6;stroke-dasharray:5 4;"/>
+<text x="357" y="390" class="t t-s t-b" text-anchor="middle">RTC lenta (8 KB)</text>
+<text x="498" y="390" class="t t-s t-m" text-anchor="start">también sobrevive al sueño profundo; la usa el coprocesador ULP</text>
+</svg></div><figcaption><b>El mapa de memoria del ESP32, sin escala.</b> Cada fila es una región con su rango de direcciones: dos ventanas a la flash externa (constantes y código), los periféricos (aquí empieza el GPIO, en 0x3FF44000), la SRAM de datos y la de instrucciones, la ROM interna y las dos memorias RTC (<i>real-time clock</i>, reloj de tiempo real: la parte del chip que sigue viva durante el sueño profundo) que sobreviven a él.</figcaption></figure><div class="prose"><p>Dentro de tu programa compilado hay <b>secciones</b>, y cada una va a una región distinta:</p><ul><li><b><code>.text</code></b>: las instrucciones. Viven en la flash y la CPU las ejecuta a través de una caché (o desde la IRAM (<i>instruction RAM</i>, la RAM de instrucciones), si las marcas para eso, como harás con las rutinas de servicio de interrupción, ISR por <i>interrupt service routine</i>, del capítulo 3).</li><li><b><code>.rodata</code></b>: las constantes y las cadenas de texto. También en la flash.</li><li><b><code>.data</code></b>: las variables globales con un valor inicial (<code>int contador = 5;</code>). Su valor inicial está guardado en la flash, dentro de la imagen, y al arrancar el cargador de segunda etapa lo copia a la RAM junto con los demás segmentos.</li><li><b><code>.bss</code></b>: las variables globales sin valor inicial (<code>int tabla[100];</code>). No ocupan flash: la aplicación, al arrancar, solo pone en cero esa zona de la RAM.</li><li><b>El montículo</b> (<i>heap</i>), de donde sale la memoria dinámica (<code>malloc</code>), y <b>las pilas</b> (<i>stacks</i>), una por cada tarea, donde viven las variables locales y las direcciones de retorno.</li></ul><p>Así, <code>const char *msg = "riego";</code> guarda la cadena en la flash, y <code>int tabla[100];</code> consume 400 bytes de RAM aunque nada los llene. En un AVR de 2 KB de RAM, esa tabla sería la quinta parte de toda la memoria; en el ESP32 es una gota, pero la RAM sigue siendo el recurso escaso: los kilobytes que sobren después del enlace son todo lo que tienen el montículo y las pilas. Si <code>.data</code> más <code>.bss</code> no caben, el enlazador se detiene antes de grabar nada; si el montículo se agota <b>mientras corre</b>, nadie te avisa hasta que <code>malloc</code> devuelve <code>NULL</code>.</p></div><div class="lab" id="01-lab-1"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Mapa de memoria de un microcontrolador: pasa el cursor por cada región y mira qué vive ahí y cuánto ocupa el programa</h3></div><p class="hint">Toca (o recorre con el teclado) cada región del ESP32 para leer qué vive ahí: el rango de direcciones sale de ESP-IDF y de la hoja de datos, y los tamaños no están a escala. Debajo, mueve los cuatro deslizadores o elige un programa de ejemplo (sus tamaños son ilustrativos, no los de un programa real) para ver cuánto ocupa de la partición de la aplicación (1.280 KB, la de la configuración predeterminada de Arduino-ESP32) y de la SRAM de datos (320 KB en total, de los cuales las variables estáticas, <code>.data</code> y <code>.bss</code>, solo pueden usar unos 160 KB: el resto únicamente sirve de montículo). Con «Blink» usa 302 KB de flash (23,6 %) y 22 KB de RAM (6,9 %); con «Wi-Fi y MQTT», 1.078 KB (84,2 %) y 88 KB (27,5 %). El programa de la cámara no cabe en la flash: se pasa por 390 KB, aunque su RAM estática (150 KB) sí cabe y deja 170 KB para el montículo y las pilas. Sube <code>.bss</code> por encima de 160 KB menos <code>.data</code> y verás que el enlazador se detiene aunque la SRAM total tenga espacio.</p><style>
+[id="01-lab-1"] .e1l1-reg{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+[id="01-lab-1"] .e1l1-reg button{width:100%;display:grid;grid-template-columns:14px 1fr auto;gap:4px 10px;align-items:center;text-align:left;padding:7px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font:500 .84rem var(--f-display);cursor:pointer}
+[id="01-lab-1"] .e1l1-reg button i{width:12px;height:12px;border-radius:3px;border:2px solid var(--muted)}
+[id="01-lab-1"] .e1l1-reg button small{font:500 .74rem var(--f-mono);color:var(--muted);grid-column:2 / 4}
+[id="01-lab-1"] .e1l1-reg button[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-soft)}
+[id="01-lab-1"] .e1l1-reg button b{font-weight:700}
+[id="01-lab-1"] .e1l1-reg button em{font:500 .78rem var(--f-mono);font-style:normal;color:var(--muted)}
+[id="01-lab-1"] .e1l1-bars{display:grid;gap:10px}
+[id="01-lab-1"] .e1l1-bar{display:grid;gap:4px}
+[id="01-lab-1"] .e1l1-bar>span{font:600 .8rem var(--f-display);color:var(--muted)}
+[id="01-lab-1"] .e1l1-track{display:flex;height:26px;border:1px solid var(--line);border-radius:6px;overflow:hidden;background:var(--card)}
+[id="01-lab-1"] .e1l1-track div{height:100%;min-width:0;transition:width .15s}
+[id="01-lab-1"] .e1l1-ley{display:flex;flex-wrap:wrap;gap:4px 14px;font:500 .78rem var(--f-display);color:var(--muted)}
+[id="01-lab-1"] .e1l1-ley i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+[id="01-lab-1"] .e1l1-pre{display:flex;flex-wrap:wrap;gap:6px}
+</style>
+<ul class="e1l1-reg" id="e1l1-reg" role="list"></ul>
+<div class="readout texto" id="e1l1-info" aria-live="polite"><span>Elige una región.</span></div>
+<div class="opciones">
+  <span>Programa de ejemplo:</span>
+  <span class="e1l1-pre" id="e1l1-pre"></span>
+</div>
+<div class="ctls">
+  <label class="ctl">Código (.text) <output id="e1l1-t-o">260 KB</output><input id="e1l1-t" type="range" min="0" max="1400" step="10" value="260" aria-label="Tamaño del código del programa en kilobytes"></label>
+  <label class="ctl">Constantes y cadenas (.rodata) <output id="e1l1-r-o">40 KB</output><input id="e1l1-r" type="range" min="0" max="400" step="5" value="40" aria-label="Tamaño de las constantes en kilobytes"></label>
+  <label class="ctl">Variables con valor inicial (.data) <output id="e1l1-d-o">2 KB</output><input id="e1l1-d" type="range" min="0" max="200" step="1" value="2" aria-label="Tamaño de las variables inicializadas en kilobytes"></label>
+  <label class="ctl">Variables en cero (.bss) <output id="e1l1-b-o">20 KB</output><input id="e1l1-b" type="range" min="0" max="320" step="1" value="20" aria-label="Tamaño de las variables sin valor inicial en kilobytes"></label>
+</div>
+<div class="e1l1-bars">
+  <div class="e1l1-bar"><span id="e1l1-fl-t">Flash: partición de la aplicación (1.280 KB)</span><div class="e1l1-track" id="e1l1-fl" role="img" aria-label="Uso de la partición de la aplicación en la flash"></div></div>
+  <div class="e1l1-bar"><span id="e1l1-ra-t">SRAM de datos (320 KB)</span><div class="e1l1-track" id="e1l1-ra" role="img" aria-label="Uso de la SRAM de datos"></div></div>
+  <div class="e1l1-ley" id="e1l1-ley"></div>
+</div>
+<div class="readout texto" id="e1l1-out" aria-live="polite"><span>Cargando…</span></div></div><div class="prose"><p>Ese mismo mapa es el que describe el script de enlace de la sección siguiente. Y de él sale una advertencia que el capítulo 3 retoma: el código de una interrupción conviene dejarlo en la IRAM, porque la flash puede estar ocupada justo cuando hace falta.</p></div></section>
+<section><h2>Compilación cruzada, el <i>firmware</i> y cómo llega a la placa</h2><div class="analogia"><b>Imagínalo así</b><p>Escribes una receta en tu cocina de casa, pero se va a cocinar en otra cocina, con otros utensilios y un idioma distinto. Alguien tiene que traducir la receta antes de mandarla. En esta analogía, tu laptop es la cocina donde escribes y traduces, y el chip es la cocina donde se «cocina». La traducción se llama compilación cruzada.</p></div><div class="prose"><p>Un <b>compilador cruzado</b> (<i>cross-compiler</i>) corre en una máquina, el <b>anfitrión</b> (<i>host</i>: tu laptop, con procesador x86 o ARM), pero genera código para otra, el <b>destino</b> (<i>target</i>: aquí el procesador Xtensa del ESP32). Hace falta porque el chip es demasiado pequeño para compilar su propio programa. El recorrido completo, para el programa que parpadea un LED:</p><ol class="steps"><li><span><b>Compilar.</b> El compilador (<code>xtensa-esp32-elf-g++</code>, de la familia GCC) traduce cada archivo fuente a un <b>archivo objeto</b> (<i>object file</i>, <code>.o</code>) con instrucciones del ESP32.</span></li><li><span><b>Enlazar.</b> El <b>enlazador</b> (<i>linker</i>) junta tu objeto con el núcleo Arduino-ESP32, FreeRTOS y los controladores, y rellena las direcciones pendientes. Lo guía un <b>script de enlace</b> (<i>linker script</i>) que conoce el mapa de memoria: dónde empieza la flash y la SRAM, y qué sección va a cada una. Resultado: un archivo <code>.elf</code>, con los símbolos y las direcciones.</span></li><li><span><b>Generar la imagen.</b> La herramienta <code>esptool</code> convierte el <code>.elf</code> en una <b>imagen</b> <code>.bin</code>: una cabecera, los segmentos que hay que copiar a cada dirección y una suma de verificación.</span></li><li><span><b>Grabar.</b> Por el puerto USB-serie de la placa, el modo de descarga de la ROM recibe la imagen y la escribe en la flash externa. Los desplazamientos habituales en un ESP32 son: cargador en <code>0x1000</code>, tabla de particiones en <code>0x8000</code> y la aplicación en <code>0x10000</code>.</span></li><li><span><b>Arrancar.</b> Al reiniciar, la ROM carga el <b>cargador de arranque</b> (<i>bootloader</i>); este lee la tabla de particiones, carga en la RAM los segmentos de la imagen (entre ellos <code>.data</code>) y salta a tu aplicación, que limpia <code>.bss</code>, inicia FreeRTOS y llama a <code>setup()</code>.</span></li></ol></div><figure class="fig fig-flujo" id="01-diagrama-3"><div class="lienzo"><svg viewBox="0 0 880 400" style="min-width:760px" role="img" aria-label="De tu código a la placa. Fila de arriba: el archivo sketch.ino y las bibliotecas pasan por el compilador cruzado xtensa-esp32-elf-g++ y dan archivos objeto; el enlazador, con el script de enlace que conoce el mapa de memoria, produce el archivo .elf; la herramienta esptool lo convierte en una imagen .bin; se graba en la memoria flash por el puerto USB-serie, o la carga el simulador. Fila de abajo: la memoria flash con el cargador de arranque en 0x1000, la tabla de particiones en 0x8000 y la aplicación en 0x10000, y el orden de arranque: ROM, cargador, aplicación, setup y loop." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="f01d3-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="f01d3-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="f01d3-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="f01d3-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="f01d3-k" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker><marker id="f01d3-l" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--line)"/></marker></defs>
+<text x="20" y="24" class="t t-xs t-b t-m" text-anchor="start">COMPILACIÓN CRUZADA: SE COMPILA EN LA LAPTOP (x86 O ARM), SE EJECUTA EN EL ESP32 (XTENSA)</text>
+<rect x="20" y="52" width="160" height="62" rx="8" class="caja" style="fill:var(--accent-soft);stroke:var(--accent);stroke-width:1.6;"/>
+<text x="100" y="78" class="t t-s t-b" text-anchor="middle">sketch.ino</text>
+<text x="100" y="96" class="t t-xs t-m" text-anchor="middle">tu código en C++</text>
+<rect x="190" y="52" width="160" height="62" rx="8" class="caja" style="fill:var(--card);stroke:var(--line);stroke-width:1.6;"/>
+<text x="270" y="78" class="t t-s t-b" text-anchor="middle">Compilador</text>
+<text x="270" y="96" class="t t-xs t-m" text-anchor="middle">xtensa-esp32-elf-g++</text>
+<rect x="360" y="52" width="160" height="62" rx="8" class="caja" style="fill:var(--card);stroke:var(--line);stroke-width:1.6;"/>
+<text x="440" y="78" class="t t-s t-b" text-anchor="middle">Enlazador</text>
+<text x="440" y="96" class="t t-xs t-m" text-anchor="middle">junta .o y bibliotecas</text>
+<rect x="530" y="52" width="160" height="62" rx="8" class="caja" style="fill:var(--good-soft);stroke:var(--good);stroke-width:1.6;"/>
+<text x="610" y="78" class="t t-s t-b" text-anchor="middle">firmware.elf</text>
+<text x="610" y="96" class="t t-xs t-m" text-anchor="middle">símbolos y direcciones</text>
+<rect x="700" y="52" width="160" height="62" rx="8" class="caja" style="fill:var(--good-soft);stroke:var(--good);stroke-width:1.6;"/>
+<text x="780" y="78" class="t t-s t-b" text-anchor="middle">firmware.bin</text>
+<text x="780" y="96" class="t t-xs t-m" text-anchor="middle">imagen para la flash</text>
+<path d="M182 83L188 83" class="ln" style="stroke:var(--muted);stroke-width:2;" marker-end="url(#f01d3-m)"/>
+<path d="M352 83L358 83" class="ln" style="stroke:var(--muted);stroke-width:2;" marker-end="url(#f01d3-m)"/>
+<path d="M522 83L528 83" class="ln" style="stroke:var(--muted);stroke-width:2;" marker-end="url(#f01d3-m)"/>
+<path d="M692 83L698 83" class="ln" style="stroke:var(--muted);stroke-width:2;" marker-end="url(#f01d3-m)"/>
+<text x="275" y="134" class="t t-xs t-m" text-anchor="middle">.o (objetos)</text>
+<text x="445" y="134" class="t t-xs t-m" text-anchor="middle">script de enlace</text>
+<text x="615" y="134" class="t t-xs t-m" text-anchor="middle">esptool elf2image</text>
+<text x="100" y="134" class="t t-xs t-m" text-anchor="middle">+ núcleo Arduino, FreeRTOS</text>
+<path d="M780 114L780 168" class="ln" style="stroke:var(--accent);stroke-width:2;fill:none;" marker-end="url(#f01d3-a)"/>
+<text x="768" y="156" class="t t-xs" text-anchor="end" style="fill:var(--accent)">grabar por USB-serie</text>
+<text x="768" y="170" class="t t-xs t-m" text-anchor="end">(o lo carga Wokwi)</text>
+<rect x="20" y="176" width="840" height="88" rx="8" class="caja" style="fill:var(--card);stroke:var(--line);"/>
+<text x="34" y="196" class="t t-s t-b" text-anchor="start">Memoria flash externa (4 MB)</text>
+<rect x="34" y="206" width="200" height="44" rx="6" class="caja" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:1.6;"/>
+<text x="134.0" y="224" class="t t-s t-b" text-anchor="middle">Cargador (bootloader)</text>
+<text x="134.0" y="240" class="t t-xs t-mono t-m" text-anchor="middle">desde 0x1000</text>
+<rect x="264" y="206" width="170" height="44" rx="6" class="caja" style="fill:var(--card);stroke:var(--muted);stroke-width:1.6;"/>
+<text x="349.0" y="224" class="t t-s t-b" text-anchor="middle">Tabla de particiones</text>
+<text x="349.0" y="240" class="t t-xs t-mono t-m" text-anchor="middle">desde 0x8000</text>
+<rect x="464" y="206" width="150" height="44" rx="6" class="caja" style="fill:var(--card);stroke:var(--muted);stroke-width:1.6;"/>
+<text x="539.0" y="224" class="t t-s t-b" text-anchor="middle">nvs, otadata… (datos)</text>
+<text x="539.0" y="240" class="t t-xs t-mono t-m" text-anchor="middle">desde 0x9000</text>
+<rect x="644" y="206" width="200" height="44" rx="6" class="caja" style="fill:var(--good-soft);stroke:var(--good);stroke-width:1.6;"/>
+<text x="744.0" y="224" class="t t-s t-b" text-anchor="middle">Aplicación (tu .bin)</text>
+<text x="744.0" y="240" class="t t-xs t-mono t-m" text-anchor="middle">desde 0x10000</text>
+<text x="20" y="296" class="t t-s t-b" text-anchor="start">Al encender o reiniciar</text>
+<rect x="20" y="308" width="150" height="56" rx="8" class="caja" style="fill:var(--card);stroke:var(--line);stroke-width:1.6;"/>
+<text x="95" y="332" class="t t-s t-b" text-anchor="middle">ROM</text>
+<text x="95" y="350" class="t t-xs t-m" text-anchor="middle">código fijo del chip</text>
+<path d="M172 336L190 336" class="ln" style="stroke:var(--muted);stroke-width:2;" marker-end="url(#f01d3-m)"/>
+<rect x="192" y="308" width="150" height="56" rx="8" class="caja" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:1.6;"/>
+<text x="267" y="332" class="t t-s t-b" text-anchor="middle">Cargador</text>
+<text x="267" y="350" class="t t-xs t-m" text-anchor="middle">lee la tabla; carga .data</text>
+<path d="M344 336L362 336" class="ln" style="stroke:var(--muted);stroke-width:2;" marker-end="url(#f01d3-m)"/>
+<rect x="364" y="308" width="150" height="56" rx="8" class="caja" style="fill:var(--good-soft);stroke:var(--good);stroke-width:1.6;"/>
+<text x="439" y="332" class="t t-s t-b" text-anchor="middle">Aplicación</text>
+<text x="439" y="350" class="t t-xs t-m" text-anchor="middle">limpia .bss, FreeRTOS</text>
+<path d="M516 336L534 336" class="ln" style="stroke:var(--muted);stroke-width:2;" marker-end="url(#f01d3-m)"/>
+<rect x="536" y="308" width="150" height="56" rx="8" class="caja" style="fill:var(--accent-soft);stroke:var(--accent);stroke-width:1.6;"/>
+<text x="611" y="332" class="t t-s t-b" text-anchor="middle">setup()</text>
+<text x="611" y="350" class="t t-xs t-m" text-anchor="middle">una sola vez</text>
+<path d="M688 336L706 336" class="ln" style="stroke:var(--muted);stroke-width:2;" marker-end="url(#f01d3-m)"/>
+<rect x="708" y="308" width="150" height="56" rx="8" class="caja" style="fill:var(--accent-soft);stroke:var(--accent);stroke-width:1.6;"/>
+<text x="783" y="332" class="t t-s t-b" text-anchor="middle">loop()</text>
+<text x="783" y="350" class="t t-xs t-m" text-anchor="middle">para siempre</text>
+</svg></div><figcaption><b>De tu código a la placa.</b> Arriba, la cadena de compilación cruzada, de <code>sketch.ino</code> a <code>firmware.bin</code>. En medio, cómo queda la memoria flash tras grabar: cargador, tabla de particiones, datos y aplicación, con sus desplazamientos. Abajo, el orden de arranque: ROM, cargador, aplicación, <code>setup()</code> y <code>loop()</code>.</figcaption></figure><div class="prose"><p>El resultado se llama <b><i>firmware</b></i> (<i>firmware</i>, programa residente): el software que vive en la memoria no volátil del producto y que forma parte de él. A diferencia de una aplicación, no se «instala» ni se cierra: es lo que el aparato <b>es</b> cada vez que se enciende. En Wokwi todo esto ocurre por ti: el simulador compila en la nube y carga el mismo <code>.bin</code> dentro de un ESP32 emulado, así que el recorrido se parece al real excepto el cable USB.</p></div><div class="lab" id="01-lab-2"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Del código a la placa: sigue el <i>blink</i> del compilador cruzado al binario, a la <i>flash</i> y al pin que cambia</h3></div><p class="hint">Recorre los siete pasos con los botones numerados o con «Anterior» y «Siguiente»: en cada uno se explica qué hace la etapa y se muestra el comando o el código que la representa. En el último paso, «Iniciar» anima el pin GPIO 2 y el LED; mueve el valor de <code>delay()</code> y mira el periodo y la frecuencia de parpadeo. Con <code>delay(500)</code> el pin cambia cada 500 ms, el periodo es de 1.000 ms y el LED parpadea a 1 Hz; con <code>delay(50)</code>, el periodo es de 100 ms y la frecuencia, 10 Hz.</p><style>
+[id="01-lab-2"] .e1l2-fig{margin:0;display:grid;gap:4px}
+[id="01-lab-2"] .e1l2-fig svg{width:100%;max-width:700px;height:auto;display:block}
+[id="01-lab-2"] .e1l2-fig canvas{width:100%;max-width:640px;height:auto;display:block;border-radius:8px;border:1px solid var(--line);background:var(--card)}
+[id="01-lab-2"] .e1l2-fig figcaption{font:600 .78rem var(--f-display);color:var(--muted)}
+[id="01-lab-2"] .e1l2-code{margin:0;padding:10px 12px;border-radius:8px;background:var(--paper);border:1px solid var(--line);font:500 .82rem/1.5 var(--f-mono);white-space:pre-wrap;overflow-x:auto;color:var(--ink)}
+[id="01-lab-2"] .e1l2-pasos{display:flex;flex-wrap:wrap;gap:6px}
+[id="01-lab-2"] .e1l2-pasos button[aria-pressed="true"]{background:var(--accent);color:var(--card);border-color:var(--accent)}
+[id="01-lab-2"] .e1l2-pin{display:none}
+</style>
+<div class="e1l2-pasos btns" id="e1l2-pasos" role="group" aria-label="Pasos del recorrido del código a la placa"></div>
+<figure class="e1l2-fig"><svg id="e1l2-svg" viewBox="0 0 700 120" role="img" aria-label="Siete etapas del recorrido del código a la placa: código, compilador, enlazador, imagen, grabación, arranque y bucle"></svg><figcaption>Las siete etapas: la resaltada es la que se explica abajo</figcaption></figure>
+<div class="readout texto" id="e1l2-out" aria-live="polite"><span>Cargando…</span></div>
+<pre class="e1l2-code" id="e1l2-code"></pre>
+<div id="e1l2-pin" class="e1l2-pin">
+  <label class="ctl">Espera entre cambios: delay() <output id="e1l2-d-o">500 ms</output><input id="e1l2-d" type="range" min="50" max="1000" step="50" value="500" aria-label="Valor del delay en milisegundos"></label>
+  <figure class="e1l2-fig"><canvas id="e1l2-c" width="640" height="150" role="img" aria-label="Nivel del pin GPIO 2 en el tiempo y estado del LED"></canvas><figcaption>Nivel del GPIO 2 durante 4 s</figcaption></figure>
+</div>
+<div class="btns">
+  <button type="button" id="e1l2-prev">‹ Anterior</button>
+  <button type="button" id="e1l2-next" class="primary">Siguiente ›</button>
+  <button type="button" id="e1l2-play" aria-pressed="false">Iniciar</button>
+  <button type="button" id="e1l2-reset">Reiniciar</button>
+</div></div></section>
+<section><h2>Programar sin sistema operativo: el bucle principal (<i>superloop</i>)</h2><div class="analogia"><b>Imagínalo así</b><p>Un vigilante hace su ronda sin parar: revisa la puerta 1, la puerta 2, la caldera, y vuelve a empezar. Si se queda diez minutos conversando en la puerta 1, nadie revisa las demás en ese tiempo. Un programa sin sistema operativo es ese vigilante, y cada conversación larga es un <code>delay()</code>.</p></div><div class="prose"><p>Un programa embebido sencillo no tiene un sistema operativo que reparta el tiempo entre programas. Tiene <b>dos funciones</b>: una que corre una vez al arrancar (en Arduino, <code>setup()</code>) y un <b>bucle principal</b> (<i>main loop</i> o <i>superloop</i>, <code>loop()</code>) que corre para siempre: leer entradas, decidir, actuar y volver a empezar. En el ESP32 hay un detalle: el núcleo Arduino ya corre encima de FreeRTOS, y tu <code>loop()</code> es una tarea (llamada <code>loopTask</code>) que el sistema invoca una y otra vez; para ti, el efecto es el mismo que si fuera todo el programa.</p><p>El bucle principal es fácil de entender y de depurar, y alcanza para muchos aparatos. Su límite es el tiempo de <b>respuesta</b>: un evento que llega mientras el bucle está ocupado espera a que termine la pasada. El peor caso es la duración de la pasada más larga. Con un <code>delay(500)</code>, el botón se lee una vez cada 500 ms y una pulsación puede tardar casi 500 ms en atenderse. La solución sin salir del bucle es <b>no bloquear</b>: en lugar de esperar, consultar el reloj y actuar solo cuando toca.</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">const int LED = 2;</span>
+<span class="ln">unsigned long ultimo = 0;</span>
+<span class="ln">bool encendido = false;</span>
+<span class="ln"></span>
+<span class="ln">void setup() {</span>
+<span class="ln">  pinMode(LED, OUTPUT);</span>
+<span class="ln">}</span>
+<span class="ln"></span>
+<span class="ln">void loop() {</span>
+<span class="ln">  unsigned long ahora = millis();</span>
+<span class="ln">  if (ahora - ultimo &gt;= 500) {   // ¿pasaron 500 ms? Funciona aunque millis() dé la vuelta</span>
+<span class="ln">    ultimo = ahora;</span>
+<span class="ln">    encendido = !encendido;</span>
+<span class="ln">    digitalWrite(LED, encendido);</span>
+<span class="ln">  }</span>
+<span class="ln">  // aquí cabe leer el botón, medir un sensor, etc., sin esperar</span>
+<span class="ln">}</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div></div><figure class="fig fig-comparacion" id="01-diagrama-4"><div class="lienzo"><svg viewBox="0 0 860 380" style="min-width:760px" role="img" aria-label="El bucle principal. Arriba, un programa con delay de 500 milisegundos: el botón se presiona a los 120 milisegundos y no se atiende hasta que termina la espera, a los 500 milisegundos, así que la respuesta tarda 380 milisegundos. Abajo, el mismo programa sin bloquear, que consulta el reloj con millis y recorre el bucle cada milisegundo: la misma pulsación se atiende en menos de 2 milisegundos." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="f01d4-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="f01d4-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="f01d4-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="f01d4-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="f01d4-k" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker><marker id="f01d4-l" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--line)"/></marker></defs>
+<text x="20" y="24" class="t t-xs t-b t-m" text-anchor="start">EL BUCLE PRINCIPAL (SUPERLOOP): CUÁNTO TARDA EN ATENDER UN BOTÓN</text>
+<text x="20" y="58" class="t t-s t-b" text-anchor="start">Con delay(500): el procesador se queda dormido en la espera</text>
+<rect x="80" y="70" width="720" height="84" rx="6" class="caja" style="fill:var(--card);stroke:var(--line);"/>
+<path d="M80 162L800 162" class="ln" style="stroke:var(--muted);stroke-width:1.4;"/>
+<path d="M80.0 162L80.0 168" class="ln" style="stroke:var(--muted);stroke-width:1.2;"/>
+<text x="80.0" y="181" class="t t-xs t-m" text-anchor="middle">0</text>
+<path d="M200.0 162L200.0 168" class="ln" style="stroke:var(--muted);stroke-width:1.2;"/>
+<text x="200.0" y="181" class="t t-xs t-m" text-anchor="middle">100</text>
+<path d="M320.0 162L320.0 168" class="ln" style="stroke:var(--muted);stroke-width:1.2;"/>
+<text x="320.0" y="181" class="t t-xs t-m" text-anchor="middle">200</text>
+<path d="M440.0 162L440.0 168" class="ln" style="stroke:var(--muted);stroke-width:1.2;"/>
+<text x="440.0" y="181" class="t t-xs t-m" text-anchor="middle">300</text>
+<path d="M560.0 162L560.0 168" class="ln" style="stroke:var(--muted);stroke-width:1.2;"/>
+<text x="560.0" y="181" class="t t-xs t-m" text-anchor="middle">400</text>
+<path d="M680.0 162L680.0 168" class="ln" style="stroke:var(--muted);stroke-width:1.2;"/>
+<text x="680.0" y="181" class="t t-xs t-m" text-anchor="middle">500</text>
+<path d="M800.0 162L800.0 168" class="ln" style="stroke:var(--muted);stroke-width:1.2;"/>
+<text x="800.0" y="181" class="t t-xs t-m" text-anchor="middle">600</text>
+<text x="20" y="213" class="t t-s t-b" text-anchor="start">Sin bloquear: pasadas cortas del bucle, el reloj decide qué toca</text>
+<rect x="80" y="225" width="720" height="84" rx="6" class="caja" style="fill:var(--card);stroke:var(--line);"/>
+<path d="M80 317L800 317" class="ln" style="stroke:var(--muted);stroke-width:1.4;"/>
+<path d="M80.0 317L80.0 323" class="ln" style="stroke:var(--muted);stroke-width:1.2;"/>
+<text x="80.0" y="336" class="t t-xs t-m" text-anchor="middle">0</text>
+<path d="M200.0 317L200.0 323" class="ln" style="stroke:var(--muted);stroke-width:1.2;"/>
+<text x="200.0" y="336" class="t t-xs t-m" text-anchor="middle">100</text>
+<path d="M320.0 317L320.0 323" class="ln" style="stroke:var(--muted);stroke-width:1.2;"/>
+<text x="320.0" y="336" class="t t-xs t-m" text-anchor="middle">200</text>
+<path d="M440.0 317L440.0 323" class="ln" style="stroke:var(--muted);stroke-width:1.2;"/>
+<text x="440.0" y="336" class="t t-xs t-m" text-anchor="middle">300</text>
+<path d="M560.0 317L560.0 323" class="ln" style="stroke:var(--muted);stroke-width:1.2;"/>
+<text x="560.0" y="336" class="t t-xs t-m" text-anchor="middle">400</text>
+<path d="M680.0 317L680.0 323" class="ln" style="stroke:var(--muted);stroke-width:1.2;"/>
+<text x="680.0" y="336" class="t t-xs t-m" text-anchor="middle">500</text>
+<path d="M800.0 317L800.0 323" class="ln" style="stroke:var(--muted);stroke-width:1.2;"/>
+<text x="800.0" y="336" class="t t-xs t-m" text-anchor="middle">600</text>
+<text x="816" y="170" class="t t-xs t-m" text-anchor="start">ms</text>
+<rect x="80.0" y="82" width="9.599999999999994" height="30" rx="2" class="caja" style="fill:var(--good-soft);stroke:var(--good);stroke-width:1.4;"/>
+<rect x="89.6" y="82" width="590.4" height="30" rx="2" class="caja" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:1.4;stroke-dasharray:5 4;"/>
+<text x="384.8" y="102" class="t t-s t-b" text-anchor="middle">delay(500): no hace nada útil</text>
+<rect x="680.0" y="82" width="9.600000000000023" height="30" rx="2" class="caja" style="fill:var(--good-soft);stroke:var(--good);stroke-width:1.4;"/>
+<path d="M224.0 142L224.0 112" class="ln" style="stroke:var(--warm);stroke-width:2.4;" marker-end="url(#f01d4-w)"/>
+<text x="224.0" y="158" class="t t-xs t-b" text-anchor="middle" style="fill:var(--warm)">se presiona el botón (120 ms)</text>
+<path d="M224.0 78L680.0 78" class="ln" style="stroke:var(--warm);stroke-width:1.8;stroke-dasharray:4 3;" marker-end="url(#f01d4-w)" marker-start="url(#f01d4-w)"/>
+<text x="452.0" y="72" class="t t-s t-b" text-anchor="middle" style="fill:var(--warm)">espera 380 ms</text>
+<text x="684.8" y="134" class="t t-xs t-m" text-anchor="start">recién ahora lo lee</text>
+<rect x="80.0" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<rect x="87.2" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<rect x="94.4" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<rect x="101.6" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<rect x="108.8" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<rect x="116.0" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<rect x="123.2" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<rect x="130.4" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<rect x="137.6" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<rect x="144.8" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<rect x="152.0" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<rect x="159.2" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<rect x="166.4" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<rect x="173.6" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<rect x="180.8" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<rect x="188.0" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<rect x="195.2" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<rect x="202.4" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<rect x="209.6" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<rect x="216.8" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<rect x="224.0" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<rect x="231.2" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<rect x="238.4" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<rect x="245.6" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<rect x="252.8" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<rect x="260.0" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<rect x="267.2" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<rect x="274.4" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<rect x="281.6" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<rect x="288.8" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<rect x="296.0" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<rect x="303.2" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<rect x="310.4" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<rect x="317.6" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<rect x="324.8" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<rect x="332.0" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<rect x="339.2" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<rect x="346.4" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<rect x="353.6" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<rect x="360.8" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<rect x="368.0" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<rect x="375.2" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<rect x="382.4" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<rect x="389.6" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<rect x="396.8" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<rect x="404.0" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<rect x="411.2" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<rect x="418.4" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<rect x="425.6" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<rect x="432.8" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<rect x="440.0" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<rect x="447.2" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<rect x="454.4" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<rect x="461.6" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<rect x="468.8" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<rect x="476.0" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<rect x="483.2" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<rect x="490.4" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<rect x="497.6" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<rect x="504.8" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<rect x="512.0" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<rect x="519.2" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<rect x="526.4" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<rect x="533.6" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<rect x="540.8" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<rect x="548.0" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<rect x="555.2" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<rect x="562.4" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<rect x="569.6" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<rect x="576.8" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<rect x="584.0" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<rect x="591.2" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<rect x="598.4" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<rect x="605.6" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<rect x="612.8" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<rect x="620.0" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<rect x="627.2" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<rect x="634.4" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<rect x="641.6" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<rect x="648.8" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<rect x="656.0" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<rect x="663.2" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<rect x="670.4" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<rect x="677.6" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<rect x="684.8" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<rect x="692.0" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<rect x="699.2" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<rect x="706.4" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<rect x="713.6" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<rect x="720.8" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<rect x="728.0" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<rect x="735.2" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<rect x="742.4" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<rect x="749.6" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<rect x="756.8" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<rect x="764.0" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<rect x="771.2" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<rect x="778.4" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<rect x="785.6" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<rect x="792.8" y="238" width="1.4" height="30" style="fill:var(--good);opacity:.75"/>
+<path d="M224.0 296L224.0 268" class="ln" style="stroke:var(--warm);stroke-width:2.4;" marker-end="url(#f01d4-w)"/>
+<text x="224.0" y="312" class="t t-xs t-b" text-anchor="middle" style="fill:var(--warm)">se presiona el botón (120 ms)</text>
+<text x="237.2" y="290" class="t t-s t-b" text-anchor="start" style="fill:var(--good)">atendido a 121,5 ms</text>
+<text x="20" y="356" class="t t-s t-m" text-anchor="start">Con delay, la peor espera es la del delay completo. Sin bloquear, es lo que tarde una pasada del bucle.</text>
+</svg></div><figcaption><b>Cuánto tarda el bucle en atender un botón.</b> Arriba, con <code>delay(500)</code> el procesador no hace nada útil durante la espera: una pulsación a los 120 ms se atiende a los 500 ms, tras 380 ms. Abajo, con pasadas cortas del bucle que consultan <code>millis()</code>, la misma pulsación se atiende en menos de 2 ms.</figcaption></figure><div class="prose"><p>El bucle principal sigue siendo secuencial: si una tarea tarda 20 ms, durante esos 20 ms nada más corre. Cuando eso no basta se agregan <b>interrupciones</b> (capítulo <a href="03-interrupciones-y-temporizadores.html">3</a>, el «primer plano» frente al «fondo» del bucle) y, cuando hay varias tareas con plazos, un sistema operativo de tiempo real (capítulo <a href="05-tiempo-real.html">5</a>). La planificación en general está en <a href="https://aaramirez.github.io/sistemas-operativos/05-planificacion.html" target="_blank" rel="noopener">Sistemas operativos</a>; el capítulo 5 la lleva al tiempo real.</p></div></section>
+<section><h2>Arduino, MicroPython, ESP-IDF y Zephyr: niveles de abstracción</h2><div class="prose"><p>El mismo parpadeo se puede escribir en capas distintas. Cuanto más arriba, más rápido se escribe y menos se controla.</p><div class="tbl"><table><thead><tr><th>Nivel</th><th>Qué es</th><th>Lenguaje</th><th>Cuándo conviene</th></tr></thead><tbody><tr><td><b>Arduino-ESP32</b></td><td>Biblioteca sencilla (<code>digitalWrite</code>, <code>delay</code>) encima de ESP-IDF</td><td>C++</td><td>Aprender, prototipos; es lo que usa este curso</td></tr><tr><td><b>MicroPython</b></td><td>Intérprete de Python en el chip, con consola interactiva</td><td>Python</td><td>Probar ideas rápido; usa más memoria y es más lento</td></tr><tr><td><b>ESP-IDF</b></td><td>El <i>framework</i> oficial de Espressif: FreeRTOS, controladores y herramientas de configuración</td><td>C (y C++)</td><td>Productos; acceso a todo el chip</td></tr><tr><td><b>Zephyr</b></td><td>Sistema operativo de tiempo real de la Linux Foundation (2016) para cientos de placas</td><td>C</td><td>Productos que deben correr en muchos chips distintos</td></tr></tbody></table></div><p>Los cuatro hacen lo mismo con el pin 2. En Arduino:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">void setup() { pinMode(2, OUTPUT); }</span>
+<span class="ln">void loop()  { digitalWrite(2, HIGH); delay(500); digitalWrite(2, LOW); delay(500); }</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>En MicroPython:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">from machine import Pin</span>
+<span class="ln">import time</span>
+<span class="ln"></span>
+<span class="ln">led = Pin(2, Pin.OUT)</span>
+<span class="ln">while True:</span>
+<span class="ln">    led.value(not led.value())</span>
+<span class="ln">    time.sleep(0.5)</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>En ESP-IDF, donde el programa empieza en <code>app_main</code> y la espera es una tarea de FreeRTOS:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">#include "freertos/FreeRTOS.h"</span>
+<span class="ln">#include "freertos/task.h"</span>
+<span class="ln">#include "driver/gpio.h"</span>
+<span class="ln"></span>
+<span class="ln">void app_main(void) {</span>
+<span class="ln">    gpio_set_direction(GPIO_NUM_2, GPIO_MODE_OUTPUT);</span>
+<span class="ln">    int nivel = 0;</span>
+<span class="ln">    while (1) {</span>
+<span class="ln">        nivel = !nivel;</span>
+<span class="ln">        gpio_set_level(GPIO_NUM_2, nivel);</span>
+<span class="ln">        vTaskDelay(pdMS_TO_TICKS(500));</span>
+<span class="ln">    }</span>
+<span class="ln">}</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Y en Zephyr, donde el LED no se nombra por su pin sino por un alias de una descripción de la placa (el árbol de dispositivos, <i>devicetree</i>):</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">#include &lt;zephyr/kernel.h&gt;</span>
+<span class="ln">#include &lt;zephyr/drivers/gpio.h&gt;</span>
+<span class="ln"></span>
+<span class="ln">static const struct gpio_dt_spec led = GPIO_DT_SPEC_GET(DT_ALIAS(led0), gpios);</span>
+<span class="ln"></span>
+<span class="ln">int main(void) {</span>
+<span class="ln">    gpio_pin_configure_dt(&amp;led, GPIO_OUTPUT_ACTIVE);</span>
+<span class="ln">    while (1) {</span>
+<span class="ln">        gpio_pin_toggle_dt(&amp;led);</span>
+<span class="ln">        k_msleep(500);</span>
+<span class="ln">    }</span>
+<span class="ln">    return 0;</span>
+<span class="ln">}</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Fíjate en lo que cambia y en lo que no: la lógica (invertir, esperar, repetir) es idéntica. Lo que cambia es cuánta máquina ves: Arduino esconde la configuración del pin, ESP-IDF te la entrega, MicroPython la esconde dentro de un intérprete que gasta memoria y ciclos, y Zephyr te obliga a describir el hardware. El curso empieza en Arduino-ESP32 porque se ve en Wokwi sin instalar nada, y a lo largo de los capítulos baja a los registros y sube a FreeRTOS cuando hace falta.</p></div></section>
+<section><h2>El monitor de plantas: el plan del curso y el primer LED que parpadea</h2><div class="prose"><p>El monitor crece una pieza por capítulo, y cada capítulo <b>parte del proyecto del anterior</b>:</p></div><figure class="fig fig-esquema" id="01-diagrama-5"><div class="lienzo"><svg viewBox="0 0 860 420" style="min-width:760px" role="img" aria-label="El plan del curso y el primer montaje. A la izquierda, el circuito del capítulo uno: el pin GPIO 2 del ESP32 pasa por una resistencia de 220 ohmios al ánodo de un LED verde, y el cátodo vuelve a tierra. A la derecha, la lista de los once capítulos con la pieza que cada uno le agrega al monitor de plantas; el primero está resaltado." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="f01d5-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="f01d5-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="f01d5-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="f01d5-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="f01d5-k" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker><marker id="f01d5-l" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--line)"/></marker></defs>
+<text x="20" y="24" class="t t-xs t-b t-m" text-anchor="start">EL MONITOR DE PLANTAS: UNA PIEZA POR CAPÍTULO</text>
+<rect x="20" y="40" width="330" height="360" rx="8" class="caja" style="fill:var(--card);stroke:var(--line);"/>
+<text x="34" y="62" class="t t-s t-b" text-anchor="start">Capítulo 1: el primer montaje</text>
+<rect x="50" y="90" width="90" height="110" rx="8" class="caja" style="fill:var(--accent-soft);stroke:var(--accent);stroke-width:1.6;"/>
+<text x="95" y="112" class="t t-s t-b" text-anchor="middle">ESP32</text>
+<text x="95" y="128" class="t t-xs t-m" text-anchor="middle">DevKitC</text>
+<text x="132" y="168" class="t t-xs t-mono" text-anchor="end">GPIO 2</text>
+<text x="132" y="192" class="t t-xs t-mono" text-anchor="end">GND</text>
+<path d="M140 164L176 164" class="ln" style="stroke:var(--accent);stroke-width:2;"/>
+<path d="M140 188L176 188" class="ln" style="stroke:var(--ink);stroke-width:2;"/>
+<path d="M176 164L184 164L188 156L196 172L204 156L212 172L220 156L224 164L232 164" class="ln" style="stroke:var(--ink);stroke-width:2;fill:none"/>
+<text x="204" y="142" class="t t-s t-b" text-anchor="middle">220 Ω</text>
+<path d="M232 164L262 164" class="ln" style="stroke:var(--accent);stroke-width:2;"/>
+<path d="M262 148L262 180L288 164Z" style="fill:var(--good-soft);stroke:var(--good);stroke-width:2"/>
+<path d="M288 146L288 182" class="ln" style="stroke:var(--good);stroke-width:2.4;"/>
+<path d="M262 164L262 164" class="ln" style="stroke:var(--accent);stroke-width:2;"/>
+<path d="M288 164L316 164" class="ln" style="stroke:var(--ink);stroke-width:2;"/>
+<path d="M316 164L316 188" class="ln" style="stroke:var(--ink);stroke-width:2;"/>
+<path d="M316 188L140 188" class="ln" style="stroke:var(--ink);stroke-width:2;"/>
+<text x="275" y="202" class="t t-s t-b" text-anchor="middle">LED verde</text>
+<text x="262" y="140" class="t t-xs t-mono" text-anchor="middle">A</text>
+<text x="292" y="140" class="t t-xs t-mono" text-anchor="middle">C</text>
+<text x="34" y="240" class="t t-s t-m" text-anchor="start">Con 3,3 V y una caída de unos 2 V en el LED,</text>
+<text x="34" y="257" class="t t-s t-m" text-anchor="start">la corriente es (3,3 − 2) / 220 ≈ 5,9 mA:</text>
+<text x="34" y="274" class="t t-s t-m" text-anchor="start">cabe de sobra en un pin y se ve bien.</text>
+<text x="34" y="312" class="t t-s t-mono" text-anchor="start">Sketch: embebidos/cap01/sketch.ino</text>
+<text x="34" y="329" class="t t-s t-mono" text-anchor="start">Diagrama: embebidos/cap01/diagram.json</text>
+<text x="34" y="366" class="t t-s t-m" text-anchor="start">Hilo del curso: cada capítulo parte</text>
+<text x="34" y="383" class="t t-s t-m" text-anchor="start">del proyecto del anterior.</text>
+<rect x="370" y="40" width="470" height="29" rx="6" class="caja" style="fill:var(--accent-soft);stroke:var(--accent);stroke-width:2;"/>
+<text x="388" y="59" class="t t-s t-b t-mono" text-anchor="middle" style="fill:var(--accent)">1</text>
+<text x="404" y="59" class="t t-s t-b" text-anchor="start">La placa y el primer LED</text>
+<rect x="370" y="73" width="470" height="29" rx="6" class="caja" style="fill:var(--card);stroke:var(--line);stroke-width:1.2;"/>
+<text x="388" y="92" class="t t-s t-b t-mono" text-anchor="middle">2</text>
+<text x="404" y="92" class="t t-s" text-anchor="start">El sensor de humedad (ADC), el botón y el PWM</text>
+<rect x="370" y="106" width="470" height="29" rx="6" class="caja" style="fill:var(--card);stroke:var(--line);stroke-width:1.2;"/>
+<text x="388" y="125" class="t t-s t-b t-mono" text-anchor="middle">3</text>
+<text x="404" y="125" class="t t-s" text-anchor="start">El botón con interrupción y el perro guardián</text>
+<rect x="370" y="139" width="470" height="29" rx="6" class="caja" style="fill:var(--card);stroke:var(--line);stroke-width:1.2;"/>
+<text x="388" y="158" class="t t-s t-b t-mono" text-anchor="middle">4</text>
+<text x="404" y="158" class="t t-s" text-anchor="start">Filtro, calibración y riego con histéresis</text>
+<rect x="370" y="172" width="470" height="29" rx="6" class="caja" style="fill:var(--card);stroke:var(--line);stroke-width:1.2;"/>
+<text x="388" y="191" class="t t-s t-b t-mono" text-anchor="middle">5</text>
+<text x="404" y="191" class="t t-s" text-anchor="start">Tres tareas con un sistema de tiempo real</text>
+<rect x="370" y="205" width="470" height="29" rx="6" class="caja" style="fill:var(--card);stroke:var(--line);stroke-width:1.2;"/>
+<text x="388" y="224" class="t t-s t-b t-mono" text-anchor="middle">6</text>
+<text x="404" y="224" class="t t-s" text-anchor="start">Batería y sueño profundo</text>
+<rect x="370" y="238" width="470" height="29" rx="6" class="caja" style="fill:var(--card);stroke:var(--line);stroke-width:1.2;"/>
+<text x="388" y="257" class="t t-s t-b t-mono" text-anchor="middle">7</text>
+<text x="404" y="257" class="t t-s" text-anchor="start">Temperatura, OLED y tarjeta microSD</text>
+<rect x="370" y="271" width="470" height="29" rx="6" class="caja" style="fill:var(--card);stroke:var(--line);stroke-width:1.2;"/>
+<text x="388" y="290" class="t t-s t-b t-mono" text-anchor="middle">8</text>
+<text x="404" y="290" class="t t-s" text-anchor="start">Publicar por MQTT</text>
+<rect x="370" y="304" width="470" height="29" rx="6" class="caja" style="fill:var(--card);stroke:var(--line);stroke-width:1.2;"/>
+<text x="388" y="323" class="t t-s t-b t-mono" text-anchor="middle">9</text>
+<text x="404" y="323" class="t t-s" text-anchor="start">Panel, sombra y alertas en la nube</text>
+<rect x="370" y="337" width="470" height="29" rx="6" class="caja" style="fill:var(--card);stroke:var(--line);stroke-width:1.2;"/>
+<text x="388" y="356" class="t t-s t-b t-mono" text-anchor="middle">10</text>
+<text x="404" y="356" class="t t-s" text-anchor="start">Seguridad y actualizaciones OTA</text>
+<rect x="370" y="370" width="470" height="29" rx="6" class="caja" style="fill:var(--card);stroke:var(--line);stroke-width:1.2;"/>
+<text x="388" y="389" class="t t-s t-b t-mono" text-anchor="middle">11</text>
+<text x="404" y="389" class="t t-s" text-anchor="start">Prompts para llevarlo a producción</text>
+</svg></div><figcaption><b>El plan del curso y el primer montaje.</b> A la izquierda, el circuito de este capítulo: el GPIO 2 del ESP32 pasa por una resistencia de 220 Ω al LED verde y vuelve a GND. A la derecha, los once capítulos con la pieza que cada uno le agrega al monitor de plantas.</figcaption></figure><div class="prose"><p><b>Por qué 220 Ω.</b> Un LED no limita su propia corriente: sin resistencia, tomaría toda la que el pin pudiera dar y se quemaría, o dañaría el pin. Con una caída típica de unos 2 V en un LED verde (varía con el modelo), la resistencia debe absorber el resto de los 3,3 V del pin: <span class="math">R = (3{,}3 - 2{,}0)/I</span>. Con 220 Ω, <span class="math">I = 1{,}3 / 220 \approx 5{,}9</span> mA: brilla bien y está muy por debajo de lo que un pin del ESP32 puede entregar (la hoja de datos da 40 mA como valor típico de corriente de salida con la salida a su máxima fuerza; el capítulo <a href="02-entradas-y-salidas.html">2</a> detalla los límites).</p><p><b>El archivo <code>diagram.json</code>.</b> Wokwi describe el circuito en un archivo de texto con las piezas y las conexiones. El de este capítulo, con los mismos identificadores que usará el curso entero:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">{</span>
+<span class="ln">  "version": 1,</span>
+<span class="ln">  "author": "Curso Sistemas embebidos e IoT",</span>
+<span class="ln">  "editor": "wokwi",</span>
+<span class="ln">  "parts": [</span>
+<span class="ln">    { "type": "board-esp32-devkit-c-v4", "id": "esp", "top": 0, "left": 0, "attrs": {} },</span>
+<span class="ln">    { "type": "wokwi-led", "id": "led1", "top": -60, "left": 160, "attrs": { "color": "green" } },</span>
+<span class="ln">    { "type": "wokwi-resistor", "id": "r1", "top": 20, "left": 150, "rotate": 90, "attrs": { "value": "220" } }</span>
+<span class="ln">  ],</span>
+<span class="ln">  "connections": [</span>
+<span class="ln">    [ "esp:TX", "$serialMonitor:RX", "", [] ],</span>
+<span class="ln">    [ "esp:RX", "$serialMonitor:TX", "", [] ],</span>
+<span class="ln">    [ "esp:2", "r1:1", "green", [] ],</span>
+<span class="ln">    [ "r1:2", "led1:A", "green", [] ],</span>
+<span class="ln">    [ "led1:C", "esp:GND.1", "black", [] ]</span>
+<span class="ln">  ],</span>
+<span class="ln">  "dependencies": {}</span>
+<span class="ln">}</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div></div><div class="practica"><div class="practica-title"><span class="tag">En el navegador</span><h3>Abre un proyecto ESP32 en Wokwi, conecta un LED con su resistencia y haz que parpadee</h3></div><p>Necesitas un navegador; no hace falta cuenta ni instalar nada. El curso recomienda guardar una copia local de cada capítulo, porque sin cuenta lo que Wokwi guarda solo se encuentra en ese mismo navegador y equipo.</p><ol class="steps"><li><span>Abre <a href="https://wokwi.com/projects/new/esp32" target="_blank" rel="noopener">wokwi.com/projects/new/esp32</a>. El proyecto nuevo trae un ESP32 y un programa de ejemplo.</span></li><li><span>En la pestaña <code>diagram.json</code>, reemplaza el contenido por el del apartado anterior. El LED y la resistencia aparecen conectados al pin 2.</span></li><li><span>En la pestaña <code>sketch.ino</code>, reemplaza el contenido por este programa y presiona el botón verde de iniciar:</span></li></ol><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">// embebidos/cap01/sketch.ino: el monitor de plantas, capítulo 1</span>
+<span class="ln">const int LED = 2;                       // LED de estado, con resistencia de 220 ohm</span>
+<span class="ln"></span>
+<span class="ln">void setup() {</span>
+<span class="ln">  Serial.begin(115200);</span>
+<span class="ln">  pinMode(LED, OUTPUT);</span>
+<span class="ln">  Serial.println("Monitor de plantas: capitulo 1");</span>
+<span class="ln">  Serial.printf("Chip: %s, %u nucleo(s) a %lu MHz\n", ESP.getChipModel(), (unsigned)ESP.getChipCores(), (unsigned long)ESP.getCpuFreqMHz());</span>
+<span class="ln">  Serial.printf("Flash del chip: %lu bytes\n", (unsigned long)ESP.getFlashChipSize());</span>
+<span class="ln">  Serial.printf("Tamano del programa: %lu bytes\n", (unsigned long)ESP.getSketchSize());</span>
+<span class="ln">  Serial.printf("Monticulo: %lu bytes en total, %lu libres\n", (unsigned long)ESP.getHeapSize(), (unsigned long)ESP.getFreeHeap());</span>
+<span class="ln">}</span>
+<span class="ln"></span>
+<span class="ln">void loop() {</span>
+<span class="ln">  digitalWrite(LED, HIGH);</span>
+<span class="ln">  delay(500);</span>
+<span class="ln">  digitalWrite(LED, LOW);</span>
+<span class="ln">  delay(500);</span>
+<span class="ln">}</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><ol class="steps" start="4" style="counter-reset:st 3"><li><span>Crea la carpeta del curso y guarda ahí una copia de los dos archivos:</span></li></ol><div class="cmds"><div class="cmd-tabs" role="tablist" aria-label="Sistema operativo"><button type="button" role="tab" data-so="win">Windows</button><button type="button" role="tab" data-so="mac linux">macOS y Linux</button></div><div class="cmd-panel" role="tabpanel" data-so="win"><p class="cmd-nota">Windows (PowerShell)</p><div class="cmd-l"><code>New-Item -ItemType Directory -Force -Path "$HOME\embebidos\cap01"</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="mac linux"><div class="cmd-l"><code>mkdir -p ~/embebidos/cap01</code><button type="button" class="copiar">Copiar</button></div></div></div><ol class="steps" start="5" style="counter-reset:st 4"><li><span>Cambia <code>delay(500)</code> por <code>delay(100)</code>, vuelve a ejecutar y observa el LED. Después deja <code>delay(500)</code>.</span></li></ol><p><b>Qué observar:</b> el LED verde parpadea una vez por segundo (500 ms encendido y 500 ms apagado). La consola serie (a 115200 baudios) imprime el modelo del chip, sus núcleos y su frecuencia, el tamaño de la flash, el <b>tamaño del programa</b> (unos cientos de miles de bytes, una fracción de los 1.310.720 bytes de la partición de la aplicación con la tabla predeterminada de Arduino-ESP32) y el montículo (total y libre). Anota esos números: el valor exacto depende de la versión del núcleo Arduino-ESP32 que use el simulador. Con <code>delay(100)</code> el periodo baja a 200 ms y la frecuencia sube a 5 Hz.</p></div><div class="ml"><b>En la práctica</b><p><b>Dónde vive esto hoy.</b> El router de una casa y el decodificador de televisión llevan un microprocesador con Linux (la primera columna de la tabla); el sensor de la puerta del garaje, el control de la lavadora o el módulo que lee el medidor de energía, un microcontrolador (la segunda). En el ecosistema de IoT lo normal es mezclar: sensores con microcontroladores que hablan con una pasarela con Linux que habla con la nube. Para ver cómo un operador de telecomunicaciones pone su propio equipo en la casa del cliente, mira <a href="https://aaramirez.github.io/telco/" target="_blank" rel="noopener">Cómo funciona un telco</a>.</p></div></section>
+<section><h2>La idea clave</h2><div class="prose"><p>Un sistema embebido es un computador dedicado, metido dentro de un producto, y su diseño empieza por las restricciones: costo, energía, tamaño y tiempo. El microcontrolador pone la CPU, la memoria y los periféricos en un chip, y sus direcciones forman un solo mapa donde unas son memoria y otras, ventanillas de periféricos. El código se compila de forma cruzada en una laptop, se enlaza según ese mapa y se graba en la flash como <i>firmware</i>. En lo más sencillo, lo ejecuta un bucle que no termina, y todo lo que haga ese bucle debe caber en los kilobytes, los miliamperios y los milisegundos del presupuesto. Un sistema embebido se diseña desde sus restricciones: cada byte, cada miliamperio y cada milisegundo cuentan.</p></div></section>
+<section><h2>Pruébate</h2><div class="quiz"><h3>Pruébate</h3><details><summary>¿Por qué un microcontrolador puede arrancar en milisegundos, y un computador de escritorio tarda segundos?</summary><p>El microcontrolador ya tiene su programa en la flash del propio chip y no necesita cargar un sistema operativo desde un disco a una RAM externa: la ROM salta al cargador y este a la aplicación.</p></details><details><summary>En un programa para el ESP32, ¿dónde viven <code>int contador = 5;</code>, <code>int tabla[100];</code> y <code>const char *msg = "riego";</code>?</summary><p><code>contador</code> va en <code>.data</code> (su valor inicial se guarda en la flash y se copia a la RAM al arrancar); <code>tabla</code> va en <code>.bss</code> (400 bytes de RAM que el arranque pone en cero) y la cadena <code>"riego"</code> va en <code>.rodata</code>, en la flash.</p></details><details><summary>Una pila de botón guarda 225 mAh y el dispositivo gasta 0,05 mA en promedio. ¿Cuánto dura, sin contar la autodescarga?</summary><p>225 / 0,05 = 4.500 horas, es decir, 187,5 días: unos seis meses.</p></details><details><summary>Con un bucle que lee el botón y luego hace <code>delay(500)</code>, ¿cuánto puede tardar el sistema en atender una pulsación?</summary><p>Casi 500 ms en el peor caso: si el botón se presiona justo después de leerlo, la siguiente lectura es 500 ms después.</p></details><details><summary>¿Por qué se llama «cruzada» a la compilación del ESP32?</summary><p>Porque el compilador corre en un procesador (el de tu laptop) y genera código para otro distinto (el Xtensa del chip).</p></details><details><summary>Un LED verde cae 2 V y se conecta a un pin de 3,3 V con una resistencia de 330 Ω. ¿Qué corriente pasa?</summary><p>(3,3 − 2,0) / 330 = 3,9 mA: más tenue que con 220 Ω (5,9 mA), pero suficiente para verse.</p></details></div></section>
+<section><h2>Para investigar</h2><div class="investiga"><h3>Para investigar</h3><p class="hint">Estas preguntas no se responden en el capítulo: búscalas por tu cuenta.</p><ol><li>¿Para qué sirve el cristal de cuarzo o el oscilador que acompaña a todo microcontrolador, y de dónde sale el reloj de 240 MHz si el cristal de la placa suele ser de 40 MHz?<small>Pista: busca «PLL phase-locked loop microcontroller clock».</small></li><li>¿Qué hace el chip USB-serie (CP2102, CH340) que traen las placas de desarrollo y cómo sabe la herramienta de grabación cuándo poner al ESP32 en modo de descarga?<small>Pista: busca «ESP32 auto program DTR RTS EN GPIO0».</small></li><li>¿Qué diferencia hay entre una arquitectura Harvard y una von Neumann, y por qué en un AVR las constantes ocupan RAM salvo que uses <code>PROGMEM</code>?<small>Pista: busca «Harvard architecture PROGMEM».</small></li><li>¿Cómo funciona una memoria flash NOR y por qué soporta «solo» decenas de miles de ciclos de borrado?<small>Pista: busca «NOR flash erase cycles endurance».</small></li><li>¿Qué pasa si en un <i>linker script</i> dos secciones quedan solapadas en la misma región de memoria, y cómo lo detecta el enlazador?<small>Pista: busca «GNU ld linker script MEMORY SECTIONS».</small></li></ol></div></section>
+<section><h2>Para saber más</h2><div class="vids"><span>Para saber más</span><a class="vid" href="https://ptolemy.berkeley.edu/books/leeseshia/" target="_blank" rel="noopener">Lee y Seshia, <i>Introduction to Embedded Systems: A Cyber-Physical Systems Approach</i> <small>el libro de referencia, gratuito, en inglés</small></a><a class="vid" href="https://www.espressif.com/sites/default/files/documentation/esp32_datasheet_en.pdf" target="_blank" rel="noopener">Hoja de datos del ESP32 (Espressif) <small>memoria, pines y consumo del chip del curso, en inglés</small></a><a class="vid" href="https://docs.espressif.com/projects/esp-idf/en/v5.3/esp32/api-guides/memory-types.html" target="_blank" rel="noopener">ESP-IDF: tipos de memoria <small>IRAM, DRAM, flash y RTC en el ESP32, en inglés</small></a><a class="vid" href="https://docs.wokwi.com/guides/esp32" target="_blank" rel="noopener">Wokwi: guía del simulador de ESP32 <small>qué se simula y qué no, en inglés</small></a><a class="vid" href="https://docs.espressif.com/projects/arduino-esp32/en/latest/" target="_blank" rel="noopener">Documentación de Arduino-ESP32 <small>la biblioteca que usa el curso, en inglés</small></a></div></section>
+<label class="got"><input type="checkbox" id="got"> Lo tengo claro</label>
+<nav class="pager" id="pager" aria-label="Capítulo anterior y siguiente"></nav>
+</main>
+</div>
+<footer><span>Generado, editado y curado por <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">Alexander A. Ramírez M.</a></span><span>El contenido se comparte bajo la licencia <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.es" target="_blank" rel="noopener">CC BY-SA 4.0, Atribución/Reconocimiento-CompartirIgual 4.0 Internacional</a>.</span><span>© 2002–<span data-anio>2026</span> Alexander A. Ramírez M. · <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">LinkedIn</a> · <a href="https://github.com/aaramirez" target="_blank" rel="noopener">GitHub</a></span><script>document.querySelectorAll('[data-anio]').forEach(function (e) { e.textContent = new Date().getFullYear(); });</script></footer>
+</div>
+<script src="assets/lab.js"></script>
+<script>
+(function(){
+  var raiz=document.querySelector('[id="01-lab-1"]');
+  function $(id){return raiz.querySelector('#e1l1-'+id);}
+  function nf(n,d){var s=Math.abs(n).toFixed(d).split('.');s[0]=s[0].replace(/\B(?=(\d{3})+(?!\d))/g,'.');return (n<0?'−':'')+s.join(',');}
+
+  /* Regiones del ESP32 según ESP-IDF (soc.h) y la hoja de datos; el tamaño visible es el de la ventana o el de la memoria. */
+  var REG=[
+    {n:'Constantes en flash (DROM)',a:'0x3F400000 – 0x3F7FFFFF',k:'flash',t:'Ventana de 4 MB por la que la CPU lee, como datos, lo que está en la memoria flash externa. Aquí caen las constantes (const), las tablas y las cadenas de texto: «Hola» no ocupa RAM. Se lee a través de una caché.'},
+    {n:'Periféricos',a:'0x3FF40000 – 0x3FF7FFFF',k:'per',t:'Aquí no hay memoria: cada dirección es un registro de un periférico. La UART0 empieza en 0x3FF40000, el GPIO en 0x3FF44000 y el I2C en 0x3FF53000. Escribir en 0x3FF44008 sube pines: el capítulo 2 lo hace. Ocupa direcciones, no bytes de RAM.'},
+    {n:'RTC rápida (8 KB)',a:'0x3FF80000 – 0x3FF81FFF',k:'rtc',t:'Memoria que sigue alimentada en el sueño profundo. Una variable marcada con RTC_DATA_ATTR vive aquí y sobrevive a los reinicios por despertar (capítulo 6).'},
+    {n:'SRAM de datos (DRAM)',a:'0x3FFAE000 – 0x3FFFFFFF',k:'ram',t:'La RAM de trabajo: .data, .bss, el montículo (heap) y las pilas de las tareas. Es rápida, pero pequeña: el informe de Arduino-ESP32 suele reservar 327.680 bytes (320 KB) para datos globales y montículo.'},
+    {n:'ROM interna (448 KB en dos bloques)',a:'0x40000000 – 0x4005FFFF (384 KB) y 0x3FF90000 – 0x3FF9FFFF (64 KB)',k:'rom',t:'Grabada en fábrica: el primer código que corre al encender, el modo de descarga por la UART y algunas funciones de biblioteca. No se puede modificar ni borrar.'},
+    {n:'SRAM de instrucciones (IRAM)',a:'0x40080000 – 0x4009FFFF',k:'ram',t:'RAM desde la que se ejecuta código. Las ISR se marcan con IRAM_ATTR para vivir aquí: la flash puede estar ocupada (borrándose o grabándose) y una ISR que esperara a la caché llegaría tarde o fallaría.'},
+    {n:'Código en flash (IROM)',a:'0x400D0000 – 0x403FFFFF',k:'flash',t:'Ventana por la que la CPU ejecuta el .text de tu programa guardado en la flash. La primera vez que se ejecuta una instrucción, una caché la trae de la flash; si no está en la caché, la CPU espera más.'},
+    {n:'RTC lenta (8 KB)',a:'0x50000000 – 0x50001FFF',k:'rtc',t:'Otra memoria que sobrevive al sueño profundo. La usa el coprocesador de ultra bajo consumo (ULP), que puede seguir midiendo mientras la CPU duerme.'}
+  ];
+  var CLS={flash:'var(--accent)',per:'var(--warm)',rtc:'var(--muted)',ram:'var(--good)',rom:'var(--ink)'};
+  var FLASH_MAX=1280,RAM_MAX=320,STATIC_MAX=160; // 160 KB: tope de las variables estáticas del ESP32 clásico; el resto de los 320 KB solo existe como montículo
+  var PRE={'Blink':[260,40,2,20],'Wi-Fi y MQTT':[900,160,18,70],'Cámara y pantalla gráfica':[1250,380,40,110],'Se pasa de la flash':[1380,300,10,40]};
+  var sel=0;
+  function color(n){return getComputedStyle(raiz).getPropertyValue(n).trim();}
+
+  function pintarReg(){
+    var h='';
+    REG.forEach(function(r,i){h+='<li><button type="button" data-i="'+i+'" aria-pressed="false"><i></i><b>'+r.n+'</b><em></em><small>'+r.a+'</small></button></li>';});
+    $('reg').innerHTML=h;marcar();
+  }
+  function marcar(){
+    Array.prototype.forEach.call($('reg').querySelectorAll('button'),function(b){
+      var i=+b.getAttribute('data-i'),on=i===sel,ic=b.querySelector('i');
+      b.setAttribute('aria-pressed',on);ic.style.borderColor=CLS[REG[i].k];ic.style.background=on?CLS[REG[i].k]:'transparent';
+    });
+    var r=REG[sel];
+    $('info').innerHTML='<span><b>'+r.n+'</b> ('+r.a+'). '+r.t+'</span>';
+  }
+  function elegir(e){var b=e.target.closest('button');if(!b)return;var i=+b.getAttribute('data-i');if(i!==sel){sel=i;marcar();}}
+  $('reg').addEventListener('click',elegir);
+  $('reg').addEventListener('mouseover',elegir);
+  $('reg').addEventListener('focusin',elegir);
+
+  function pintarPre(){
+    var h='';Object.keys(PRE).forEach(function(k){h+='<button type="button" data-p="'+k+'">'+k+'</button>';});
+    $('pre').innerHTML=h;
+  }
+  $('pre').addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;var v=PRE[b.getAttribute('data-p')];$('t').value=v[0];$('r').value=v[1];$('d').value=v[2];$('b').value=v[3];actualizar();});
+
+  function seg(w,col,tit){return '<div title="'+tit+'" style="width:'+Math.max(0,w)+'%;background:'+col+'"></div>';}
+  function actualizar(){
+    var t=+$('t').value,r=+$('r').value,d=+$('d').value,b=+$('b').value;
+    $('t-o').textContent=nf(t,0)+' KB';$('r-o').textContent=nf(r,0)+' KB';$('d-o').textContent=nf(d,0)+' KB';$('b-o').textContent=nf(b,0)+' KB';
+    var ac=color('--accent'),wa=color('--warm'),go=color('--good'),mu=color('--muted'),goS=color('--good-soft'),acS=color('--accent-soft');
+    var fl=t+r+d,fp=fl/FLASH_MAX*100,libreF=FLASH_MAX-fl;
+    var ram=d+b,rp=ram/RAM_MAX*100,libreR=RAM_MAX-ram;
+    $('fl').innerHTML=seg(t/FLASH_MAX*100,ac,'.text')+seg(r/FLASH_MAX*100,mu,'.rodata')+seg(d/FLASH_MAX*100,wa,'copia de .data');
+    $('ra').innerHTML=seg(d/RAM_MAX*100,wa,'.data')+seg(b/RAM_MAX*100,ac,'.bss')+seg(Math.max(0,libreR)/RAM_MAX*100,goS,'libre');
+    $('fl-t').textContent='Flash: partición de la aplicación ('+nf(FLASH_MAX,0)+' KB): usa '+nf(Math.min(fl,9999),0)+' KB ('+nf(fp,1)+' %)';
+    $('ra-t').textContent='SRAM de datos ('+nf(RAM_MAX,0)+' KB en total): .data + .bss = '+nf(ram,0)+' KB (tope de lo estático: '+nf(STATIC_MAX,0)+' KB)';
+    $('ley').innerHTML=[[ac,'.text (código)'],[mu,'.rodata (constantes)'],[wa,'.data (y su copia en la flash)'],[ac,'.bss (en la RAM)'],[goS,'libre para montículo y pilas']].map(function(c){return '<span><i style="background:'+c[0]+';border:1px solid var(--line)"></i>'+c[1]+'</span>';}).join('');
+    var m='En la flash van el código, las constantes y los valores iniciales de .data: '+nf(fl,0)+' KB de '+nf(FLASH_MAX,0)+' KB. En la RAM van .data y .bss: '+nf(ram,0)+' KB. Lo estático tiene un tope menor que la SRAM total ('+nf(STATIC_MAX,0)+' KB de los '+nf(RAM_MAX,0)+' KB); el resto solo se puede usar como montículo. ';
+    var ok=true;
+    if(fl>FLASH_MAX){ok=false;m+='<b class="warn">El programa no cabe en la flash por '+nf(fl-FLASH_MAX,0)+' KB: el enlazador se detiene con un error de región desbordada («overflowed»).</b> ';}
+    if(ram>STATIC_MAX){ok=false;m+='<b class="warn">Las variables estáticas no caben en la RAM por '+nf(ram-STATIC_MAX,0)+' KB: el enlazador también se detiene, aunque la SRAM total tenga más espacio.</b> ';}
+    if(ok){
+      m+='Quedan <b>'+nf(libreF,0)+' KB</b> de flash y <b>'+nf(libreR,0)+' KB</b> de RAM para el montículo y las pilas.';
+      if(libreR<40)m+=' <b class="warn">Con tan poca RAM libre, un malloc o una pila grande puede fallar en plena ejecución, y eso el enlazador no lo avisa.</b>';
+      else m+=' <b class="ok">Cabe, con margen.</b>';
+    }
+    $('out').innerHTML='<span>'+m+'</span>';
+  }
+  ['t','r','d','b'].forEach(function(id){$(id).addEventListener('input',actualizar);});
+  pintarPre();pintarReg();actualizar();
+  if(window.MutationObserver)new MutationObserver(function(){marcar();actualizar();}).observe(document.documentElement,{attributes:true});
+  if(window.matchMedia)window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',actualizar);
+})();
+</script>
+<script>
+(function(){
+  var raiz=document.querySelector('[id="01-lab-2"]');
+  function $(id){return raiz.querySelector('#e1l2-'+id);}
+  function nf(n,d){var s=Math.abs(n).toFixed(d).split('.');s[0]=s[0].replace(/\B(?=(\d{3})+(?!\d))/g,'.');return (n<0?'−':'')+s.join(',');}
+  function color(n){return getComputedStyle(raiz).getPropertyValue(n).trim()||'#2a4fd6';}
+
+  var PASOS=[
+    {n:'Código',s:'1. Escribes el código',t:'Tu programa es texto en C++ (el <i>sketch</i>). Dice qué hacer con el pin 2: configurarlo como salida una vez y, para siempre, subirlo, esperar, bajarlo y esperar. Todavía no es algo que el chip entienda.',c:'void setup() { pinMode(2, OUTPUT); }\nvoid loop() {\n  digitalWrite(2, HIGH);  delay(500);\n  digitalWrite(2, LOW);   delay(500);\n}'},
+    {n:'Compilador',s:'2. El compilador cruzado traduce',t:'Corre en tu laptop, pero produce instrucciones para el procesador Xtensa del ESP32, que tu laptop no podría ejecutar. Por cada archivo fuente sale un archivo objeto (.o) con código máquina y huecos para las direcciones que todavía no se conocen.',c:'xtensa-esp32-elf-g++ -c sketch.ino.cpp -o sketch.ino.o\n# (el IDE agrega banderas de optimización y de la placa)'},
+    {n:'Enlazador',s:'3. El enlazador arma el programa',t:'Junta tu objeto con el núcleo Arduino-ESP32, FreeRTOS y los controladores, y rellena los huecos. El script de enlace conoce el mapa de memoria: dice que .text va en la región de código de la flash y que .data y .bss van en la SRAM. Sale el archivo .elf, con los símbolos y las direcciones.',c:'xtensa-esp32-elf-g++ sketch.ino.o libcore.a ... -T esp32.ld -o firmware.elf'},
+    {n:'Imagen',s:'4. esptool genera la imagen',t:'El .elf trae información para depurar que el chip no necesita. La herramienta esptool lo convierte en una imagen binaria (.bin) con una cabecera, los segmentos que el cargador debe copiar a cada dirección y una suma de verificación.',c:'esptool --chip esp32 elf2image firmware.elf\n# versiones anteriores de la herramienta: esptool.py'},
+    {n:'Grabar',s:'5. Se graba en la flash',t:'Por el puerto USB-serie de la placa, el modo de descarga de la ROM recibe la imagen y la escribe en la flash en estos desplazamientos: cargador, tabla de particiones y aplicación. En Wokwi, el simulador carga ese mismo .bin dentro de un ESP32 emulado.',c:'esptool --chip esp32 --port COM3 write_flash 0x1000 bootloader.bin 0x8000 partitions.bin 0x10000 firmware.bin'},
+    {n:'Arranque',s:'6. La placa arranca',t:'Al reiniciar corre la ROM, que carga el cargador (en 0x1000); este lee la tabla de particiones (0x8000) y salta a la aplicación (0x10000). El código de arranque copia los valores iniciales de .data a la RAM, pone en cero .bss, inicia FreeRTOS y llama a setup() una vez.',c:'ROM  ->  cargador @ 0x1000  ->  tabla @ 0x8000  ->  app @ 0x10000\n        copia .data, limpia .bss, FreeRTOS, setup()'},
+    {n:'loop()',s:'7. loop(): el pin cambia',t:'Para siempre, loop() sube y baja el pin. Tras varias capas, digitalWrite escribe un 1 en el bit 2 de un registro: GPIO_OUT_W1TS_REG (poner) o GPIO_OUT_W1TC_REG (limpiar). Mueve el delay y mira el pin y el LED.',c:null}
+  ];
+  var paso=0,corriendo=false,ultimo=0,tsim=0;
+
+  function dibujarSVG(){
+    var ac=color('--accent'),acS=color('--accent-soft'),ink=color('--ink'),mu=color('--muted'),ln=color('--line'),card=color('--card');
+    var h='<defs><marker id="e1l2-fl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="'+mu+'"/></marker></defs>';
+    PASOS.forEach(function(p,i){
+      var x=6+i*98,on=i===paso;
+      h+='<rect x="'+x+'" y="22" width="86" height="62" rx="8" fill="'+(on?acS:card)+'" stroke="'+(on?ac:ln)+'" stroke-width="'+(on?2.4:1.2)+'"/>';
+      h+='<text x="'+(x+43)+'" y="48" text-anchor="middle" font-size="12" font-weight="700" fill="'+ink+'" font-family="sans-serif">'+p.n+'</text>';
+      h+='<text x="'+(x+43)+'" y="68" text-anchor="middle" font-size="10" fill="'+mu+'" font-family="sans-serif">'+['.ino','.o','.elf','.bin','flash','ROM','pin 2'][i]+'</text>';
+      if(i<PASOS.length-1)h+='<path d="M'+(x+88)+' 53L'+(x+96)+' 53" stroke="'+mu+'" stroke-width="1.6" marker-end="url(#e1l2-fl)"/>';
+    });
+    h+='<text x="6" y="108" font-size="11" fill="'+mu+'" font-family="sans-serif">En tu laptop</text><path d="M6 94L292 94" stroke="'+ln+'" stroke-width="2"/>';
+    h+='<text x="400" y="108" font-size="11" fill="'+mu+'" font-family="sans-serif">En la placa (o en el simulador)</text><path d="M400 94L694 94" stroke="'+ln+'" stroke-width="2"/>';
+    $('svg').innerHTML=h;
+  }
+  function botones(){
+    var h='';PASOS.forEach(function(p,i){h+='<button type="button" data-i="'+i+'" aria-pressed="'+(i===paso)+'">'+(i+1)+'</button>';});
+    $('pasos').innerHTML=h;
+  }
+  function estado(){
+    var d=+$('d').value,T=2*d,tt=(tsim*1000)%T,alto=tt<d;
+    return {d:d,T:T,alto:alto,t:tt};
+  }
+  function dibujarPin(){
+    var cv=$('c'),cx=cv.getContext('2d');
+    var ac=color('--accent'),wa=color('--warm'),mu=color('--muted'),ln=color('--line'),card=color('--card'),go=color('--good');
+    var W=cv.width,H=cv.height,m=40,top=18,bot=34;
+    cx.fillStyle=card;cx.fillRect(0,0,W,H);
+    var d=+$('d').value,T=2*d;
+    function X(ms){return m+ms/4000*(W-m-100);}
+    cx.strokeStyle=ln;cx.fillStyle=mu;cx.font='10px sans-serif';cx.lineWidth=1;
+    for(var s=0;s<=4;s++){cx.beginPath();cx.moveTo(X(s*1000),top);cx.lineTo(X(s*1000),H-bot);cx.stroke();cx.fillText(s+' s',X(s*1000)-8,H-18);}
+    cx.fillText('1 (3,3 V)',2,top+8);cx.fillText('0 (GND)',2,H-bot);
+    cx.strokeStyle=ac;cx.lineWidth=2.4;cx.beginPath();
+    var yH=top+10,yL=H-bot-4,t=0,first=true;
+    while(t<4000){var alto=(t%T)<d,y=alto?yH:yL,t2=Math.min(4000,Math.floor(t/T)*T+(alto?d:T));if(first){cx.moveTo(X(t),y);first=false;}else cx.lineTo(X(t),y);cx.lineTo(X(t2),y);t=t2;}
+    cx.stroke();
+    var e=estado(),tc=(tsim*1000)%4000;
+    cx.strokeStyle=wa;cx.lineWidth=1.6;cx.setLineDash([4,3]);cx.beginPath();cx.moveTo(X(tc),top);cx.lineTo(X(tc),H-bot);cx.stroke();cx.setLineDash([]);
+    // LED
+    var lx=W-52,ly=H/2-6;
+    cx.beginPath();cx.arc(lx,ly,16,0,7);cx.fillStyle=e.alto?go:card;cx.fill();cx.strokeStyle=e.alto?go:mu;cx.lineWidth=2;cx.stroke();
+    cx.fillStyle=mu;cx.font='11px sans-serif';cx.textAlign='center';cx.fillText('LED',lx,ly+34);cx.textAlign='start';
+  }
+  function texto(){
+    var p=PASOS[paso];
+    var t='<b>'+p.s+'.</b> '+p.t;
+    if(paso===6){
+      var e=estado(),f=1000/e.T;
+      t+=' Con delay('+nf(e.d,0)+') el pin cambia cada '+nf(e.d,0)+' ms: el periodo es '+nf(e.T,0)+' ms, es decir, '+nf(f,2)+' parpadeos por segundo (frecuencia de '+nf(f,2)+' Hz). Ahora mismo el programa acaba de escribir <b>'+(e.alto?'0x00000004 en GPIO_OUT_W1TS_REG (0x3FF44008): el pin sube':'0x00000004 en GPIO_OUT_W1TC_REG (0x3FF4400C): el pin baja')+'</b>.';
+    }
+    $('out').innerHTML='<span>'+t+'</span>';
+    var c=$('code');if(p.c){c.style.display='block';c.textContent=p.c;}else{c.style.display='none';}
+    $('pin').style.display=paso===6?'block':'none';
+  }
+  function repintar(){
+    dibujarSVG();botones();texto();if(paso===6)dibujarPin();
+    $('prev').disabled=paso===0;$('next').disabled=paso===PASOS.length-1;
+  }
+  function ir(i){paso=Math.max(0,Math.min(PASOS.length-1,i));if(paso!==6)parar();repintar();}
+  function parar(){corriendo=false;$('play').textContent='Iniciar';$('play').setAttribute('aria-pressed','false');}
+  function bucle(a){
+    if(!corriendo)return;
+    if(!ultimo)ultimo=a;
+    tsim+=Math.min(0.1,(a-ultimo)/1000);ultimo=a;
+    texto();dibujarPin();requestAnimationFrame(bucle);
+  }
+  $('pasos').addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;ir(+b.getAttribute('data-i'));});
+  $('prev').addEventListener('click',function(){ir(paso-1);});
+  $('next').addEventListener('click',function(){ir(paso+1);});
+  $('play').addEventListener('click',function(){
+    if(corriendo){parar();return;}
+    if(paso!==6){paso=6;repintar();}
+    corriendo=true;ultimo=0;$('play').textContent='Pausa';$('play').setAttribute('aria-pressed','true');requestAnimationFrame(bucle);
+  });
+  $('reset').addEventListener('click',function(){parar();tsim=0.05;$('d').value=500;$('d-o').textContent='500 ms';paso=0;repintar();});
+  $('d').addEventListener('input',function(){$('d-o').textContent=nf(+$('d').value,0)+' ms';texto();dibujarPin();});
+  tsim=0.05;repintar();
+  if(window.MutationObserver)new MutationObserver(repintar).observe(document.documentElement,{attributes:true});
+  if(window.matchMedia)window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',repintar);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,560 @@
+<!doctype html>
+<html lang="es">
+<head>
+<!-- Google Tag Manager -->
+<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+})(window,document,'script','dataLayer','GTM-KX76XF8R');</script>
+<!-- End Google Tag Manager -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Protocolos de IoT · Sistemas embebidos e IoT · Sistemas embebidos e IoT</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="Computadores pequeños que miden y actúan sobre el mundo: microcontroladores, entradas y salidas, interrupciones, tiempo real, sensores, energía, los buses I2C y SPI, MQTT y LoRa, seguridad y actualizaciones remotas, de la placa a la nube.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;600&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400;1,8..60,600&display=swap">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<!-- Google Tag Manager (noscript) -->
+<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-KX76XF8R"
+height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+<!-- End Google Tag Manager (noscript) -->
+<div class="wrap" data-page="protocolos-de-iot">
+<header class="topbar"><a class="brand" href="index.html">Sistemas embebidos e <b>IoT</b></a><span class="eyebrow">Curso visual e interactivo · Computación</span><a class="al-sitio" href="https://aaramirez.github.io/">← Todos los cursos</a></header>
+<div class="layout">
+<nav class="toc" id="toc" aria-label="Ruta de aprendizaje"></nav>
+<main>
+<header class="page-head"><span class="num">CAPÍTULO 08 DE 11</span><h1>Protocolos de IoT: MQTT, CoAP, BLE y LoRa</h1><p class="lede">El monitor de plantas ya mide, guarda y dibuja en su pantalla, pero sigue siendo una isla. Este capítulo le pone voz hacia afuera: por qué HTTP no siempre conviene en un aparato de pila, cómo MQTT lo resuelve con un intermediario (el broker), con temas, comodines, tres niveles de garantía, mensajes retenidos y una última voluntad, y qué lugar ocupan CoAP, BLE, LoRaWAN, NB-IoT, LTE-M, Zigbee, Thread y Matter. Termina con un criterio para elegir y con el monitor publicando su telemetría en un broker público, que tú escuchas desde la terminal.</p></header>
+<p class="aviso-curado" role="note">El material de Computación está en proceso de curado: puede tener errores.</p>
+<section><div class="prose"><p>El hilo del curso: en el <a href="07-buses-de-la-placa.html">capítulo 7</a> el monitor aprendió a hablar con tres chips a pocos centímetros. Ahora le toca hablar con el mundo, y el problema cambia de escala: ya no son dos hilos entre pastillas sino una radio, una red que se cae, un servidor que no controlas y una pila que no puede gastarse en cortesías.</p></div></section>
+<section><h2>Por qué HTTP no siempre conviene</h2><div class="analogia"><b>Imagínalo así</b><p>Imagina que cada vez que quieres decirle a un vecino «la planta tiene sed» tuvieras que llamar a su puerta, presentarte con nombre y apellido, esperar a que abra, dar el mensaje, esperar que te diga «recibido» y despedirte formalmente. El protocolo de la web funciona así: cada petición lleva su carta de presentación (los encabezados) y espera una respuesta. Otro protocolo, pensado para aparatos, es dejar una nota en un tablón compartido, de un renglón, que quien esté interesado lee cuando pasa por ahí.</p></div><div class="prose"><p><b>HTTP</b> (<i>HyperText Transfer Protocol</i>, protocolo de transferencia de hipertexto) funciona muy bien para la web: el navegador pide, el servidor responde, y cada petición es independiente. Para un dispositivo de pila tiene tres costos. <b>Encabezados pesados</b>: una petición <b>POST</b> (enviar datos) mínima con el <b>JSON</b> (<i>JavaScript Object Notation</i>, notación de objetos de JavaScript: texto con pares nombre-valor) de la telemetría ocupa unos 108 bytes de encabezados más los 73 de la carga, 181 bytes, frente a los 115 de un mensaje de <b>MQTT</b> (<i>Message Queuing Telemetry Transport</i>, transporte de mensajes en cola para telemetría) con la misma carga (lo dibuja la figura de abajo). <b>Conexión por petición</b>: cada POST abre (o reutiliza, si el servidor lo permite) una conexión <b>TCP</b> (<i>Transmission Control Protocol</i>, protocolo de control de transmisión; ver <a href="https://aaramirez.github.io/redes-de-computadoras/08-tcp.html" target="_blank" rel="noopener">Redes, capítulo 8</a>), con su saludo de tres pasos, y cada milisegundo con la radio encendida cuesta energía (el <a href="06-consumo-de-energia.html">capítulo 6</a> la cuenta). <b>Dirección única</b>: el cliente pide, el servidor responde; para que el servidor le <b>avise</b> algo al dispositivo, el dispositivo debe preguntar cada tanto (<i>polling</i>) o mantener una conexión abierta.</p><p>El otro problema es de <b>acoplamiento</b>. Con HTTP, el monitor tiene que conocer la dirección de cada sistema que quiere sus datos: el panel, la base de datos, la aplicación del teléfono. Si mañana agregas uno, hay que reprogramar el monitor. El <b>IoT</b> (<i>Internet of Things</i>, Internet de las cosas) necesita lo contrario: que el dispositivo diga lo que sabe <b>una sola vez</b> y que quien lo necesite lo tome.</p></div><figure class="fig fig-comparacion" id="08-diagrama-4"><div class="lienzo"><svg viewBox="0 0 900 380" style="min-width:860px" role="img" aria-label="Tamaño de un mensaje de telemetría con MQTT y con HTTP. Con MQTT, el PUBLISH de QoS 0 con el tema de 38 bytes y una carga JSON de 73 bytes mide 115 bytes: 2 de encabezado fijo, 2 de longitud del tema, 38 de tema y 73 de carga. Con HTTP, una petición POST mínima suma 108 bytes de encabezados y los mismos 73 de carga, 181 bytes, y además cada petición abre o reutiliza una conexión TCP y pide respuesta. La conexión MQTT se hace una vez, con un CONNECT de 81 bytes, y se mantiene con PINGREQ de 2 bytes." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="f08d4-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="f08d4-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="f08d4-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="f08d4-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="f08d4-i" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker></defs>
+<text x="450" y="24" class="t t-xs t-b t-m" text-anchor="middle">UN MENSAJE DE TELEMETRÍA: MQTT FRENTE A HTTP</text>
+<text x="30" y="92" class="t t-s t-b" text-anchor="start">MQTT QoS 0</text>
+<rect x="190" y="70" width="7.2" height="36" rx="3" class="caja" style="fill:card;stroke:var(--muted)"/>
+<rect x="197.2" y="70" width="7.2" height="36" rx="3" class="caja" style="fill:card;stroke:var(--muted)"/>
+<rect x="204.4" y="70" width="136.8" height="36" rx="3" class="caja" style="fill:var(--accent-soft);stroke:var(--accent)"/>
+<text x="272.8" y="92" class="t t-xs t-b" text-anchor="middle">tema 38</text>
+<rect x="341.2" y="70" width="262.8" height="36" rx="3" class="caja" style="fill:var(--good-soft);stroke:var(--good)"/>
+<text x="472.6" y="92" class="t t-xs t-b" text-anchor="middle">JSON 73</text>
+<text x="614" y="92" class="t t-s t-b t-mono" text-anchor="start">115 B</text>
+<text x="30" y="152" class="t t-s t-b" text-anchor="start">HTTP POST</text>
+<rect x="190" y="130" width="388.8" height="36" rx="3" class="caja" style="fill:var(--warm-soft);stroke:var(--warm)"/>
+<text x="384.4" y="152" class="t t-xs t-b" text-anchor="middle">encabezados HTTP 108</text>
+<rect x="578.8" y="130" width="262.8" height="36" rx="3" class="caja" style="fill:var(--good-soft);stroke:var(--good)"/>
+<text x="710.2" y="152" class="t t-xs t-b" text-anchor="middle">JSON 73</text>
+<text x="851.6" y="152" class="t t-s t-b t-mono" text-anchor="start">181 B</text>
+<text x="190" y="215" class="t t-xs t-m" text-anchor="start">Carga útil en los dos casos: el JSON {"humedad": 42, "temp": 23.5, "luz": 61, "bateria": 3.92, "bomba": false}</text>
+<rect x="30" y="240" width="840" height="112" rx="8" class="caja" style="fill:card;stroke:var(--line)"/>
+<text x="48" y="268" class="t t-xs t-mono" text-anchor="start">CONNECT con última voluntad: 81 B, una vez por sesión</text>
+<text x="48" y="294" class="t t-xs t-mono" text-anchor="start">CONNACK 4 B · SUBSCRIBE a un tema 45 B · SUBACK 5 B</text>
+<text x="48" y="320" class="t t-xs t-mono" text-anchor="start">PUBLISH QoS 1: 117 B + PUBACK 4 B · PINGREQ/PINGRESP 2 B + 2 B</text>
+<text x="48" y="346" class="t t-xs t-mono" text-anchor="start">HTTP: además, abrir o reutilizar TCP y recibir una respuesta con sus encabezados</text>
+</svg></div><figcaption><b>Un mensaje de telemetría: MQTT frente a HTTP.</b> La misma carga JSON de 73 bytes. En MQTT el mensaje PUBLISH (publicar) de QoS (<i>Quality of Service</i>, calidad de servicio) 0, el nivel sin confirmación, suma 2 bytes de encabezado fijo, 2 de longitud del tema, 38 del tema y 73 de carga: 115 bytes. En HTTP, una petición POST mínima añade unos 108 bytes de encabezados, 181 en total, y además necesita abrir o reutilizar una conexión TCP y esperar una respuesta. En MQTT la conexión se abre una vez (CONNECT, conectar, 81 bytes con última voluntad) y se mantiene con latidos de 2 bytes.</figcaption></figure></section>
+<section><h2>MQTT: broker, temas, comodines, QoS, retenidos y última voluntad</h2><div class="prose"><p><b>MQTT</b> nació en 1999 en IBM para vigilar oleoductos por satélite, una situación con ancho de banda caro y enlaces inestables, y es hoy un estándar abierto de <b>OASIS</b> (<i>Organization for the Advancement of Structured Information Standards</i>, organización para el avance de estándares de información estructurada) y de la <b>ISO</b> (<i>International Organization for Standardization</i>, Organización Internacional de Normalización). Se sostiene sobre una conexión TCP (por el puerto 1883, o el 8883 con <b>TLS</b>, <i>Transport Layer Security</i>, seguridad de la capa de transporte) que el cliente abre una vez y <b>mantiene</b>. Tiene tres piezas.</p><p><b>El <i>broker</b></i> (<i>broker</i>, intermediario; literalmente «corredor») es un servidor que recibe mensajes y los reparte. Los clientes no se hablan entre sí: cada uno solo conoce al <i>broker</i>. <b>Publicar</b> (<i>publish</i>) es mandarle un mensaje con un <b>tema</b> (<i>topic</i>); <b>suscribirse</b> (<i>subscribe</i>) es pedirle «mándame todo lo que llegue a este tema». Quien publica no sabe quién escucha, y quien escucha no sabe quién publicó.</p></div><figure class="fig fig-arquitectura" id="08-diagrama-1"><div class="lienzo"><svg viewBox="0 0 900 360" style="min-width:860px" role="img" aria-label="Publicar y suscribir con un broker. A la izquierda el monitor de plantas publica en el tema curso-iot/abc123/monitor-01/telemetria. En el centro el broker recibe el mensaje y lo reparte. A la derecha tres suscriptores: el panel de Node-RED, un registro en una base de datos y el teléfono de quien cuida la planta, cada uno suscrito con su propio filtro. El monitor no conoce a nadie de la derecha y ninguno de ellos conoce al monitor." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="f08d1-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="f08d1-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="f08d1-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="f08d1-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="f08d1-i" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker></defs>
+<text x="450" y="24" class="t t-xs t-b t-m" text-anchor="middle">PUBLICAR Y SUSCRIBIR: EL BROKER DESACOPLA</text>
+<rect x="30" y="130" width="190" height="90" rx="8" class="caja" style="fill:var(--accent-soft);stroke:var(--accent)"/>
+<text x="125" y="171" class="t t-s t-b" text-anchor="middle">Monitor de plantas</text>
+<text x="125" y="188" class="t t-xs t-m" text-anchor="middle">publicador (ESP32)</text>
+<rect x="350" y="110" width="200" height="130" rx="8" class="caja" style="fill:var(--good-soft);stroke:var(--good)"/>
+<text x="450" y="171" class="t t-s t-b" text-anchor="middle">Broker</text>
+<text x="450" y="188" class="t t-xs t-m" text-anchor="middle">reparte según el tema</text>
+<rect x="690" y="50" width="190" height="70" rx="8" class="caja" style="fill:card;stroke:var(--muted)"/>
+<text x="785" y="81" class="t t-s t-b" text-anchor="middle">Panel de Node-RED</text>
+<text x="785" y="98" class="t t-xs t-m" text-anchor="middle">filtro: .../monitor-01/#</text>
+<path d="M550 175L690 85" class="ln" style="stroke:var(--good);stroke-width:1.8" marker-end="url(#f08d1-g)"/>
+<rect x="690" y="150" width="190" height="70" rx="8" class="caja" style="fill:card;stroke:var(--muted)"/>
+<text x="785" y="181" class="t t-s t-b" text-anchor="middle">Base de datos</text>
+<text x="785" y="198" class="t t-xs t-m" text-anchor="middle">filtro: curso-iot/+/+/telemetria</text>
+<path d="M550 175L690 185" class="ln" style="stroke:var(--good);stroke-width:1.8" marker-end="url(#f08d1-g)"/>
+<rect x="690" y="250" width="190" height="70" rx="8" class="caja" style="fill:card;stroke:var(--muted)"/>
+<text x="785" y="281" class="t t-s t-b" text-anchor="middle">Teléfono del cuidador</text>
+<text x="785" y="298" class="t t-xs t-m" text-anchor="middle">filtro: .../monitor-01/estado</text>
+<path d="M550 175L690 285" class="ln" style="stroke:var(--good);stroke-width:1.8" marker-end="url(#f08d1-g)"/>
+<path d="M220 175L350 175" class="ln" style="stroke:var(--accent);stroke-width:2.4" marker-end="url(#f08d1-a)"/>
+<text x="285" y="160" class="t t-xs t-b t-mono" text-anchor="middle">PUBLISH</text>
+<text x="285" y="196" class="t t-xs t-m" text-anchor="middle">tema + carga</text>
+<text x="620" y="340" class="t t-xs t-m" text-anchor="middle">suscriptores</text>
+<text x="30" y="340" class="t t-xs t-m" text-anchor="start">El monitor no sabe quién escucha; los suscriptores no saben quién publicó.</text>
+</svg></div><figcaption><b>Publicar y suscribir con un <i>broker</i>.</b> El monitor de plantas publica un mensaje en <code>curso-iot/abc123/monitor-01/telemetria</code>. El <i>broker</i> lo entrega a cada suscriptor cuyo filtro coincide: el panel de Node-RED, una base de datos y el teléfono de quien cuida la planta, cada uno con su propio filtro. El monitor no conoce a ninguno y ninguno conoce al monitor.</figcaption></figure><div class="prose"><p><b>Los temas</b> son cadenas jerárquicas separadas por «/», como carpetas: <code>curso-iot/abc123/monitor-01/telemetria</code>. El curso usa un árbol fijo, con un sufijo de seis letras que cada lector elige (aquí <code>abc123</code>) para no chocar con otros que usan el mismo <i>broker</i> público:</p><div class="tbl"><table><thead><tr><th>Tema</th><th>Qué lleva</th><th>Retenido</th></tr></thead><tbody><tr><td><code>curso-iot/&lt;sufijo&gt;/monitor-01/telemetria</code></td><td>las lecturas, en JSON</td><td>no</td></tr><tr><td><code>…/monitor-01/estado</code></td><td><code>en linea</code> o <code>desconectado</code></td><td>sí</td></tr><tr><td><code>…/monitor-01/comando</code></td><td>la nube le manda <code>{"regar": 30}</code> (segundos)</td><td>no</td></tr><tr><td><code>…/monitor-01/deseado</code> y <code>…/reportado</code></td><td>la sombra del capítulo 9</td><td>sí</td></tr></tbody></table></div><p>La telemetría es un JSON corto con las cinco magnitudes del monitor:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">{"humedad": 42, "temp": 23.5, "luz": 61, "bateria": 3.92, "bomba": false}</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Al suscribirse se usa un <b>filtro</b>, que puede llevar dos <b>comodines</b> (<i>wildcards</i>): <b><code>+</code></b> reemplaza exactamente <b>un nivel</b>, y <b><code>#</code></b> reemplaza <b>todos los niveles restantes</b> y solo puede ir al final. Con la figura:</p></div><figure class="fig fig-arquitectura" id="08-diagrama-2"><div class="lienzo"><svg viewBox="0 0 900 400" style="min-width:860px" role="img" aria-label="Árbol de temas del curso. La raíz curso-iot tiene un nivel con el sufijo del alumno, abc123, y debajo el dispositivo monitor-01. De monitor-01 cuelgan cinco temas: telemetria, estado, comando, deseado y reportado. Tres filtros con comodines: el signo más reemplaza un nivel y selecciona la telemetría de todos los dispositivos de un alumno; la almohadilla reemplaza todos los niveles restantes y selecciona todo lo de monitor-01; un filtro sin comodín selecciona un solo tema." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="f08d2-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="f08d2-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="f08d2-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="f08d2-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="f08d2-i" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker></defs>
+<text x="450" y="24" class="t t-xs t-b t-m" text-anchor="middle">EL ÁRBOL DE TEMAS Y LOS COMODINES + Y #</text>
+<rect x="30" y="150" width="130" height="32" rx="16" class="caja" style="fill:var(--accent-soft);stroke:var(--accent)"/>
+<text x="95" y="171" class="t t-xs t-b t-mono" text-anchor="middle">curso-iot</text>
+<rect x="215" y="150" width="130" height="32" rx="16" class="caja" style="fill:card;stroke:var(--muted)"/>
+<text x="280" y="171" class="t t-xs t-b t-mono" text-anchor="middle">abc123</text>
+<rect x="400" y="150" width="130" height="32" rx="16" class="caja" style="fill:card;stroke:var(--muted)"/>
+<text x="465" y="171" class="t t-xs t-b t-mono" text-anchor="middle">monitor-01</text>
+<path d="M160 166L215 166" class="ln" style="stroke:var(--muted);stroke-width:1.5"/>
+<path d="M345 166L400 166" class="ln" style="stroke:var(--muted);stroke-width:1.5"/>
+<rect x="620" y="56" width="140" height="32" rx="16" class="caja" style="fill:var(--good-soft);stroke:var(--good)"/>
+<text x="690" y="77" class="t t-xs t-b t-mono" text-anchor="middle">telemetria</text>
+<path d="M530 166C575 166 575 72 620 72" class="ln" style="stroke:var(--muted);stroke-width:1.4;fill:none"/>
+<rect x="620" y="100" width="140" height="32" rx="16" class="caja" style="fill:var(--good-soft);stroke:var(--good)"/>
+<text x="690" y="121" class="t t-xs t-b t-mono" text-anchor="middle">estado</text>
+<path d="M530 166C575 166 575 116 620 116" class="ln" style="stroke:var(--muted);stroke-width:1.4;fill:none"/>
+<rect x="620" y="144" width="140" height="32" rx="16" class="caja" style="fill:card;stroke:var(--muted)"/>
+<text x="690" y="165" class="t t-xs t-b t-mono" text-anchor="middle">comando</text>
+<path d="M530 166C575 166 575 160 620 160" class="ln" style="stroke:var(--muted);stroke-width:1.4;fill:none"/>
+<rect x="620" y="188" width="140" height="32" rx="16" class="caja" style="fill:card;stroke:var(--muted)"/>
+<text x="690" y="209" class="t t-xs t-b t-mono" text-anchor="middle">deseado</text>
+<path d="M530 166C575 166 575 204 620 204" class="ln" style="stroke:var(--muted);stroke-width:1.4;fill:none"/>
+<rect x="620" y="232" width="140" height="32" rx="16" class="caja" style="fill:card;stroke:var(--muted)"/>
+<text x="690" y="253" class="t t-xs t-b t-mono" text-anchor="middle">reportado</text>
+<path d="M530 166C575 166 575 248 620 248" class="ln" style="stroke:var(--muted);stroke-width:1.4;fill:none"/>
+<text x="215" y="215" class="t t-xs t-m" text-anchor="start">sufijo del alumno</text>
+<text x="400" y="215" class="t t-xs t-m" text-anchor="start">un dispositivo</text>
+<rect x="30" y="270" width="840" height="108" rx="8" class="caja" style="fill:card;stroke:var(--line)"/>
+<text x="46" y="298" class="t t-xs t-b t-mono" text-anchor="start">curso-iot/abc123/monitor-01/telemetria</text>
+<text x="400" y="298" class="t t-xs t-m" text-anchor="start">un solo tema</text>
+<text x="46" y="326" class="t t-xs t-b t-mono" text-anchor="start">curso-iot/abc123/+/telemetria</text>
+<text x="400" y="326" class="t t-xs t-m" text-anchor="start">+ reemplaza un nivel: la telemetría de todos tus dispositivos</text>
+<text x="46" y="354" class="t t-xs t-b t-mono" text-anchor="start">curso-iot/abc123/monitor-01/#</text>
+<text x="400" y="354" class="t t-xs t-m" text-anchor="start"># reemplaza el resto: los cinco temas del monitor</text>
+</svg></div><figcaption><b>El árbol de temas y los comodines.</b> Del tema raíz <code>curso-iot</code> cuelga el sufijo del lector, luego el dispositivo y de él, los cinco temas del monitor. Tres filtros: uno exacto, uno con <code>+</code> que reemplaza el nombre del dispositivo (la telemetría de todos tus dispositivos) y uno con <code>#</code> que recoge los cinco temas de <code>monitor-01</code>.</figcaption></figure><div class="prose"><p>Los comodines solo valen al <b>suscribirse</b>; al publicar se escribe un tema completo. Y los temas que empiezan con <code>$</code> (como <code>$SYS/#</code>) los reserva el <i>broker</i> para sus propias estadísticas, y no los reparten los filtros que empiezan con comodín.</p><h3>Calidad de servicio (QoS)</h3><p>TCP garantiza que los bytes llegan, pero no que <b>el mensaje</b> llegó si la conexión se cae a medio camino. MQTT agrega tres niveles de promesa, que se eligen por mensaje:</p><ul><li><b>QoS 0, «a lo sumo una vez»</b> (<i>fire and forget</i>): un solo PUBLISH, sin confirmación. Si la red falla, se pierde. Es lo adecuado para una lectura que se repite cada pocos segundos.</li><li><b>QoS 1, «al menos una vez»</b>: el receptor responde con <b>PUBACK</b> (<i>publish acknowledgement</i>, confirmación de publicación); si el emisor no lo recibe, reenvía con la marca <b>DUP</b> (<i>duplicate</i>, duplicado). Puede llegar <b>duplicado</b>, y el que procesa debe tolerarlo (una lectura de humedad duplicada no hace daño; «regar 30 s» duplicado, sí; el capítulo 9 vuelve a esto).</li><li><b>QoS 2, «exactamente una vez»</b>: un intercambio de cuatro mensajes (PUBLISH; PUBREC, <i>received</i>, recibido; PUBREL, <i>release</i>, liberar; y PUBCOMP, <i>complete</i>, completo). Es el más lento y se reserva para lo que no tolera ni pérdida ni duplicado.</li></ul></div><figure class="fig fig-flujo" id="08-diagrama-3"><div class="lienzo"><svg viewBox="0 0 900 420" style="min-width:860px" role="img" aria-label="Los tres niveles de calidad de servicio de MQTT. QoS 0: un solo mensaje PUBLISH, sin confirmación, a lo sumo una vez. QoS 1: PUBLISH y PUBACK; si el PUBACK no llega el emisor reenvía con la marca de duplicado, por lo que puede llegar más de una vez. QoS 2: cuatro mensajes, PUBLISH, PUBREC, PUBREL y PUBCOMP, que garantizan exactamente una vez." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="f08d3-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="f08d3-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="f08d3-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="f08d3-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="f08d3-i" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker></defs>
+<text x="450" y="24" class="t t-xs t-b t-m" text-anchor="middle">TRES NIVELES DE CALIDAD DE SERVICIO (QoS)</text>
+<text x="150" y="56" class="t t-s t-b" text-anchor="middle">QoS 0</text>
+<text x="150" y="74" class="t t-xs t-m" text-anchor="middle">a lo sumo una vez</text>
+<rect x="44" y="88" width="72" height="26" rx="6" class="caja" style="fill:var(--accent-soft);stroke:var(--accent)"/>
+<text x="80" y="105" class="t t-xs t-b" text-anchor="middle">emisor</text>
+<rect x="184" y="88" width="72" height="26" rx="6" class="caja" style="fill:var(--good-soft);stroke:var(--good)"/>
+<text x="220" y="105" class="t t-xs t-b" text-anchor="middle">receptor</text>
+<path d="M80 114L80 330" class="ln" style="stroke:var(--line);stroke-width:1.2" stroke-dasharray="4 4"/>
+<path d="M220 114L220 330" class="ln" style="stroke:var(--line);stroke-width:1.2" stroke-dasharray="4 4"/>
+<path d="M80 150L220 150" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f08d3-a)"/>
+<text x="150" y="144" class="t t-xs t-b t-mono" text-anchor="middle">PUBLISH</text>
+<text x="150" y="350" class="t t-xs t-b" text-anchor="middle">1 mensaje</text>
+<text x="450" y="56" class="t t-s t-b" text-anchor="middle">QoS 1</text>
+<text x="450" y="74" class="t t-xs t-m" text-anchor="middle">al menos una vez</text>
+<rect x="344" y="88" width="72" height="26" rx="6" class="caja" style="fill:var(--accent-soft);stroke:var(--accent)"/>
+<text x="380" y="105" class="t t-xs t-b" text-anchor="middle">emisor</text>
+<rect x="484" y="88" width="72" height="26" rx="6" class="caja" style="fill:var(--good-soft);stroke:var(--good)"/>
+<text x="520" y="105" class="t t-xs t-b" text-anchor="middle">receptor</text>
+<path d="M380 114L380 330" class="ln" style="stroke:var(--line);stroke-width:1.2" stroke-dasharray="4 4"/>
+<path d="M520 114L520 330" class="ln" style="stroke:var(--line);stroke-width:1.2" stroke-dasharray="4 4"/>
+<path d="M380 150L520 150" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f08d3-a)"/>
+<text x="450" y="144" class="t t-xs t-b t-mono" text-anchor="middle">PUBLISH</text>
+<path d="M520 204L380 204" class="ln" style="stroke:var(--good);stroke-width:2" marker-end="url(#f08d3-g)"/>
+<text x="450" y="198" class="t t-xs t-b t-mono" text-anchor="middle">PUBACK</text>
+<text x="450" y="350" class="t t-xs t-b" text-anchor="middle">2 mensajes</text>
+<text x="750" y="56" class="t t-s t-b" text-anchor="middle">QoS 2</text>
+<text x="750" y="74" class="t t-xs t-m" text-anchor="middle">exactamente una vez</text>
+<rect x="644" y="88" width="72" height="26" rx="6" class="caja" style="fill:var(--accent-soft);stroke:var(--accent)"/>
+<text x="680" y="105" class="t t-xs t-b" text-anchor="middle">emisor</text>
+<rect x="784" y="88" width="72" height="26" rx="6" class="caja" style="fill:var(--good-soft);stroke:var(--good)"/>
+<text x="820" y="105" class="t t-xs t-b" text-anchor="middle">receptor</text>
+<path d="M680 114L680 330" class="ln" style="stroke:var(--line);stroke-width:1.2" stroke-dasharray="4 4"/>
+<path d="M820 114L820 330" class="ln" style="stroke:var(--line);stroke-width:1.2" stroke-dasharray="4 4"/>
+<path d="M680 150L820 150" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f08d3-a)"/>
+<text x="750" y="144" class="t t-xs t-b t-mono" text-anchor="middle">PUBLISH</text>
+<path d="M820 204L680 204" class="ln" style="stroke:var(--good);stroke-width:2" marker-end="url(#f08d3-g)"/>
+<text x="750" y="198" class="t t-xs t-b t-mono" text-anchor="middle">PUBREC</text>
+<path d="M680 238L820 238" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f08d3-a)"/>
+<text x="750" y="232" class="t t-xs t-b t-mono" text-anchor="middle">PUBREL</text>
+<path d="M820 292L680 292" class="ln" style="stroke:var(--good);stroke-width:2" marker-end="url(#f08d3-g)"/>
+<text x="750" y="286" class="t t-xs t-b t-mono" text-anchor="middle">PUBCOMP</text>
+<text x="750" y="350" class="t t-xs t-b" text-anchor="middle">4 mensajes</text>
+<text x="150" y="376" class="t t-xs t-m" text-anchor="middle">se pierde si falla la red</text>
+<text x="450" y="376" class="t t-xs t-m" text-anchor="middle">reenvía hasta el PUBACK;</text>
+<text x="450" y="392" class="t t-xs t-m" text-anchor="middle">puede duplicar</text>
+<text x="750" y="376" class="t t-xs t-m" text-anchor="middle">sin pérdidas ni duplicados</text>
+<text x="750" y="392" class="t t-xs t-m" text-anchor="middle">(el más lento)</text>
+</svg></div><figcaption><b>Los tres niveles de QoS.</b> QoS 0 manda un mensaje y no espera nada; QoS 1 agrega un PUBACK y reenvía si no llega; QoS 2 intercambia cuatro mensajes para que el receptor procese el original una sola vez.</figcaption></figure><div class="prose"><p>Hay dos <b>QoS en juego</b>: el de <b>quien publica</b> y el de <b>quien se suscribe</b>. El <i>broker</i> entrega el mensaje con el <b>menor</b> de los dos. Si el monitor publica con QoS 1 pero el panel se suscribió con QoS 0, el panel lo recibe con QoS 0, sin reintentos. El <i>PubSubClient</i> del ESP32, la biblioteca más usada con Arduino, <b>publica solo con QoS 0</b> (puede suscribirse con 0 o 1); para publicar con QoS 1 o 2 hay que usar otra biblioteca, como el cliente MQTT de <b>ESP-IDF</b> (<i>Espressif IoT Development Framework</i>, el entorno oficial de desarrollo de Espressif).</p><p><b>Sesión persistente.</b> Al conectarse, el cliente elige si el <i>broker</i> debe <b>recordarlo</b> (<i>clean session</i> desactivada, que en MQTT 5 se llama <i>clean start</i> más un tiempo de vida de la sesión). Con sesión persistente y QoS 1 o 2, los mensajes que llegan mientras el cliente está desconectado se <b>guardan</b> y se entregan al reconectar. Con sesión limpia, el <i>broker</i> olvida todo al cortarse la conexión. Es la diferencia entre un dispositivo que duerme y no se entera, y uno que al despertar recibe lo que se perdió.</p></div><div class="lab" id="08-lab-1"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Simulador MQTT: comodines, QoS y corte de red</h3></div><p class="hint">Ocho mensajes llegan al <i>broker</i> en ocho instantes, con distintos temas. Escribe un filtro de suscripción, elige los QoS del publicador y del suscriptor, y corta la red del suscriptor un rato. Pruebas guiadas: (1) con el filtro inicial, ¿cuáles de los ocho temas coinciden y por qué no el segundo, el quinto ni el séptimo? (2) cambia el filtro a <code>curso-iot/abc123/#</code>, a <code>curso-iot/+/monitor-01/telemetria</code> y a <code>#/telemetria</code> (este último no es válido: ¿por qué?); (3) baja el QoS de la suscripción a 0 durante el corte y mira qué se pierde; (4) con QoS 1, sesión persistente y sin ella, y compara; (5) activa «se pierde el PUBACK del mensaje 4» con QoS 1 y con QoS 2.</p><style>
+[id="08-lab-1"] .opciones label:has(input[type=checkbox]){flex-direction:row;align-items:center;gap:6px}
+[id="08-lab-1"] .e81-txt{font:600 .9rem var(--f-mono);padding:5px 8px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink);width:min(100%,34ch)}
+[id="08-lab-1"] .e81-txt[aria-invalid=true]{border-color:var(--warm)}
+[id="08-lab-1"] .e81-tab{width:100%;border-collapse:collapse;font-size:.8rem}
+[id="08-lab-1"] .e81-tab th,[id="08-lab-1"] .e81-tab td{padding:4px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+[id="08-lab-1"] .e81-tab th{font:600 .72rem var(--f-display);color:var(--muted)}
+[id="08-lab-1"] .e81-tab td.m{font-family:var(--f-mono);font-size:.74rem;word-break:break-all}
+[id="08-lab-1"] .e81-ok{color:var(--good);font-weight:700}
+[id="08-lab-1"] .e81-no{color:var(--warm);font-weight:700}
+[id="08-lab-1"] .e81-q{color:var(--accent);font-weight:700}
+[id="08-lab-1"] .e81-corte{background:var(--warm-soft)}
+[id="08-lab-1"] .e81-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:8px;background:var(--card)}
+</style>
+<div class="opciones">
+  <label>Filtro del suscriptor <input class="e81-txt" id="e81-f" type="text" value="curso-iot/abc123/+/telemetria" spellcheck="false" aria-label="Filtro de suscripción con comodines más y almohadilla"></label>
+</div>
+<div class="opciones">
+  <label>QoS del publicador <select id="e81-qp" aria-label="QoS con que publica el monitor"><option>0</option><option selected>1</option><option>2</option></select></label>
+  <label>QoS de la suscripción <select id="e81-qs" aria-label="QoS con que se suscribe el suscriptor"><option>0</option><option selected>1</option><option>2</option></select></label>
+  <label><input type="checkbox" id="e81-per" checked> Sesión persistente (clean session desactivada)</label>
+  <label><input type="checkbox" id="e81-dup"> Se pierde el PUBACK del mensaje 4</label>
+</div>
+<div class="ctls">
+  <label class="ctl">El suscriptor se desconecta en el instante <output id="e81-i-o">3</output><input id="e81-i" type="range" min="0" max="8" step="1" value="3" aria-label="Instante en que se corta la red; 0 significa sin corte"></label>
+  <label class="ctl">Duración del corte, en instantes <output id="e81-d-o">3</output><input id="e81-d" type="range" min="1" max="6" step="1" value="3" aria-label="Cuántos instantes dura el corte"></label>
+</div>
+<div class="e81-wrap"><table class="e81-tab" id="e81-t"></table></div>
+<div class="readout texto" id="e81-out" aria-live="polite"><span>Cargando…</span></div></div><div class="prose"><h3>Mensajes retenidos</h3><p>Un mensaje <b>retenido</b> (<i>retained</i>) es uno que el <i>broker</i> <b>guarda</b> como último valor de su tema y entrega de inmediato a todo suscriptor nuevo, aunque lo haya publicado hace horas. Se marca con la bandera <i>retain</i> al publicar y se borra publicando uno vacío, también retenido. Es la respuesta al problema del suscriptor nuevo: el panel que se abre hoy a las nueve no esperará a que el monitor despierte para saber el estado; el <code>estado</code> retenido le dice enseguida <code>en linea</code> o <code>desconectado</code>. Sirve para <b>estados</b>, no para lecturas que se repiten (retener cada telemetría es inútil: la siguiente reemplaza a la anterior).</p><h3>Última voluntad</h3><p>¿Cómo sabe el <i>broker</i> que el monitor se quedó sin batería o sin red? El dispositivo no puede avisar, porque está muerto. Por eso, <b>al conectarse</b> le deja al <i>broker</i> un mensaje de despedida preparado: la <b>última voluntad</b> (<i>last will and testament</i>, LWT). Si la conexión termina sin el DISCONNECT normal (se cortó el enlace o el dispositivo dejó de mandar latidos), el <i>broker</i> publica ese mensaje por él. El patrón del curso: al conectarse, el monitor registra una voluntad <code>desconectado</code> (retenida) en el tema <code>estado</code> y, ya conectado, publica <code>en linea</code> (retenida) en el mismo tema. Cualquier panel que se suscriba sabrá en qué estado está, y sin tener que adivinarlo a partir del silencio.</p></div><figure class="fig fig-flujo" id="08-diagrama-6"><div class="lienzo"><svg viewBox="0 0 960 540" style="min-width:900px" role="img" aria-label="Flujo de una conexión MQTT con última voluntad. Participantes: el monitor, el broker y el panel, que ya está suscrito al tema estado. Uno: el monitor manda CONNECT con la última voluntad desconectado, retenida. Dos: el broker responde CONNACK. Tres: el monitor publica en estado el valor en linea, retenido. Cuatro: el broker lo entrega al panel. Cinco y seis: cada 15 segundos el monitor manda PINGREQ y el broker responde PINGRESP. Luego la conexión se corta sin DISCONNECT, el broker espera una vez y media el keep alive, unos 22 segundos, y siete: publica por el monitor la voluntad desconectado, retenida, que recibe el panel." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="f08d6-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="f08d6-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="f08d6-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker></defs>
+<text x="480" y="22" class="t t-xs t-b t-m" text-anchor="middle">UNA CONEXIÓN MQTT CON ÚLTIMA VOLUNTAD</text>
+<rect x="50" y="40" width="140" height="30" rx="6" class="caja" style="fill:var(--accent-soft);stroke:var(--accent)"/>
+<text x="120" y="60" class="t t-xs t-b" text-anchor="middle">Monitor</text>
+<rect x="320" y="40" width="140" height="30" rx="6" class="caja" style="fill:var(--good-soft);stroke:var(--good)"/>
+<text x="390" y="60" class="t t-xs t-b" text-anchor="middle">Broker</text>
+<rect x="590" y="40" width="140" height="30" rx="6" class="caja" style="fill:var(--warm-soft);stroke:var(--warm)"/>
+<text x="660" y="60" class="t t-xs t-b" text-anchor="middle">Panel</text>
+<path d="M120 70L120 530" class="ln" style="stroke:var(--line);stroke-width:1.2" stroke-dasharray="4 4"/>
+<path d="M390 70L390 530" class="ln" style="stroke:var(--line);stroke-width:1.2" stroke-dasharray="4 4"/>
+<path d="M660 70L660 530" class="ln" style="stroke:var(--line);stroke-width:1.2" stroke-dasharray="4 4"/>
+
+<path d="M120 116L390 116" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f08d6-a)"/>
+<text x="255" y="106" class="t t-xs t-b t-mono" text-anchor="middle">① CONNECT</text>
+<text x="255" y="134" class="t t-xs t-m" text-anchor="middle">voluntad: «desconectado», retenida</text>
+<path d="M390 170L120 170" class="ln" style="stroke:var(--good);stroke-width:2" marker-end="url(#f08d6-g)"/>
+<text x="255" y="160" class="t t-xs t-b t-mono" text-anchor="middle">② CONNACK</text>
+
+<path d="M120 222L390 222" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f08d6-a)"/>
+<text x="255" y="212" class="t t-xs t-b t-mono" text-anchor="middle">③ PUBLISH estado</text>
+<text x="255" y="240" class="t t-xs t-m" text-anchor="middle">«en linea», retenido</text>
+<path d="M390 282L660 282" class="ln" style="stroke:var(--warm);stroke-width:2" marker-end="url(#f08d6-w)"/>
+<text x="525" y="272" class="t t-xs t-b t-mono" text-anchor="middle">④ PUBLISH estado</text>
+<text x="525" y="300" class="t t-xs t-m" text-anchor="middle">«en linea», al panel suscrito</text>
+
+<path d="M120 342L390 342" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f08d6-a)"/>
+<text x="255" y="332" class="t t-xs t-b t-mono" text-anchor="middle">⑤ PINGREQ</text>
+<path d="M390 378L120 378" class="ln" style="stroke:var(--good);stroke-width:2" marker-end="url(#f08d6-g)"/>
+<text x="255" y="368" class="t t-xs t-b t-mono" text-anchor="middle">⑥ PINGRESP</text>
+<text x="255" y="396" class="t t-xs t-m" text-anchor="middle">cada 15 s (el latido)</text>
+
+<path d="M108 418L132 442M132 418L108 442" class="ln" style="stroke:var(--warm);stroke-width:2.6"/>
+<text x="144" y="434" class="t t-xs t-b" text-anchor="start" style="fill:var(--warm)">se corta, sin DISCONNECT</text>
+<rect x="400" y="412" width="190" height="42" rx="6" class="caja" style="fill:var(--card);stroke:var(--muted);stroke-width:1.2"/>
+<text x="495" y="430" class="t t-xs t-b" text-anchor="middle">espera 1,5 × 15 s ≈ 22 s</text>
+<text x="495" y="446" class="t t-xs t-m" text-anchor="middle">sin recibir nada</text>
+<path d="M390 494L660 494" class="ln" style="stroke:var(--warm);stroke-width:2" marker-end="url(#f08d6-w)"/>
+<text x="525" y="484" class="t t-xs t-b t-mono" text-anchor="middle">⑦ PUBLISH estado</text>
+<text x="525" y="512" class="t t-xs t-m" text-anchor="middle">«desconectado», retenido: la voluntad</text>
+
+<rect x="770" y="96" width="170" height="110" rx="8" class="caja" style="fill:var(--accent-soft);stroke:var(--accent)"/>
+<text x="855" y="126" class="t t-xs t-b" text-anchor="middle">CONEXIÓN</text>
+<text x="855" y="148" class="t t-xs t-m" text-anchor="middle">el broker guarda la</text>
+<text x="855" y="164" class="t t-xs t-m" text-anchor="middle">voluntad del monitor</text>
+<rect x="770" y="212" width="170" height="192" rx="8" class="caja" style="fill:var(--good-soft);stroke:var(--good)"/>
+<text x="855" y="282" class="t t-xs t-b" text-anchor="middle">EN LÍNEA</text>
+<text x="855" y="304" class="t t-xs t-m" text-anchor="middle">estado retenido y</text>
+<text x="855" y="320" class="t t-xs t-m" text-anchor="middle">latidos de 2 bytes</text>
+<rect x="770" y="410" width="170" height="116" rx="8" class="caja" style="fill:var(--warm-soft);stroke:var(--warm)"/>
+<text x="855" y="448" class="t t-xs t-b" text-anchor="middle">CORTE</text>
+<text x="855" y="470" class="t t-xs t-m" text-anchor="middle">el broker avisa por</text>
+<text x="855" y="486" class="t t-xs t-m" text-anchor="middle">quien ya no puede</text>
+</svg></div><figcaption><b>Una conexión con última voluntad, paso a paso.</b> ① El monitor manda CONNECT (conectar) con la voluntad <code>desconectado</code> retenida y ② el <i>broker</i> contesta CONNACK (<i>connect acknowledgement</i>, confirmación de la conexión). ③ El monitor publica <code>en linea</code> retenido y ④ el <i>broker</i> se lo entrega al panel, que ya estaba suscrito a <code>estado</code>. ⑤⑥ Mientras no hay otro mensaje, un PINGREQ (<i>ping request</i>, petición de latido) cada 15 s y su PINGRESP (<i>ping response</i>, respuesta). Si la conexión se corta sin DISCONNECT (desconectar), el <i>broker</i> ⑦ publica la voluntad en nombre del monitor: casi al instante si el sistema cierra el socket, o tras 1,5 veces el tiempo de latido (el <i>keep alive</i>, que se explica abajo) si la conexión simplemente muere.</figcaption></figure><div class="prose"><p>La detección no es instantánea: el cliente promete un <b>latido</b> (<i>keep alive</i>, por ejemplo 15 s) y el <i>broker</i> espera una vez y media ese tiempo sin recibir nada antes de declarar muerto al cliente, unos 22 segundos con ese valor. Si el socket se corta limpiamente (un cable desenchufado y el sistema operativo avisa), la detección es casi inmediata. Esto hace que el <i>keep alive</i> sea un compromiso más entre detectar rápido y gastar pila en latidos de 2 bytes.</p><p><b>Cifras del protocolo.</b> Con el tema de 38 bytes y los 73 bytes de JSON, un PUBLISH de QoS 0 mide 115 bytes y uno de QoS 1 mide 117; el CONNECT del monitor con su voluntad (identificador <code>monitor-01-abc123</code>, de 17 bytes, tema de voluntad de 34 y carga <code>desconectado</code>) mide 81; el CONNACK, 4; el SUBSCRIBE (suscribir) a un tema, 45, y su SUBACK (<i>subscribe acknowledgement</i>), 5; el PUBACK, 4; el PINGREQ y el PINGRESP, 2 cada uno; el DISCONNECT, 2.</p><p><b>Seguridad.</b> El puerto 1883 manda todo en claro: tema, carga y, si las hay, usuario y contraseña. El 8883 usa TLS (el mismo protocolo de <a href="https://aaramirez.github.io/criptografia/10-tls-13.html" target="_blank" rel="noopener">Criptografía, capítulo 10</a>); el <a href="10-seguridad-y-actualizaciones.html">capítulo 10</a> de este curso explica qué cifra y qué no. En un <i>broker</i> público como el de las prácticas, <b>todo lo que publicas lo lee cualquiera</b>: nada privado.</p></div><div class="caso"><b>Un caso real</b><p><b>El estado de una flota sin preguntarle a nadie.</b> Un operador <b>FTTH</b> (<i>Fiber To The Home</i>, fibra hasta el hogar) de la región monitorea los equipos de unos cientos de armarios en la calle con un sensor de puerta y de temperatura en cada uno. Cada sensor se conecta al <i>broker</i> con una voluntad <code>desconectado</code> retenida y publica <code>en linea</code> al arrancar; el tablero de operaciones solo se suscribe a <code>armarios/+/estado</code>. Al abrirlo, ve de inmediato el último estado de cada armario, y cuando uno pierde el enlace es el <i>broker</i>, no el sensor, quien avisa. El mismo patrón sirve para el monitor de plantas.</p></div></section>
+<section><h2>CoAP: la web para dispositivos con poca memoria</h2><div class="prose"><p><b>CoAP</b> (<i>Constrained Application Protocol</i>, protocolo de aplicación restringido; <a href="https://www.rfc-editor.org/rfc/rfc7252" target="_blank" rel="noopener">RFC 7252</a>) es el primo de HTTP para aparatos pequeños. Conserva la idea de <b>recurso y verbo</b> (GET, obtener; PUT, reemplazar; POST, crear o enviar; y DELETE, borrar, sobre una dirección como <code>coap://monitor-01/humedad</code>), pero va sobre <b>UDP</b> (<i>User Datagram Protocol</i>, protocolo de datagramas de usuario: sin conexión) con un encabezado fijo de 4 bytes, y su confiabilidad es opcional: un mensaje puede marcarse «confirmable» (el receptor responde y el emisor reintenta) o no. A diferencia de MQTT, es <b>cliente-servidor</b>: el dispositivo expone recursos y alguien los consulta, y tiene una función de <b>observación</b> (<i>observe</i>) por la que el cliente pide ser avisado cuando un recurso cambia.</p><div class="tbl"><table><thead><tr><th></th><th>MQTT</th><th>CoAP</th></tr></thead><tbody><tr><td>Modelo</td><td>publicar y suscribir, con intermediario</td><td>petición y respuesta, directa</td></tr><tr><td>Transporte</td><td>TCP (conexión permanente)</td><td>UDP (sin conexión)</td></tr><tr><td>Quién espera a quién</td><td>el dispositivo sale al <i>broker</i></td><td>el cliente busca al dispositivo</td></tr><tr><td>Tras un <b>NAT</b> (<i>Network Address Translation</i>, traducción de direcciones de red) o cortafuegos</td><td>funciona (la conexión sale hacia afuera)</td><td>difícil (el servidor es el dispositivo)</td></tr><tr><td>Se parece a</td><td>un chat</td><td>la web (HTTP)</td></tr></tbody></table></div><p>En la práctica, MQTT domina cuando los datos van del dispositivo hacia la nube, porque el dispositivo siempre puede salir; CoAP es frecuente <b>dentro</b> de redes locales de dispositivos de muy poca memoria (con Thread, por ejemplo) y en la gestión de dispositivos por <b>LwM2M</b> (<i>Lightweight Machine-to-Machine</i>, máquina a máquina ligero, de la Open Mobile Alliance). El Wi-Fi de Wokwi simula MQTT, HTTP/HTTPS y WebSockets; el curso no trae práctica de CoAP.</p></div></section>
+<section><h2>BLE: de corto alcance y bajo consumo</h2><div class="prose"><p><b>BLE</b> (<i>Bluetooth Low Energy</i>, Bluetooth de baja energía) es la rama de Bluetooth pensada para mandar pocos bytes cada tanto con pila de botón. Funciona en la banda de 2,4 GHz (gigahercios, miles de millones de ciclos por segundo), con alcance de decenas de metros y consumo de microamperios en reposo. Su modelo es distinto al de MQTT: un dispositivo <b>publica anuncios</b> (<i>advertising</i>) para que otros lo encuentren; uno que quiere conversar se <b>conecta</b> y expone un perfil <b>GATT</b> (<i>Generic Attribute Profile</i>), una tabla de <b>características</b> (valores con nombre: por ejemplo «humedad» y «temperatura»), que el otro lado puede <b>leer</b>, <b>escribir</b> o pedir que le <b>notifique</b> cuando cambian.</p></div><figure class="fig fig-flujo" id="08-diagrama-7"><div class="lienzo"><svg viewBox="0 0 960 450" style="min-width:900px" role="img" aria-label="Dos flujos cortos. A la izquierda, CoAP sobre UDP: uno, el cliente manda un GET confirmable de la humedad; dos, el dispositivo responde con un ACK que ya trae el valor 42; tres, el cliente repite el GET pidiendo observar el recurso; cuatro y cinco, el dispositivo manda una notificación cada vez que el valor cambia, primero 43 y luego 44. A la derecha, BLE: uno, el monitor emite anuncios; dos, el teléfono pide una conexión; tres, el teléfono lee la característica de humedad del perfil GATT; cuatro, el monitor responde 42; cinco, el teléfono activa las notificaciones; seis, el monitor notifica cuando el valor cambia." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="f08d7-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="f08d7-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="f08d7-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker></defs>
+<text x="235" y="22" class="t t-xs t-b t-m" text-anchor="middle">CoAP SOBRE UDP: CONFIRMABLE Y OBSERVE</text>
+<text x="715" y="22" class="t t-xs t-b t-m" text-anchor="middle">BLE: ANUNCIO, CONEXIÓN Y GATT</text>
+<path d="M480 36L480 440" class="ln" style="stroke:var(--line);stroke-width:1" stroke-dasharray="2 5"/>
+
+<rect x="30" y="40" width="130" height="30" rx="6" class="caja" style="fill:var(--warm-soft);stroke:var(--warm)"/>
+<text x="95" y="60" class="t t-xs t-b" text-anchor="middle">Cliente</text>
+<rect x="320" y="40" width="130" height="30" rx="6" class="caja" style="fill:var(--accent-soft);stroke:var(--accent)"/>
+<text x="385" y="60" class="t t-xs t-b" text-anchor="middle">Monitor</text>
+<path d="M95 70L95 410" class="ln" style="stroke:var(--line);stroke-width:1.2" stroke-dasharray="4 4"/>
+<path d="M385 70L385 410" class="ln" style="stroke:var(--line);stroke-width:1.2" stroke-dasharray="4 4"/>
+
+<path d="M95 112L385 112" class="ln" style="stroke:var(--warm);stroke-width:2" marker-end="url(#f08d7-w)"/>
+<text x="240" y="102" class="t t-xs t-b t-mono" text-anchor="middle">① GET /humedad (CON)</text>
+<path d="M385 166L95 166" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f08d7-a)"/>
+<text x="240" y="156" class="t t-xs t-b t-mono" text-anchor="middle">② ACK · 2.05 · «42»</text>
+<text x="240" y="184" class="t t-xs t-m" text-anchor="middle">la respuesta viaja en el ACK</text>
+<path d="M95 238L385 238" class="ln" style="stroke:var(--warm);stroke-width:2" marker-end="url(#f08d7-w)"/>
+<text x="240" y="228" class="t t-xs t-b t-mono" text-anchor="middle">③ GET /humedad · observe</text>
+<path d="M385 290L95 290" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f08d7-a)"/>
+<text x="240" y="280" class="t t-xs t-b t-mono" text-anchor="middle">④ 2.05 · «43»</text>
+<path d="M385 342L95 342" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f08d7-a)"/>
+<text x="240" y="332" class="t t-xs t-b t-mono" text-anchor="middle">⑤ 2.05 · «44»</text>
+<text x="240" y="360" class="t t-xs t-m" text-anchor="middle">un aviso cada vez que cambia</text>
+<text x="240" y="430" class="t t-xs t-m" text-anchor="middle">sin ACK, el cliente repite el GET</text>
+
+<rect x="510" y="40" width="130" height="30" rx="6" class="caja" style="fill:var(--warm-soft);stroke:var(--warm)"/>
+<text x="575" y="60" class="t t-xs t-b" text-anchor="middle">Teléfono</text>
+<rect x="800" y="40" width="130" height="30" rx="6" class="caja" style="fill:var(--accent-soft);stroke:var(--accent)"/>
+<text x="865" y="60" class="t t-xs t-b" text-anchor="middle">Monitor</text>
+<path d="M575 70L575 410" class="ln" style="stroke:var(--line);stroke-width:1.2" stroke-dasharray="4 4"/>
+<path d="M865 70L865 410" class="ln" style="stroke:var(--line);stroke-width:1.2" stroke-dasharray="4 4"/>
+
+<path d="M865 112L575 112" class="ln" style="stroke:var(--accent);stroke-width:2;stroke-dasharray:6 4" marker-end="url(#f08d7-a)"/>
+<text x="720" y="102" class="t t-xs t-b t-mono" text-anchor="middle">① anuncio (ADV)</text>
+<path d="M575 160L865 160" class="ln" style="stroke:var(--warm);stroke-width:2" marker-end="url(#f08d7-w)"/>
+<text x="720" y="150" class="t t-xs t-b t-mono" text-anchor="middle">② pide conexión</text>
+<path d="M575 208L865 208" class="ln" style="stroke:var(--warm);stroke-width:2" marker-end="url(#f08d7-w)"/>
+<text x="720" y="198" class="t t-xs t-b t-mono" text-anchor="middle">③ GATT leer «humedad»</text>
+<path d="M865 256L575 256" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f08d7-a)"/>
+<text x="720" y="246" class="t t-xs t-b t-mono" text-anchor="middle">④ valor «42»</text>
+<path d="M575 304L865 304" class="ln" style="stroke:var(--warm);stroke-width:2" marker-end="url(#f08d7-w)"/>
+<text x="720" y="294" class="t t-xs t-b t-mono" text-anchor="middle">⑤ activa notificaciones</text>
+<path d="M865 352L575 352" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f08d7-a)"/>
+<text x="720" y="342" class="t t-xs t-b t-mono" text-anchor="middle">⑥ notifica «41»</text>
+<text x="720" y="370" class="t t-xs t-m" text-anchor="middle">cada vez que cambia</text>
+<text x="720" y="430" class="t t-xs t-m" text-anchor="middle">el anuncio lo oye cualquiera cerca</text>
+</svg></div><figcaption><b>CoAP y BLE: dos conversaciones cortas.</b> A la izquierda, CoAP: ① el cliente pide <code>/humedad</code> con un GET <b>confirmable</b> (CON: el emisor repite si no llega el ACK, <i>acknowledgement</i>, confirmación); ② la respuesta viaja dentro del ACK; ③ con <i>observe</i> el cliente pide que le avisen, y ④⑤ el monitor manda un mensaje cada vez que el valor cambia. A la derecha, BLE: ① el monitor emite <b>anuncios</b> que cualquiera oye; ② el teléfono pide la conexión; ③④ lee la característica «humedad» del perfil GATT; ⑤⑥ activa las notificaciones y el monitor avisa cuando cambia.</figcaption></figure><div class="prose"><p>BLE casi nunca llega solo a Internet: suele hablar con un <b>teléfono</b> o una <b>pasarela</b> que lo traduce a Wi-Fi o a celular. Es la opción natural para <i>wearables</i>, balizas, cerraduras y para <b>configurar</b> otro dispositivo (el teléfono le entrega al monitor el nombre y clave de la red Wi-Fi, y a partir de ahí el monitor habla MQTT). El ESP32 tiene BLE además de Wi-Fi.</p></div></section>
+<section><h2>LoRa y LoRaWAN, NB-IoT y LTE-M: redes de área amplia</h2><div class="prose"><p>Cuando el sensor está a kilómetros (un cultivo, un medidor de agua, una cisterna), ni Wi-Fi ni BLE sirven. Las redes de <b>bajo consumo y área amplia</b> (<i>LPWAN</i>, <i>low-power wide-area network</i>) cambian velocidad por alcance y por pila de años.</p><p><b>LoRa</b> (<i>Long Range</i>) es una técnica de modulación de radio propiedad de Semtech, en bandas libres (en América, 915 MHz, megahercios: millones de ciclos por segundo), que reparte la señal en el tiempo y la frecuencia con un <b>factor de dispersión</b> (<i>spreading factor</i>, SF) de 7 a 12: más dispersión significa más alcance (kilómetros) y menos velocidad. <b>LoRaWAN</b> es la capa de red sobre LoRa: los dispositivos hablan con <b>pasarelas</b> (<i>gateways</i>) que las reenvían a un servidor de red. Es de <b>pocos bytes</b>, unos pocos mensajes por hora y un detalle regulatorio que depende de la región. En Europa (banda EU868, de 863 a 870 MHz) las bandas libres imponen un <b>ciclo de trabajo</b> (<i>duty cycle</i>) máximo del <b>1 %</b> del tiempo en el aire. En América (banda US915, de 902 a 928 MHz) no hay ciclo de trabajo, sino un tiempo máximo de ocupación de 400 ms por canal en cada transmisión, que impide usar SF12 con 125 kHz (un mensaje así dura más de un segundo). La tabla y el laboratorio suponen EU868, donde el 1 % obliga a calcular.</p><p>Eso se calcula. El tiempo que un mensaje ocupa el aire sale de la fórmula del fabricante: con 125 kHz (kilohercios) de ancho de banda, codificación 4/5, 8 símbolos de preámbulo y CRC (<i>cyclic redundancy check</i>, verificación de redundancia cíclica), un mensaje con 7 bytes de carga (más 13 de sobrecarga de la capa MAC, <i>Media Access Control</i>, control de acceso al medio, de LoRaWAN: dirección, contador y firma de integridad) dura, en EU868:</p><div class="tbl"><table><thead><tr><th>Factor de dispersión</th><th>Tiempo en el aire (20 B)</th><th>Velocidad</th><th>Mensajes por día al 1 %</th></tr></thead><tbody><tr><td>SF7</td><td>56,6 ms</td><td>5.469 bit/s</td><td>15.271</td></tr><tr><td>SF8</td><td>102,9 ms</td><td></td><td></td></tr><tr><td>SF9</td><td>185,3 ms</td><td></td><td></td></tr><tr><td>SF10</td><td>370,7 ms</td><td></td><td></td></tr><tr><td>SF11</td><td>741,4 ms</td><td></td><td></td></tr><tr><td>SF12</td><td>1.318,9 ms</td><td>293 bit/s</td><td>655</td></tr></tbody></table></div><p>Un día tiene 86.400 s y el 1 % son <b>864 s</b>. Los 144 mensajes diarios del monitor (uno cada 10 minutos) ocupan 8,1 s con SF7 (el 0,9 % del presupuesto) y 189,9 s con SF12 (el 22 %). Con la carga máxima de 51 bytes, un solo mensaje dura 118 ms en SF7 y <b>2,79 s</b> en SF12. El segundo laboratorio lo calcula.</p><p><b>NB-IoT</b> (<i>Narrowband IoT</i>) y <b>LTE-M</b> (<i>LTE for Machines</i>, también <i>LTE Cat-M1</i>) son dos tecnologías <b>celulares</b> de IoT, estandarizadas por el <b>3GPP</b> (<i>3rd Generation Partnership Project</i>, proyecto de asociación de tercera generación), que se montan sobre la red del operador: no necesitas pasarelas propias, sino una <b>SIM</b> (<i>Subscriber Identity Module</i>, módulo de identidad del abonado: la tarjeta del operador) y cobertura (para la parte de la red celular, ver <a href="https://aaramirez.github.io/telco/" target="_blank" rel="noopener">Cómo funciona un telco</a>). <b>NB-IoT</b> ofrece menor velocidad, mejor penetración en interiores y mayor ahorro de energía, y está pensada para datos esporádicos y pequeños (medidores). <b>LTE-M</b> da más velocidad, admite movilidad (cambiar de celda en marcha) y voz, y consume algo más. Ambas tienen modos de ahorro (<b>PSM</b>, <i>power saving mode</i>, y <b>eDRX</b>, <i>extended discontinuous reception</i>) que permiten dormir durante horas con la red al tanto de que el aparato existe.</p></div></section>
+<section><h2>Zigbee, Thread y Matter: la casa inteligente</h2><div class="prose"><p><b>Zigbee</b> y <b>Thread</b> son redes de <b>malla</b> (<i>mesh</i>) de bajo consumo sobre la radio <b>IEEE 802.15.4</b> (norma del <i>Institute of Electrical and Electronics Engineers</i>, instituto de ingenieros eléctricos y electrónicos, para redes personales de baja velocidad): cada nodo de la casa retransmite lo que le llega de otro, de modo que la red se extiende y se repara sola si un nodo falla. Zigbee lleva años en bombillas y sensores; <b>Thread</b> es más reciente, usa direcciones <b>IPv6</b> (<i>Internet Protocol version 6</i>, protocolo de Internet versión 6) y por eso se conecta a una red IP sin traducciones de aplicación. Ambas necesitan una <b>pasarela</b> (en Thread, un <i>border router</i>) para salir a Internet.</p><p><b>Matter</b> no es una radio sino una <b>capa de aplicación común</b> respaldada por la Connectivity Standards Alliance, que define cómo se llaman y se controlan los dispositivos de una casa (una luz, una cerradura, un sensor) para que funcionen entre fabricantes. Matter corre sobre Wi-Fi, Ethernet o Thread. Para el monitor de plantas, que habla con su propio <i>broker</i>, no es necesario; es el camino cuando el aparato debe entenderse con el ecosistema doméstico de otros.</p></div></section>
+<section><h2>Cómo elegir</h2><div class="prose"><p>No hay un protocolo «mejor»: hay una pregunta de cinco partes. ¿A qué <b>distancia</b> está del punto de salida? ¿Cuántos <b>datos por día</b>? ¿De dónde saca la <b>energía</b>? ¿Hay <b>cobertura</b> donde se instala (Wi-Fi, celular, una pasarela propia)? ¿Y quién <b>opera</b> la red? Cada respuesta descarta opciones:</p></div><figure class="fig fig-comparacion" id="08-diagrama-5"><div class="lienzo"><svg viewBox="0 0 900 440" style="min-width:860px" role="img" aria-label="Mapa de protocolos de IoT por alcance y datos por día. En el eje horizontal el alcance, de un metro a decenas de kilómetros; en el vertical la cantidad de datos por día, de bytes a megabytes. BLE y Zigbee o Thread en alcance corto, de unos metros a cien metros; Wi-Fi en el rango medio y con muchos datos; LoRaWAN con alcance de kilómetros y muy pocos datos, limitado por el ciclo de trabajo de 1 por ciento; NB-IoT y LTE-M con cobertura celular, alcance de kilómetros y datos intermedios." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="f08d5-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="f08d5-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="f08d5-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="f08d5-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="f08d5-i" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker></defs>
+<text x="450" y="22" class="t t-xs t-b t-m" text-anchor="middle">MAPA DE PROTOCOLOS: ALCANCE Y DATOS POR DÍA</text>
+<rect x="90" y="50" width="760" height="320" rx="6" class="caja" style="fill:card;stroke:var(--line)"/>
+<path d="M166 50L166 370" class="ln" style="stroke:var(--line);stroke-width:1" stroke-dasharray="4 4"/>
+<text x="166" y="388" class="t t-xs t-m" text-anchor="middle">1 m</text>
+<path d="M318 50L318 370" class="ln" style="stroke:var(--line);stroke-width:1" stroke-dasharray="4 4"/>
+<text x="318" y="388" class="t t-xs t-m" text-anchor="middle">10 m</text>
+<path d="M470 50L470 370" class="ln" style="stroke:var(--line);stroke-width:1" stroke-dasharray="4 4"/>
+<text x="470" y="388" class="t t-xs t-m" text-anchor="middle">100 m</text>
+<path d="M622 50L622 370" class="ln" style="stroke:var(--line);stroke-width:1" stroke-dasharray="4 4"/>
+<text x="622" y="388" class="t t-xs t-m" text-anchor="middle">1 km</text>
+<path d="M774 50L774 370" class="ln" style="stroke:var(--line);stroke-width:1" stroke-dasharray="4 4"/>
+<text x="774" y="388" class="t t-xs t-m" text-anchor="middle">10 km</text>
+<path d="M90 82L850 82" class="ln" style="stroke:var(--line);stroke-width:1" stroke-dasharray="4 4"/>
+<text x="82" y="86" class="t t-xs t-m" text-anchor="end">1 MB</text>
+<path d="M90 146L850 146" class="ln" style="stroke:var(--line);stroke-width:1" stroke-dasharray="4 4"/>
+<text x="82" y="150" class="t t-xs t-m" text-anchor="end">100 kB</text>
+<path d="M90 210L850 210" class="ln" style="stroke:var(--line);stroke-width:1" stroke-dasharray="4 4"/>
+<text x="82" y="214" class="t t-xs t-m" text-anchor="end">10 kB</text>
+<path d="M90 274L850 274" class="ln" style="stroke:var(--line);stroke-width:1" stroke-dasharray="4 4"/>
+<text x="82" y="278" class="t t-xs t-m" text-anchor="end">1 kB</text>
+<path d="M90 338L850 338" class="ln" style="stroke:var(--line);stroke-width:1" stroke-dasharray="4 4"/>
+<text x="82" y="342" class="t t-xs t-m" text-anchor="end">100 B</text>
+<text x="470" y="410" class="t t-xs t-b" text-anchor="middle">alcance típico (escala logarítmica)</text>
+<text x="24" y="210" class="t t-xs t-b" text-anchor="middle" style="writing-mode:tb">datos por día</text>
+<rect x="150" y="60" width="220" height="40" rx="20.0" class="caja" style="fill:var(--accent-soft);stroke:var(--accent)"/>
+<text x="260" y="84" class="t t-xs t-b" text-anchor="middle">Wi-Fi · 20-100 m</text>
+<rect x="190" y="150" width="120" height="36" rx="18.0" class="caja" style="fill:var(--good-soft);stroke:var(--good)"/>
+<text x="250" y="172" class="t t-xs t-b" text-anchor="middle">BLE · 10-50 m</text>
+<rect x="300" y="205" width="190" height="36" rx="18.0" class="caja" style="fill:var(--good-soft);stroke:var(--good)"/>
+<text x="395" y="227" class="t t-xs t-b" text-anchor="middle">Zigbee · Thread · 10-100 m</text>
+<rect x="540" y="120" width="240" height="40" rx="20.0" class="caja" style="fill:var(--warm-soft);stroke:var(--warm)"/>
+<text x="660" y="144" class="t t-xs t-b" text-anchor="middle">LTE-M · celular</text>
+<rect x="560" y="196" width="240" height="40" rx="20.0" class="caja" style="fill:var(--warm-soft);stroke:var(--warm)"/>
+<text x="680" y="220" class="t t-xs t-b" text-anchor="middle">NB-IoT · celular</text>
+<rect x="560" y="300" width="270" height="40" rx="20.0" class="caja" style="fill:var(--accent-soft);stroke:var(--accent)"/>
+<text x="695" y="324" class="t t-xs t-b" text-anchor="middle">LoRaWAN · 2-15 km</text>
+<text x="450" y="424" class="t t-xs t-m" text-anchor="middle">Zonas aproximadas: dependen del entorno, la antena y la configuración.</text>
+</svg></div><figcaption><b>Mapa de protocolos por alcance y datos por día.</b> Wi-Fi permite mucho caudal en rango medio pero consume; BLE y Zigbee o Thread cubren decenas de metros con pila; LoRaWAN llega a kilómetros con muy pocos datos; NB-IoT y LTE-M usan la cobertura celular, con más datos en el caso de LTE-M. Las zonas son aproximadas y dependen de la antena y del entorno.</figcaption></figure><div class="prose"><p>Un invernadero con diez monitores a 30 metros del router de la casa elige Wi-Fi y MQTT sin pensarlo. Un cultivo de varias hectáreas sin red elige LoRaWAN con una pasarela propia, y acepta mandar poco. Un medidor de agua enterrado en la ciudad, con cobertura celular y diez años de pila, elige NB-IoT. Sobre cualquiera de ellos, la aplicación puede ser MQTT, CoAP o un formato propio; lo importante es no confundir capas: <b>BLE, LoRa, Zigbee y NB-IoT son radios y redes</b>; <b>MQTT y CoAP son protocolos de aplicación</b> que viajan por ellas.</p></div><div class="lab" id="08-lab-2"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Mapa de protocolos: alcance, consumo y datos por día</h3></div><p class="hint">Mueve el alcance, los datos por día y la alimentación para ver qué tecnologías sirven y por qué las demás no; abajo, el presupuesto del 1 % de LoRaWAN en EU868. Pruebas guiadas: (1) un cultivo a 10 km con pila de años y 1 kB por día: ¿qué queda? (2) sube los datos a 100 kB por día y mira qué se cae; (3) marca cobertura celular y compara NB-IoT con LTE-M; (4) con el presupuesto de LoRa, busca el mayor número de mensajes de 7 bytes por día que caben en SF12, y compara con SF7; (5) sube la carga a 51 bytes y mira cuánto se acorta ese número.</p><style>
+[id="08-lab-2"] .opciones label:has(input[type=checkbox]){flex-direction:row;align-items:center;gap:6px}
+[id="08-lab-2"] .e82-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:8px;background:var(--card)}
+[id="08-lab-2"] .e82-tab{width:100%;border-collapse:collapse;font-size:.8rem}
+[id="08-lab-2"] .e82-tab th,[id="08-lab-2"] .e82-tab td{padding:5px 7px;border-bottom:1px solid var(--line);text-align:left}
+[id="08-lab-2"] .e82-tab th{font:600 .72rem var(--f-display);color:var(--muted)}
+[id="08-lab-2"] .e82-tab tr.e82-off td{opacity:.4}
+[id="08-lab-2"] .e82-tab tr.e82-on td:first-child{font-weight:700;color:var(--good)}
+[id="08-lab-2"] .e82-fig{margin:0}
+[id="08-lab-2"] .e82-fig canvas{width:100%;max-width:640px;height:auto;display:block;border:1px solid var(--line);border-radius:8px;background:var(--paper)}
+</style>
+<div class="ctls">
+  <label class="ctl">Alcance necesario <output id="e82-a-o">100 m</output><input id="e82-a" type="range" min="0" max="4" step="1" value="2" aria-label="Alcance necesario, de 1 metro a 10 kilómetros"></label>
+  <label class="ctl">Datos por día <output id="e82-d-o">1 kB</output><input id="e82-d" type="range" min="0" max="4" step="1" value="2" aria-label="Datos por día, de 100 bytes a 1 megabyte"></label>
+</div>
+<div class="opciones">
+  <label>Alimentación <select id="e82-p" aria-label="Alimentación del dispositivo"><option value="0">Pila durante años</option><option value="1" selected>Pila durante meses</option><option value="2">Red eléctrica</option></select></label>
+  <label><input type="checkbox" id="e82-cel"> Ya hay cobertura celular donde se instala</label>
+</div>
+<div class="e82-wrap"><table class="e82-tab" id="e82-t"></table></div>
+<h4 style="margin:.9rem 0 .3rem;font-size:.9rem">Presupuesto de LoRaWAN en EU868: el 1 % de tiempo en el aire</h4>
+<div class="ctls">
+  <label class="ctl">Factor de dispersión (SF) <output id="e82-sf-o">7</output><input id="e82-sf" type="range" min="7" max="12" step="1" value="7" aria-label="Factor de dispersión de LoRa, de 7 a 12"></label>
+  <label class="ctl">Carga útil <output id="e82-c-o">7 B</output><input id="e82-c" type="range" min="1" max="51" step="1" value="7" aria-label="Bytes de carga útil"></label>
+  <label class="ctl">Mensajes por día <output id="e82-m-o">144</output><input id="e82-m" type="range" min="1" max="1000" step="1" value="144" aria-label="Mensajes por día"></label>
+</div>
+<figure class="e82-fig"><canvas id="e82-cv" width="640" height="90" role="img" aria-label="Barra con el porcentaje del presupuesto diario de tiempo en el aire que usa el dispositivo"></canvas></figure>
+<div class="readout texto" id="e82-out" aria-live="polite"><span>Cargando…</span></div></div></section>
+<section><h2>El monitor de plantas publica por MQTT</h2><div class="prose"><p>Con la elección hecha (Wi-Fi y MQTT), el monitor suma tres cosas a su <i>sketch</i>: conectarse al Wi-Fi, conectarse al <i>broker</i> con su voluntad, y publicar la telemetría cada cierto tiempo. En Wokwi, el Wi-Fi se llama <code>Wokwi-GUEST</code> (sin clave) y sale a Internet de verdad. El <i>broker</i> de las prácticas es <code>test.mosquitto.org</code>, de la Eclipse Foundation, abierto a cualquiera:</p><div class="tbl"><table><thead><tr><th>Puerto</th><th>Uso</th></tr></thead><tbody><tr><td>1883</td><td>MQTT sin cifrar y sin autenticación</td></tr><tr><td>8883</td><td>MQTT con TLS y sin autenticación (el certificado de la CA se descarga en la misma página)</td></tr><tr><td>8884</td><td>MQTT con TLS y certificado de cliente</td></tr><tr><td>8080 y 8081</td><td>MQTT por WebSockets (el 8081 con TLS)</td></tr></tbody></table></div><p>Ese <i>broker</i> <b>avisa en su propia página</b> que no se debe depender de él: puede reiniciarse, cortarse o limitar el tráfico, y no es privado.</p></div><div class="practica"><div class="practica-title"><span class="tag">En la terminal</span><h3>Escucha lo que publica el monitor con <code>mosquitto_sub</code></h3></div><p>Necesitas las herramientas de línea de comandos de Mosquitto y un sufijo propio de seis letras (aquí, <code>abc123</code>; elige otro para no chocar con quienes comparten el <i>broker</i>). La práctica es en dos terminales: una que escucha y otra que publica a mano, antes de poner el monitor.</p><ol class="steps"><li><span>Instala las herramientas:</span></li></ol><div class="cmds"><div class="cmd-tabs" role="tablist" aria-label="Sistema operativo"><button type="button" role="tab" data-so="win">Windows</button><button type="button" role="tab" data-so="mac">macOS</button><button type="button" role="tab" data-so="linux">Linux</button></div><div class="cmd-panel" role="tabpanel" data-so="win"><div class="cmd-l"><code>winget install EclipseFoundation.Mosquitto</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="mac"><div class="cmd-l"><code>brew install mosquitto</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="linux"><div class="cmd-l"><code>sudo apt install mosquitto-clients</code><button type="button" class="copiar">Copiar</button></div></div></div><ol class="steps" start="2" style="counter-reset:st 1"><li><span>En Windows las herramientas no quedan en el <code>PATH</code>: abre una terminal nueva y usa la ruta completa, <code>&amp; "C:\Program Files\mosquitto\mosquitto_sub.exe"</code>. En los comandos siguientes, <code>mosquitto_sub</code> y <code>mosquitto_pub</code> representan esa ruta en Windows.</span></li><li><span>En la primera terminal, suscríbete a todo lo tuyo, mostrando la hora, el tema, si es retenido y la carga:</span></li></ol><div class="cmds"><div class="cmd-tabs" role="tablist" aria-label="Sistema operativo"><button type="button" role="tab" data-so="win">Windows</button><button type="button" role="tab" data-so="mac linux">macOS y Linux</button></div><div class="cmd-panel" role="tabpanel" data-so="win"><div class="cmd-l"><code>&amp; "C:\Program Files\mosquitto\mosquitto_sub.exe" -h test.mosquitto.org -t "curso-iot/abc123/#" -F "%I %t retenido=%r %p"</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="mac linux"><div class="cmd-l"><code>mosquitto_sub -h test.mosquitto.org -t "curso-iot/abc123/#" -F "%I %t retenido=%r %p"</code><button type="button" class="copiar">Copiar</button></div></div></div><ol class="steps" start="4" style="counter-reset:st 3"><li><span>En la segunda, publica una lectura de prueba y un estado retenido (<code>-r</code>):</span></li></ol><div class="cmds"><div class="cmd-tabs" role="tablist" aria-label="Sistema operativo"><button type="button" role="tab" data-so="win">Windows</button><button type="button" role="tab" data-so="mac linux">macOS y Linux</button></div><div class="cmd-panel" role="tabpanel" data-so="win"><div class="cmd-l"><code>&amp; "C:\Program Files\mosquitto\mosquitto_pub.exe" -h test.mosquitto.org -t "curso-iot/abc123/monitor-01/telemetria" -m "{`"humedad`": 42, `"temp`": 23.5, `"luz`": 61, `"bateria`": 3.92, `"bomba`": false}"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>&amp; "C:\Program Files\mosquitto\mosquitto_pub.exe" -h test.mosquitto.org -t "curso-iot/abc123/monitor-01/estado" -m "en linea" -r</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="mac linux"><div class="cmd-l"><code>mosquitto_pub -h test.mosquitto.org -t "curso-iot/abc123/monitor-01/telemetria" -m '{"humedad": 42, "temp": 23.5, "luz": 61, "bateria": 3.92, "bomba": false}'</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>mosquitto_pub -h test.mosquitto.org -t "curso-iot/abc123/monitor-01/estado" -m "en linea" -r</code><button type="button" class="copiar">Copiar</button></div></div></div><p>En PowerShell, el acento grave (`<code> </code> `<code>) protege cada comilla doble del JSON: con comillas simples, Windows PowerShell 5.1 se las come y el *broker* recibiría </code>{humedad: 42, …}`, que no es un JSON válido. Se comprobó pasando el argumento a un programa que lo imprime.</p><ol class="steps" start="5" style="counter-reset:st 4"><li><span>Abre una <b>tercera</b> terminal y suscríbete otra vez al mismo filtro (paso 3). Mira qué recibe de inmediato, sin que nadie publique nada.</span></li><li><span>En la segunda terminal, prueba un tema que <b>no</b> coincide con el filtro (cambia <code>abc123</code> por <code>zzzzzz</code>) y mira que la primera no lo ve.</span></li><li><span>Borra el estado retenido publicando un mensaje vacío retenido (<code>-n -r</code>) y suscríbete de nuevo.</span></li><li><span>Si <code>test.mosquitto.org</code> no responde (es un servicio público y a veces cae), cambia <code>-h test.mosquitto.org</code> por <code>-h broker.hivemq.com</code>, que habla el mismo protocolo en el mismo puerto.</span></li></ol><p><b>Qué observar:</b> la primera terminal debe mostrar la telemetría y el estado con la hora; el estado marcado <code>retenido=1</code> y la telemetría <code>retenido=0</code>. La tercera terminal recibe <b>solo el estado</b>, y de inmediato: es el mensaje retenido (la telemetría no se guardó, así que el suscriptor nuevo no la ve hasta que llegue otra). El filtro con otro sufijo no muestra nada. Mide con las horas del <code>-F</code> la latencia entre publicar y recibir: lo normal son decenas de milisegundos a pocos cientos hacia un <i>broker</i> en otro continente, y es el costo de pasar por el intermediario.</p></div><div class="practica"><div class="practica-title"><span class="tag">En el navegador</span><h3>El monitor de Wokwi publica su telemetría y su estado con última voluntad</h3></div><p>Parte del proyecto del <a href="07-buses-de-la-placa.html">capítulo 7</a> (ESP32 con el sensor de temperatura y presión BMP180), que todavía no trae la humedad ni la luz del montaje del curso. Mantén abierta la terminal de la práctica anterior, suscrita a <code>curso-iot/abc123/#</code>.</p><ol class="steps"><li><span>En <code>diagram.json</code>, agrega estas piezas dentro de <code>"parts"</code> y estas conexiones dentro de <code>"connections"</code>. El potenciómetro <code>humedad</code> hace de sensor de humedad del suelo (GPIO 34) y el módulo <code>luz</code>, de fotorresistencia (GPIO 35):</span></li></ol><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">{ "type": "wokwi-potentiometer", "id": "humedad", "top": -120, "left": -160, "attrs": {} },</span>
+<span class="ln">{ "type": "wokwi-photoresistor-sensor", "id": "luz", "top": -40, "left": -260, "attrs": {} }</span>
+<span class="ln"></span>
+<span class="ln">[ "humedad:VCC", "esp:3V3", "red", [] ],</span>
+<span class="ln">[ "humedad:GND", "esp:GND.1", "black", [] ],</span>
+<span class="ln">[ "humedad:SIG", "esp:34", "orange", [] ],</span>
+<span class="ln">[ "luz:VCC", "esp:3V3", "red", [] ],</span>
+<span class="ln">[ "luz:GND", "esp:GND.1", "black", [] ],</span>
+<span class="ln">[ "luz:AO", "esp:35", "yellow", [] ]</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><ol class="steps" start="2" style="counter-reset:st 1"><li><span>En <code>libraries.txt</code> agrega <code>PubSubClient</code> además de las del capítulo 7.</span></li><li><span>Pega este <i>sketch</i> en <code>sketch.ino</code>. Cambia <code>abc123</code> por tu sufijo:</span></li></ol><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">#include &lt;Wire.h&gt;</span>
+<span class="ln">#include &lt;WiFi.h&gt;</span>
+<span class="ln">#include &lt;PubSubClient.h&gt;</span>
+<span class="ln">#include &lt;Adafruit_BMP085.h&gt;</span>
+<span class="ln"></span>
+<span class="ln">const char* SUFIJO  = "abc123";                 // el tuyo, de seis letras</span>
+<span class="ln">const char* BROKER  = "test.mosquitto.org";</span>
+<span class="ln"></span>
+<span class="ln">Adafruit_BMP085 bmp;</span>
+<span class="ln">WiFiClient red;</span>
+<span class="ln">PubSubClient mqtt(red);</span>
+<span class="ln">char tTelemetria[64], tEstado[64];</span>
+<span class="ln"></span>
+<span class="ln">float humedadPct() {                            // calibración del capítulo 4: 3200 = 0 %, 1400 = 100 %</span>
+<span class="ln">  float h = (3200 - analogRead(34)) / 1800.0 * 100.0;</span>
+<span class="ln">  return constrain(h, 0, 100);</span>
+<span class="ln">}</span>
+<span class="ln"></span>
+<span class="ln">void conectar() {</span>
+<span class="ln">  while (!mqtt.connected()) {</span>
+<span class="ln">    String id = String("monitor-01-") + SUFIJO;   // único en el broker público</span>
+<span class="ln">    // identificador, usuario, clave, tema de la voluntad, QoS, retenida, mensaje de la voluntad</span>
+<span class="ln">    if (mqtt.connect(id.c_str(), NULL, NULL, tEstado, 0, true, "desconectado")) {</span>
+<span class="ln">      mqtt.publish(tEstado, "en linea", true);  // retenido</span>
+<span class="ln">    } else {</span>
+<span class="ln">      Serial.printf("MQTT falló (estado %d); reintento en 3 s\n", mqtt.state());</span>
+<span class="ln">      delay(3000);</span>
+<span class="ln">    }</span>
+<span class="ln">  }</span>
+<span class="ln">}</span>
+<span class="ln"></span>
+<span class="ln">void setup() {</span>
+<span class="ln">  Serial.begin(115200);</span>
+<span class="ln">  Wire.begin(21, 22);</span>
+<span class="ln">  bmp.begin();</span>
+<span class="ln">  snprintf(tTelemetria, sizeof tTelemetria, "curso-iot/%s/monitor-01/telemetria", SUFIJO);</span>
+<span class="ln">  snprintf(tEstado,     sizeof tEstado,     "curso-iot/%s/monitor-01/estado",     SUFIJO);</span>
+<span class="ln">  WiFi.begin("Wokwi-GUEST", "", 6);             // la red de prueba de Wokwi</span>
+<span class="ln">  while (WiFi.status() != WL_CONNECTED) delay(250);</span>
+<span class="ln">  Serial.println("Wi-Fi conectado");</span>
+<span class="ln">  mqtt.setServer(BROKER, 1883);</span>
+<span class="ln">}</span>
+<span class="ln"></span>
+<span class="ln">void loop() {</span>
+<span class="ln">  conectar();</span>
+<span class="ln">  mqtt.loop();</span>
+<span class="ln">  char json[128];</span>
+<span class="ln">  snprintf(json, sizeof json,</span>
+<span class="ln">           "{\"humedad\": %.0f, \"temp\": %.1f, \"luz\": %d, \"bateria\": 3.92, \"bomba\": false}",</span>
+<span class="ln">           humedadPct(), bmp.readTemperature(), analogRead(35) * 100 / 4095);</span>
+<span class="ln">  bool ok = mqtt.publish(tTelemetria, json);</span>
+<span class="ln">  Serial.printf("%s %s\n", ok ? "publicado:" : "falló:", json);</span>
+<span class="ln">  delay(5000);</span>
+<span class="ln">}</span></code></pre><button type="button" class="ver-todo" aria-expanded="false">Ver las 54 líneas</button><button type="button" class="copiar copiar-todo">Copiar</button></div><p>El identificador de cliente (<code>monitor-01-</code> más tu sufijo) debe ser único en el <i>broker</i>: si otro cliente se conecta con el mismo, el <i>broker</i> cierra la conexión del primero, y en un <i>broker</i> público otro lector podría usar <code>monitor-01</code> a secas.</p><ol class="steps" start="4" style="counter-reset:st 3"><li><span>Simula y mira la consola: debe decir <code>Wi-Fi conectado</code> y un <code>publicado:</code> cada 5 s. En tu terminal con <code>mosquitto_sub</code> deben llegar el estado <code>en linea</code> y las lecturas.</span></li><li><span>Mueve el potenciómetro de la humedad y la temperatura del BMP180 durante la simulación y mira cómo cambian los valores.</span></li><li><span>Detén la simulación: el <i>sketch</i> no se despide (no manda DISCONNECT) y Wokwi cierra el socket. Mira el tema <code>estado</code>.</span></li></ol><p><b>Qué observar:</b> al arrancar, tu terminal recibe <code>en linea</code> marcado como retenido, y cada 5 segundos la telemetría con el JSON exacto del capítulo. Al detener la simulación, Wokwi cierra el socket y el <i>broker</i> ve que la conexión terminó sin DISCONNECT: publica <b><code>desconectado</code></b> casi al instante. Es la última voluntad, entregada en nombre de un dispositivo que ya no está. Si alguna vez ves una espera de unos 22 s, es el <i>keep alive</i> (15 s por omisión en PubSubClient, y el <i>broker</i> espera una vez y media): ocurre cuando la conexión muere sin cerrarse, como al perder la red. Un suscriptor que llegue ahora recibe <code>desconectado</code> retenido, sin haber visto nunca al monitor. Si el <i>broker</i> no responde, el <code>mqtt.state()</code> de la consola dirá por qué (el <code>-2</code> significa que no se pudo abrir la conexión de red con el <i>broker</i>).</p></div><div class="ml"><b>En la práctica</b><p><b>Dónde vive esto hoy.</b> Los grandes servicios de IoT en la nube (<b>AWS</b>, <i>Amazon Web Services</i>, IoT Core, Azure IoT Hub, Google y los operadores) ofrecen un <i>broker</i> MQTT gestionado, normalmente con TLS y certificado por dispositivo; mosquitto, EMQX y HiveMQ son los <i>brokers</i> libres o comerciales que se instalan en un servidor propio. En el ESP32, ESP-IDF trae un cliente MQTT con QoS 0, 1 y 2 y soporte de TLS. Para el tráfico de eventos entre sistemas de la empresa, una idea parecida pero de otra escala es el <i>streaming</i> (ver <a href="https://aaramirez.github.io/ingenieria-de-datos/08-streaming.html" target="_blank" rel="noopener">Ingeniería de datos, capítulo 8</a>).</p></div></section>
+<section><h2>La idea clave</h2><div class="prose"><p><b>Publicar y suscribir desacopla al dispositivo de quien usa sus datos: el <i>broker</i> hace de intermediario.</b> El monitor dice lo que sabe una vez y en un tema; cada interesado se suscribe con un filtro, con <code>+</code> y <code>#</code>. El QoS efectivo es el menor entre el del publicador y el de la suscripción; la sesión persistente guarda lo que llega mientras el cliente duerme; el mensaje retenido le da su último estado al suscriptor nuevo; y la última voluntad avisa de la muerte de quien no puede avisar. Para elegir radio hay cinco preguntas (alcance, datos, energía, cobertura, quién opera la red) y casi siempre las respuestas son MQTT sobre Wi-Fi en casa, LoRaWAN en el campo y NB-IoT o LTE-M en la ciudad. El <a href="09-de-la-placa-a-la-nube.html">capítulo 9</a> usa estos mensajes para construir la sombra del dispositivo, un panel y los comandos a un aparato que duerme.</p></div></section>
+<section><h2>Pruébate</h2><div class="quiz"><h3>Pruébate</h3><details><summary>¿Qué mensajes recibe un suscriptor con el filtro <code>curso-iot/abc123/+/telemetria</code> entre estos: <code>curso-iot/abc123/monitor-01/telemetria</code>, <code>curso-iot/abc123/monitor-01/estado</code>, <code>curso-iot/abc123/telemetria</code>, <code>curso-iot/otro/monitor-01/telemetria</code>?</summary><p>Solo el primero. El segundo termina en <code>estado</code>; el tercero tiene un nivel menos (el <code>+</code> exige exactamente uno); el cuarto tiene otro sufijo.</p></details><details><summary>El monitor publica con QoS 2 y el panel se suscribe con QoS 0. ¿Con qué QoS recibe el panel y qué puede pasarle durante un corte de red?</summary><p>Con QoS 0, el menor de los dos. Si la red del panel se corta mientras llega el mensaje, se pierde, y el <i>broker</i> no lo guarda ni lo reintenta.</p></details><details><summary>¿Por qué un mensaje con QoS 1 puede llegar dos veces?</summary><p>Porque el emisor reenvía (con la marca DUP) si no recibe el PUBACK a tiempo, y a veces el PUBACK se perdió aunque el mensaje original sí llegó. El receptor debe tolerar duplicados, por ejemplo con comandos idempotentes.</p></details><details><summary>Un panel se abre a las 9:00 y el monitor publicó su <code>estado</code> a las 7:00. ¿Cómo sabe el panel el estado sin esperar?</summary><p>Si el <code>estado</code> se publicó con la bandera <i>retain</i>, el <i>broker</i> lo guardó y se lo entrega apenas el panel se suscribe. Sin <i>retain</i>, tendría que esperar la siguiente publicación.</p></details><details><summary>Con un <i>keep alive</i> de 30 segundos, ¿en cuánto tiempo, como máximo, publica el <i>broker</i> la última voluntad de un monitor al que se le fue la corriente?</summary><p>El <i>broker</i> espera una vez y media el <i>keep alive</i>: 45 s, y el cliente promete mandar un mensaje (o un PINGREQ) al menos cada 30 s.</p></details><details><summary>Un sensor de LoRa con SF12 manda 7 bytes de carga cada 5 minutos. ¿Cumple el 1 % de ciclo de trabajo de EU868?</summary><p>Sí. Cada mensaje ocupa 1,319 s (la tabla); en un día son 288 mensajes, 379,9 s, que es el 44 % de los 864 s permitidos (el 0,44 % del día). Cumple, pero con poco margen para reintentos o mensajes adicionales.</p></details></div></section>
+<section><h2>Para investigar</h2><div class="investiga"><h3>Para investigar</h3><p class="hint">Estas preguntas no se responden en el capítulo: búscalas por tu cuenta.</p><ol><li>MQTT 5 agregó propiedades nuevas, como el tiempo de vida de un mensaje y las razones de error. ¿Qué problemas de MQTT 3.1.1 resuelven y qué biblioteca de ESP32 las soporta?<small>Pista: busca «MQTT 5 message expiry interval session expiry».</small></li><li>¿Qué es un <i>broker</i> en clúster y cómo reparte miles de conexiones entre varios servidores sin perder las suscripciones?<small>Pista: busca «EMQX cluster shared subscription».</small></li><li>¿Qué diferencia hay entre las clases A, B y C de LoRaWAN, y cuál elegirías para un dispositivo que recibe comandos?<small>Pista: busca «LoRaWAN class A B C».</small></li><li>¿Cómo se autentica un dispositivo ante un <i>broker</i> con certificados de cliente (el puerto 8884) y qué ventaja tiene sobre usuario y clave?<small>Pista: busca «MQTT mutual TLS client certificate».</small></li><li>¿Qué es un puente de MQTT (<i>bridge</i>) y para qué lo usarías entre un <i>broker</i> local y uno en la nube?<small>Pista: busca «mosquitto bridge configuration».</small></li></ol></div></section>
+<section><h2>Para saber más</h2><div class="vids"><span>Para saber más</span><a class="vid" href="https://mqtt.org/" target="_blank" rel="noopener">mqtt.org <small>el estándar y su historia, en inglés</small></a><a class="vid" href="https://docs.oasis-open.org/mqtt/mqtt/v3.1.1/os/mqtt-v3.1.1-os.html" target="_blank" rel="noopener">Especificación de MQTT 3.1.1 (OASIS) <small>el documento oficial: formato de los paquetes, QoS, retenidos, última voluntad, en inglés</small></a><a class="vid" href="https://test.mosquitto.org/" target="_blank" rel="noopener">test.mosquitto.org <small>el <i>broker</i> de las prácticas: puertos, certificados y advertencias, en inglés</small></a><a class="vid" href="https://mosquitto.org/man/mosquitto_sub-1.html" target="_blank" rel="noopener">Manual de las herramientas de línea de comandos de Mosquitto <small>todas las opciones y el formato <code>-F</code>, en inglés</small></a><a class="vid" href="https://www.hivemq.com/mqtt/" target="_blank" rel="noopener">HiveMQ, «MQTT Essentials» <small>una serie ilustrada de MQTT, en inglés</small></a><a class="vid" href="https://datatracker.ietf.org/doc/html/rfc7252" target="_blank" rel="noopener">RFC 7252, CoAP <small>la especificación del protocolo, en inglés</small></a><a class="vid" href="https://www.thethingsnetwork.org/docs/lorawan/duty-cycle/" target="_blank" rel="noopener">The Things Network, factores de dispersión y ciclo de trabajo <small>el 1 % explicado con ejemplos, en inglés</small></a><a class="vid" href="https://github.com/knolleary/pubsubclient" target="_blank" rel="noopener">PubSubClient <small>la biblioteca MQTT de Arduino, sus límites y su API, en inglés</small></a><a class="vid" href="https://docs.wokwi.com/guides/esp32-wifi" target="_blank" rel="noopener">Guía del Wi-Fi de Wokwi <small>la red <code>Wokwi-GUEST</code> y lo que se puede simular, en inglés</small></a></div></section>
+<label class="got"><input type="checkbox" id="got"> Lo tengo claro</label>
+<nav class="pager" id="pager" aria-label="Capítulo anterior y siguiente"></nav>
+</main>
+</div>
+<footer><span>Generado, editado y curado por <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">Alexander A. Ramírez M.</a></span><span>El contenido se comparte bajo la licencia <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.es" target="_blank" rel="noopener">CC BY-SA 4.0, Atribución/Reconocimiento-CompartirIgual 4.0 Internacional</a>.</span><span>© 2002–<span data-anio>2026</span> Alexander A. Ramírez M. · <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">LinkedIn</a> · <a href="https://github.com/aaramirez" target="_blank" rel="noopener">GitHub</a></span><script>document.querySelectorAll('[data-anio]').forEach(function (e) { e.textContent = new Date().getFullYear(); });</script></footer>
+</div>
+<script src="assets/lab.js"></script>
+<script>
+(function(){
+  var raiz=document.querySelector('[id="08-lab-1"]');
+  function $(id){return raiz.querySelector('#e81-'+id);}
+  var P='curso-iot/abc123/';
+  var MS=[P+'monitor-01/telemetria',P+'monitor-01/estado',P+'monitor-02/telemetria',P+'monitor-01/telemetria','curso-iot/otro9/monitor-01/telemetria',P+'monitor-01/telemetria',P+'monitor-01/comando',P+'monitor-01/telemetria'];
+  function valido(f){
+    if(!f||f.length>256)return false;
+    var n=f.split('/');
+    for(var i=0;i<n.length;i++){
+      if(n[i].indexOf('#')>=0&&(n[i]!=='#'||i!==n.length-1))return false;
+      if(n[i].indexOf('+')>=0&&n[i]!=='+')return false;
+    }
+    return true;
+  }
+  function coincide(f,t){
+    var a=f.split('/'),b=t.split('/');
+    for(var i=0;i<a.length;i++){
+      if(a[i]==='#')return true;
+      if(i>=b.length)return false;
+      if(a[i]!=='+'&&a[i]!==b[i])return false;
+    }
+    return a.length===b.length;
+  }
+  function esc(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;');}
+  function todo(){
+    var f=$('f').value.trim(),ok=valido(f);$('f').setAttribute('aria-invalid',ok?'false':'true');
+    var qp=+$('qp').value,qs=+$('qs').value,q=Math.min(qp,qs),per=$('per').checked,dup=$('dup').checked;
+    var i0=+$('i').value,dur=+$('d').value;$('i-o').textContent=i0===0?'sin corte':i0;$('d-o').textContent=dur;
+    var fin=i0===0?0:i0+dur;
+    var h='<tr><th>t</th><th>Tema publicado</th><th>¿Coincide?</th><th>Red</th><th>Resultado</th></tr>';
+    var ent=0,per_=0,dups=0,tarde=0,coin=0;
+    if(!ok){$('t').innerHTML=h;$('out').innerHTML='<span><b class="warn">Filtro no válido.</b> «+» ocupa un nivel completo y «#» solo puede ir al final, como último nivel.</span>';return;}
+    MS.forEach(function(tema,k){
+      var t=k+1,c=coincide(f,tema),corte=i0>0&&t>=i0&&t<fin,r;
+      if(c)coin++;
+      if(!c)r='<span class="e81-no">no se entrega: el filtro no coincide</span>';
+      else if(!corte){
+        if(q===1&&dup&&t===4){r='<span class="e81-ok">entregado</span> <b class="e81-q">dos veces</b>: el PUBACK se perdió y el broker reenvió con la marca DUP';ent++;dups++;}
+        else{r='<span class="e81-ok">entregado en t='+t+'</span>'+(q===2?' (exactamente una vez)':'');ent++;}
+      }else{
+        if(q>=1&&per){r='<span class="e81-q">en cola</span>, llega en t='+fin+' al reconectar';ent++;tarde++;}
+        else{r='<span class="e81-no">se pierde</span>: '+(q===0?'QoS efectivo 0, el broker no guarda nada':'sesión limpia, el broker olvidó al suscriptor');per_++;}
+      }
+      h+='<tr'+(corte?' class="e81-corte"':'')+'><td>'+t+'</td><td class="m">'+esc(tema)+'</td><td>'+(c?'sí':'no')+'</td><td>'+(corte?'corte':'ok')+'</td><td>'+r+'</td></tr>';
+    });
+    $('t').innerHTML=h;
+    var s='El QoS efectivo es el menor de los dos: min('+qp+', '+qs+') = <b>'+q+'</b>. De 8 mensajes, <b>'+coin+'</b> coinciden con el filtro; <b>'+ent+'</b> llegan al suscriptor'+(dups?' (uno de ellos duplicado)':'')+(tarde?', '+tarde+' de ellos tarde, con la reconexión':'')+' y <b>'+per_+'</b> se pierden por el corte.';
+    if(q===0&&i0>0)s+=' Con QoS 0 el broker entrega «una vez como mucho»: nada se reintenta ni se guarda.';
+    if(q===1)s+=' QoS 1 es «al menos una vez»: puede haber duplicados, y el que procesa los datos debe tolerarlos.';
+    if(q===2)s+=' QoS 2 es «exactamente una vez»: cuatro mensajes por entrega, el más lento.';
+    $('out').innerHTML='<span>'+s+'</span>';
+  }
+  ['f','i','d'].forEach(function(k){$(k).addEventListener('input',todo);});
+  ['qp','qs','per','dup'].forEach(function(k){$(k).addEventListener('change',todo);});
+  todo();
+})();
+</script>
+<script>
+(function(){
+  var raiz=document.querySelector('[id="08-lab-2"]');
+  function $(id){return raiz.querySelector('#e82-'+id);}
+  function nf(n,d){var s=Math.abs(n).toFixed(d).split('.');s[0]=s[0].replace(/\B(?=(\d{3})+(?!\d))/g,'.');return (n<0?'−':'')+s.join(',');}
+  var AL=['1 m','10 m','100 m','1 km','10 km'],DA=['100 B','1 kB','10 kB','100 kB','1 MB'];
+  // alcance max (idx 0..4), datos max por dia (idx 0..4), pila 0 años 1 meses 2 red; fila = {n, al, da, pila}
+  var PR=[
+    {n:'Wi-Fi',al:2,da:4,pila:1,nota:'mucho caudal; con pila dura meses si duerme entre mensajes, y con red eléctrica no hay problema'},
+    {n:'BLE',al:2,da:3,pila:0,nota:'corto alcance, pila de meses o años; casi siempre a través de un teléfono o pasarela'},
+    {n:'Zigbee / Thread (802.15.4)',al:2,da:2,pila:0,nota:'malla de nodos en casa o edificio, con pasarela'},
+    {n:'LoRaWAN',al:4,da:1,pila:0,nota:'kilómetros, pocos bytes: en EU868, limitado por el 1 % de tiempo en el aire'},
+    {n:'NB-IoT',al:4,da:1,pila:0,nota:'cobertura celular, ahorro de energía, necesita la red del operador',cel:true},
+    {n:'LTE-M',al:4,da:3,pila:1,nota:'cobertura celular, más caudal y movilidad, consume más que NB-IoT',cel:true}
+  ];
+  function toa(sf,pl){ // fórmula de Semtech: BW 125 kHz, CR 4/5, preámbulo 8, CRC, encabezado explícito
+    var tsym=Math.pow(2,sf)/125000,de=sf>=11?1:0,pay=13+pl;
+    var n=8+Math.max(Math.ceil((8*pay-4*sf+28+16-20*0)/(4*(sf-2*de)))*5,0);
+    return (12.25+n)*tsym;
+  }
+  function pintar(){
+    var c=getComputedStyle(raiz),g=function(n,d){return c.getPropertyValue(n).trim()||d;};
+    var cv=$('cv'),x=cv.getContext('2d'),W=cv.width,H=cv.height;
+    x.clearRect(0,0,W,H);x.fillStyle=g('--paper','#f4f6fa');x.fillRect(0,0,W,H);
+    var sf=+$('sf').value,pl=+$('c').value,m=+$('m').value;
+    var t=toa(sf,pl),tot=t*m,pct=tot/864*100;
+    x.fillStyle=g('--card','#fff');x.strokeStyle=g('--line','#d2d9e6');x.lineWidth=1.2;x.fillRect(20,30,W-40,28);x.strokeRect(20,30,W-40,28);
+    var w=Math.min(pct/100,1)*(W-40);
+    x.fillStyle=pct>100?g('--warm','#d4492f'):(pct>50?g('--warm','#d4492f'):g('--good','#16845a'));x.fillRect(20,30,w,28);
+    x.fillStyle=g('--ink','#172036');x.font='600 12px sans-serif';x.textAlign='left';x.fillText('0 s',20,76);x.textAlign='right';x.fillText('864 s = 1 % de un día',W-20,76);
+    x.textAlign='left';x.fillText(nf(tot,1)+' s usados ('+nf(pct,1)+' %)',20,20);
+    return {t:t,tot:tot,pct:pct,max:Math.floor(864/t)};
+  }
+  function todo(){
+    var a=+$('a').value,d=+$('d').value,p=+$('p').value,cel=$('cel').checked;
+    $('a-o').textContent=AL[a];$('d-o').textContent=DA[d];
+    var h='<tr><th>Tecnología</th><th>¿Sirve?</th><th>Motivo</th></tr>',best=[];
+    PR.forEach(function(r){
+      var ok=true,mot=[];
+      if(r.al<a){ok=false;mot.push('alcance corto');}
+      if(r.da<d){ok=false;mot.push('pocos datos por día');}
+      if(r.pila>p){ok=false;mot.push(p===0?'consume demasiado para años con pila':'consume demasiado para pila');}
+      if(r.cel&&!cel){ok=false;mot.push('sin cobertura celular o sin plan');}
+      if(ok)best.push(r.n);
+      h+='<tr class="'+(ok?'e82-on':'e82-off')+'"><td>'+r.n+'</td><td>'+(ok?'sí':'no')+'</td><td>'+(ok?r.nota:mot.join('; '))+'</td></tr>';
+    });
+    $('t').innerHTML=h;
+    $('sf-o').textContent=$('sf').value;$('c-o').textContent=$('c').value+' B';$('m-o').textContent=$('m').value;
+    var L=pintar(),sf=+$('sf').value,pl=+$('c').value;
+    var s=(best.length?'Para ese alcance, caudal y alimentación sirven: <b>'+best.join(', ')+'</b>.':'<b class="warn">Ninguna tecnología cumple todo a la vez</b>: hay que relajar un requisito (menos alcance, menos datos o más energía) o combinar dos con una pasarela.');
+    s+='<br>LoRa con SF'+sf+' y '+pl+' B de carga: cada mensaje ocupa <b>'+nf(L.t*1000,1)+' ms</b> en el aire (carga más 13 B de la capa MAC de LoRaWAN). Al 1 % se pueden mandar como mucho <b>'+nf(L.max,0)+'</b> mensajes por día; '+$('m').value+' mensajes usan el <b>'+nf(L.pct,1)+' %</b> de ese presupuesto'+(L.pct>100?': <b class="warn">no cabe</b>, hay que enviar menos o bajar el SF.':'.');
+    $('out').innerHTML='<span>'+s+'</span>';
+  }
+  ['a','d','sf','c','m'].forEach(function(k){$(k).addEventListener('input',todo);});
+  ['p','cel'].forEach(function(k){$(k).addEventListener('change',todo);});
+  new MutationObserver(todo).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+  todo();
+})();
+</script>
+</body>
+</html>

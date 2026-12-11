@@ -1,0 +1,970 @@
+<!doctype html>
+<html lang="es">
+<head>
+<!-- Google Tag Manager -->
+<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+})(window,document,'script','dataLayer','GTM-KX76XF8R');</script>
+<!-- End Google Tag Manager -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sensores y actuadores · Sistemas embebidos e IoT · Sistemas embebidos e IoT</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="Computadores pequeños que miden y actúan sobre el mundo: microcontroladores, entradas y salidas, interrupciones, tiempo real, sensores, energía, los buses I2C y SPI, MQTT y LoRa, seguridad y actualizaciones remotas, de la placa a la nube.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;600&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400;1,8..60,600&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous" referrerpolicy="no-referrer">
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<!-- Google Tag Manager (noscript) -->
+<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-KX76XF8R"
+height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+<!-- End Google Tag Manager (noscript) -->
+<div class="wrap" data-page="sensores-y-actuadores">
+<header class="topbar"><a class="brand" href="index.html">Sistemas embebidos e <b>IoT</b></a><span class="eyebrow">Curso visual e interactivo · Computación</span><a class="al-sitio" href="https://aaramirez.github.io/">← Todos los cursos</a></header>
+<div class="layout">
+<nav class="toc" id="toc" aria-label="Ruta de aprendizaje"></nav>
+<main>
+<header class="page-head"><span class="num">CAPÍTULO 04 DE 11</span><h1>Sensores, señales y actuadores</h1><p class="lede">Hasta aquí el monitor sabe leer un pin, atender una interrupción y contar el tiempo. Este capítulo le agrega lo que le falta para decidir algo con sentido: tratar la lectura como lo que es, una medida con ruido de un mundo que cambia. Recorre qué mide un sensor, cuándo muestrear miente (el teorema de Nyquist-Shannon y el alias), cómo se limpia la lectura con una media móvil, un filtro exponencial o una mediana, cómo se calibra de número crudo a porcentaje, por qué un umbral único hace chocar la bomba contra sí misma (la histéresis), qué hace falta entre un pin y una bomba (transistor, relé y diodo) y cómo se cierra el lazo. Termina con el monitor regando la planta del curso.</p></header>
+<p class="aviso-curado" role="note">El material de Computación está en proceso de curado: puede tener errores.</p>
+<section><div class="prose"><p>El hilo del curso: el monitor ya lee la humedad del suelo por el <b>ADC</b> (<i>Analog-to-Digital Converter</i>, conversor analógico-digital; <a href="02-entradas-y-salidas.html">capítulo 2</a>) y sabe reaccionar a un evento sin esperarlo (<a href="03-interrupciones-y-temporizadores.html">capítulo 3</a>). Aquí gana su primera <b>decisión</b>: un filtro, una calibración, una regla con histéresis y un relé que enciende la bomba cuando la planta del curso, el potos de la maceta junto a la ventana, tiene sed. Es la pieza del capítulo y termina en una práctica en Wokwi.</p></div></section>
+<section><h2>Qué mide un sensor: resistivo, capacitivo, digital</h2><div class="analogia"><b>Imagínalo así</b><p>Un sensor es un <b>traductor</b>: el mundo habla en agua, luz y grados, y el microcontrolador solo entiende voltajes y números. Como todo traductor, no es perfecto: a veces traduce con retraso, a veces con acento (un sesgo constante) y a veces se equivoca de palabra (un pico). Casi todo el capítulo trata de cómo desconfiar de la traducción con método.</p></div><div class="prose"><p>Un <b>sensor</b> (<i>sensor</i>) convierte una magnitud física en una señal eléctrica; el elemento que lo hace se llama <b>transductor</b> (<i>transducer</i>). Hay tres familias, según qué señal entregan.</p><ul><li><b>Resistivo</b> (<i>resistive</i>): lo que cambia es una resistencia. Una fotorresistencia baja su resistencia con la luz; un termistor NTC (<i>Negative Temperature Coefficient</i>) la baja con el calor. Una resistencia no se lee con un ADC: se arma un <b>divisor de voltaje</b> (<i>voltage divider</i>) con otra resistencia fija, y lo que se mide es el voltaje del punto medio, <span class="math">V_{out} = V_{cc}\,\dfrac{R_2}{R_1+R_2}</span>. Con la fotorresistencia del monitor (<code>luz</code>, en el pin <b>GPIO</b> 35; <i>General-Purpose Input/Output</i>, entrada y salida de propósito general) más luz significa menos resistencia y un voltaje distinto.</li><li><b>Capacitivo</b> (<i>capacitive</i>): lo que cambia es una capacidad. El agua tiene una constante dieléctrica cercana a 80, mientras el suelo seco y el aire están entre 1 y 5, así que una placa que «siente» el suelo cambia su capacidad según cuánta agua lo rodea. Un pequeño circuito oscilador convierte esa capacidad en un voltaje. Es la opción que usa el monitor (<code>humedad</code>, en GPIO 34), porque los sensores resistivos de dos puntas se corroen por electrólisis en meses y los capacitivos tienen el metal cubierto. En el módulo típico el voltaje <b>baja cuando hay más agua</b>, y por eso la calibración de más abajo va «al revés».</li><li><b>Digital</b> (<i>digital</i>): el sensor trae su propio ADC y su lógica, y entrega el número ya convertido por un bus. El BMP180 del monitor (temperatura y presión, dirección 0x77 en un bus <b>I2C</b>, <i>Inter-Integrated Circuit</i>, de dos cables) es así: no lees un voltaje, le preguntas un valor. El otro bus habitual en sensores es el <b>SPI</b> (<i>Serial Peripheral Interface</i>, interfaz serie para periféricos), de cuatro cables y más rápido. Los buses se estudian en el <a href="07-buses-de-la-placa.html">capítulo 7</a>.</li></ul><div class="tbl"><table><thead><tr><th>Familia</th><th>Qué cambia</th><th>Cómo se lee</th><th>En el monitor</th></tr></thead><tbody><tr><td>Resistivo</td><td>La resistencia</td><td>Divisor de voltaje y ADC</td><td>Luz (fotorresistencia, GPIO 35)</td></tr><tr><td>Capacitivo</td><td>La capacidad</td><td>Oscilador, voltaje y ADC</td><td>Humedad del suelo (GPIO 34)</td></tr><tr><td>Digital</td><td>Un registro interno</td><td>Bus I2C o SPI</td><td>Temperatura y presión (BMP180)</td></tr></tbody></table></div><p>Todo el capítulo recorre una cadena de seis etapas, de lo físico a la decisión. Las tres primeras son analógicas (voltajes que varían de forma continua: el suelo, el sensor y el filtro <b>RC</b>, de resistencia y condensador) y las tres últimas son digitales (números que procesa tu programa: el ADC, la calibración y la decisión, que incluye el filtro digital y la histéresis):</p></div><figure class="fig fig-flujo" id="04-diagrama-1"><div class="lienzo"><svg viewBox="0 0 860 360" style="min-width:760px" role="img" aria-label="La cadena de medición del monitor de plantas, de izquierda a derecha: el suelo tiene 50 por ciento de agua; el sensor capacitivo lo convierte en unos 1,85 voltios; el acondicionamiento (un filtro RC) quita lo rápido; el ADC de 12 bits lo vuelve el número crudo 2300; la calibración lo pasa a 50 por ciento; y el filtro y la histéresis deciden si la bomba se enciende. Las tres primeras etapas son analógicas y las tres últimas son código." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="f04diagrama1-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="f04diagrama1-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="f04diagrama1-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="f04diagrama1-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="f04diagrama1-i" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker></defs>
+<text x="20" y="24" class="t t-xs t-b t-m" text-anchor="start">DEL SUELO A LA DECISIÓN: SEIS ETAPAS, TRES ANALÓGICAS Y TRES DE CÓDIGO</text>
+<rect x="12" y="70" width="124" height="84" rx="8" class="caja" style="fill:var(--accent-soft);"/>
+<text x="74" y="98" class="t t-s t-b" text-anchor="middle">Suelo</text>
+<text x="74" y="116" class="t t-xs t-m" text-anchor="middle">el agua que hay</text>
+<rect x="18" y="182" width="112" height="40" rx="20" class="caja" style="fill:var(--card);stroke:var(--accent);stroke-width:1.6;"/>
+<text x="74" y="207" class="t t-s t-b" text-anchor="middle" style="fill:var(--accent);">50 % de agua</text>
+<path d="M74 156L74 180" class="ln" style="fill:none;stroke:var(--muted);stroke-width:1.4;stroke-dasharray:6 4;stroke-linejoin:round;"/>
+<path d="M137 112L154 112" class="ln" style="fill:none;stroke:var(--muted);stroke-width:2;stroke-linejoin:round;" marker-end="url(#f04diagrama1-m)"/>
+<text x="74" y="60" class="t t-s t-b" text-anchor="middle" style="fill:var(--muted);">1</text>
+<rect x="156" y="70" width="124" height="84" rx="8" class="caja" style="fill:var(--accent-soft);"/>
+<text x="218" y="98" class="t t-s t-b" text-anchor="middle">Sensor</text>
+<text x="218" y="116" class="t t-xs t-m" text-anchor="middle">capacitivo, GPIO 34</text>
+<rect x="162" y="182" width="112" height="40" rx="20" class="caja" style="fill:var(--card);stroke:var(--accent);stroke-width:1.6;"/>
+<text x="218" y="207" class="t t-s t-b" text-anchor="middle" style="fill:var(--accent);">≈ 1,85 V</text>
+<path d="M218 156L218 180" class="ln" style="fill:none;stroke:var(--muted);stroke-width:1.4;stroke-dasharray:6 4;stroke-linejoin:round;"/>
+<path d="M281 112L298 112" class="ln" style="fill:none;stroke:var(--muted);stroke-width:2;stroke-linejoin:round;" marker-end="url(#f04diagrama1-m)"/>
+<text x="218" y="60" class="t t-s t-b" text-anchor="middle" style="fill:var(--muted);">2</text>
+<rect x="300" y="70" width="124" height="84" rx="8" class="caja" style="fill:var(--accent-soft);"/>
+<text x="362" y="98" class="t t-s t-b" text-anchor="middle">Acondicionar</text>
+<text x="362" y="116" class="t t-xs t-m" text-anchor="middle">RC antes del ADC</text>
+<rect x="306" y="182" width="112" height="40" rx="20" class="caja" style="fill:var(--card);stroke:var(--accent);stroke-width:1.6;"/>
+<text x="362" y="207" class="t t-s t-b" text-anchor="middle" style="fill:var(--accent);">sin ruido rápido</text>
+<path d="M362 156L362 180" class="ln" style="fill:none;stroke:var(--muted);stroke-width:1.4;stroke-dasharray:6 4;stroke-linejoin:round;"/>
+<path d="M425 112L442 112" class="ln" style="fill:none;stroke:var(--muted);stroke-width:2;stroke-linejoin:round;" marker-end="url(#f04diagrama1-m)"/>
+<text x="362" y="60" class="t t-s t-b" text-anchor="middle" style="fill:var(--muted);">3</text>
+<rect x="444" y="70" width="124" height="84" rx="8" class="caja" style="fill:var(--paper);"/>
+<text x="506" y="98" class="t t-s t-b" text-anchor="middle">ADC</text>
+<text x="506" y="116" class="t t-xs t-m" text-anchor="middle">12 bits, 11 dB</text>
+<rect x="450" y="182" width="112" height="40" rx="20" class="caja" style="fill:var(--card);stroke:var(--good);stroke-width:1.6;"/>
+<text x="506" y="207" class="t t-s t-b" text-anchor="middle" style="fill:var(--good);">crudo = 2300</text>
+<path d="M506 156L506 180" class="ln" style="fill:none;stroke:var(--muted);stroke-width:1.4;stroke-dasharray:6 4;stroke-linejoin:round;"/>
+<path d="M569 112L586 112" class="ln" style="fill:none;stroke:var(--muted);stroke-width:2;stroke-linejoin:round;" marker-end="url(#f04diagrama1-m)"/>
+<text x="506" y="60" class="t t-s t-b" text-anchor="middle" style="fill:var(--muted);">4</text>
+<rect x="588" y="70" width="124" height="84" rx="8" class="caja" style="fill:var(--paper);"/>
+<text x="650" y="98" class="t t-s t-b" text-anchor="middle">Calibrar</text>
+<text x="650" y="116" class="t t-xs t-m" text-anchor="middle">recta de 2 puntos</text>
+<rect x="594" y="182" width="112" height="40" rx="20" class="caja" style="fill:var(--card);stroke:var(--good);stroke-width:1.6;"/>
+<text x="650" y="207" class="t t-s t-b" text-anchor="middle" style="fill:var(--good);">50 %</text>
+<path d="M650 156L650 180" class="ln" style="fill:none;stroke:var(--muted);stroke-width:1.4;stroke-dasharray:6 4;stroke-linejoin:round;"/>
+<path d="M713 112L730 112" class="ln" style="fill:none;stroke:var(--muted);stroke-width:2;stroke-linejoin:round;" marker-end="url(#f04diagrama1-m)"/>
+<text x="650" y="60" class="t t-s t-b" text-anchor="middle" style="fill:var(--muted);">5</text>
+<rect x="732" y="70" width="124" height="84" rx="8" class="caja" style="fill:var(--paper);"/>
+<text x="794" y="98" class="t t-s t-b" text-anchor="middle">Decidir</text>
+<text x="794" y="116" class="t t-xs t-m" text-anchor="middle">filtro y histéresis</text>
+<rect x="738" y="182" width="112" height="40" rx="20" class="caja" style="fill:var(--card);stroke:var(--good);stroke-width:1.6;"/>
+<text x="794" y="207" class="t t-s t-b" text-anchor="middle" style="fill:var(--good);">bomba: apagada</text>
+<path d="M794 156L794 180" class="ln" style="fill:none;stroke:var(--muted);stroke-width:1.4;stroke-dasharray:6 4;stroke-linejoin:round;"/>
+<text x="794" y="60" class="t t-s t-b" text-anchor="middle" style="fill:var(--muted);">6</text>
+<path d="M12 252L12 262L424 262L424 252" class="ln" style="fill:none;stroke:var(--accent);stroke-width:1.6;stroke-linejoin:round;"/>
+<text x="218" y="282" class="t t-s t-b" text-anchor="middle" style="fill:var(--accent);">Lo analógico: voltajes que varían de forma continua</text>
+<path d="M444 252L444 262L856 262L856 252" class="ln" style="fill:none;stroke:var(--good);stroke-width:1.6;stroke-linejoin:round;"/>
+<text x="650" y="282" class="t t-s t-b" text-anchor="middle" style="fill:var(--good);">Lo digital: números que procesa tu código</text>
+<text x="430" y="330" class="t t-xs t-m" text-anchor="middle">El ruido y la deriva se pelean en cada etapa: por eso entre el sensor y la decisión nunca va un solo paso.</text>
+</svg></div><figcaption><b>De la humedad del suelo a la bomba.</b> Seis etapas: tres analógicas (el suelo, el sensor y el acondicionamiento con un filtro RC) y tres digitales (el ADC, la calibración y la decisión con filtro e histéresis). Debajo de cada etapa, el valor que tendría con el suelo al 50 % de humedad.</figcaption></figure><div class="prose"><p>Una nota sobre el simulador: Wokwi no tiene sensor de humedad del suelo. En el curso, <b>un potenciómetro hace de sensor capacitivo</b>: su perilla es «cuánta agua hay». El código es idéntico al que usaría la planta real; solo cambia quién produce el voltaje.</p></div></section>
+<section><h2>Muestrear: el teorema de Nyquist-Shannon y el <i>aliasing</i></h2><div class="analogia"><b>Imagínalo así</b><p>En las películas viejas, la rueda de una carreta parece girar despacio, parada o hacia atrás. No es magia: la cámara toma 24 fotos por segundo y la rueda se mueve tanto entre foto y foto que el cerebro enlaza cada rayo con el del lado equivocado. <b>Muestrear es tomar fotos de una señal.</b> Si las fotos son pocas para lo rápido que cambia, la señal real se disfraza de otra más lenta.</p></div><div class="prose"><p>Un microcontrolador no ve una señal continua: ve <b>muestras</b> (<i>samples</i>), un número cada <span class="math">T_s</span> segundos, con una <b>frecuencia de muestreo</b> (<i>sampling rate</i>) <span class="math">f_s = 1/T_s</span>. La pregunta es qué se pierde entre muestra y muestra. El <b>teorema de muestreo de Nyquist-Shannon</b> (<i>Nyquist-Shannon sampling theorem</i>), con raíces en Nyquist (1928) y formulado como se usa hoy por Shannon (1949), dice que una señal cuyas componentes no pasan de <span class="math">f_{max}</span> se puede reconstruir sin pérdida solo si se muestrea a más del doble:</p><div class="math-display">f_s &gt; 2 f_{max}</div><p>La mitad de <span class="math">f_s</span> se llama <b>frecuencia de Nyquist</b> (<i>Nyquist frequency</i>). Lo que está por encima no se pierde de forma honesta: se <b>dobla</b> hacia abajo como en un espejo. Una componente de frecuencia <span class="math">f</span> aparece, tras el muestreo, con la frecuencia aparente</p><div class="math-display">f_{ap} = |f - k\,f_s|, \qquad k \text{ el entero más cercano a } f/f_s</div><p>Es el <b>alias</b> (<i>aliasing</i>). La derivación cabe en una línea: las muestras son <span class="math">x_n = \sin(2\pi f\,n/f_s)</span> y, como sumar un múltiplo entero de <span class="math">2\pi</span> no cambia un seno, <span class="math">\sin(2\pi f n/f_s) = \sin\big(2\pi (f - k f_s)\,n/f_s\big)</span> para cualquier entero <span class="math">k</span>. Los mismos puntos sirven para describir una señal de <span class="math">f</span> y una de <span class="math">f - k f_s</span>, y el programa no tiene cómo distinguirlas.</p><p>El caso del capítulo: una senoide de <b>60 Hz</b> (el zumbido de la red eléctrica en muchos países; en otros son 50 Hz) muestreada a <b>100 Hz</b>. Como <span class="math">60 &gt; 50</span>, hay alias: <span class="math">k = 1</span> y <span class="math">f_{ap} = |60 - 100| = 40</span> Hz. El programa cree ver una señal de 40 Hz que no existe.</p></div><figure class="fig fig-esquema" id="04-diagrama-2"><div class="lienzo"><svg viewBox="0 0 860 420" style="min-width:760px" role="img" aria-label="Muestreo y alias. Arriba, una senoide de 60 hertz (curva azul) muestreada a 100 hertz, una muestra cada 10 milisegundos (puntos naranja). Los puntos caen justo sobre otra senoide de 40 hertz con la fase invertida (curva naranja punteada): el programa cree ver 40 hertz. Abajo, el eje de frecuencias de 0 a 100 hertz con el espejo en 50 hertz, la mitad de la frecuencia de muestreo: los 60 hertz se reflejan en 40 hertz." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="f04diagrama2-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="f04diagrama2-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="f04diagrama2-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="f04diagrama2-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="f04diagrama2-i" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker></defs>
+<text x="20" y="24" class="t t-xs t-b t-m" text-anchor="start">MUESTREAR A 100 HZ UNA SEÑAL DE 60 Hz: EL PROGRAMA VE 40 Hz</text>
+<path d="M80 20L80 220L800 220" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1.4;stroke-linejoin:round;"/>
+<path d="M80 220L80 225" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1;stroke-linejoin:round;"/>
+<text x="80" y="237" class="t t-xs t-m" text-anchor="middle">0</text>
+<path d="M200 220L200 225" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1;stroke-linejoin:round;"/>
+<text x="200" y="237" class="t t-xs t-m" text-anchor="middle">10</text>
+<path d="M320 220L320 225" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1;stroke-linejoin:round;"/>
+<text x="320" y="237" class="t t-xs t-m" text-anchor="middle">20</text>
+<path d="M440 220L440 225" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1;stroke-linejoin:round;"/>
+<text x="440" y="237" class="t t-xs t-m" text-anchor="middle">30</text>
+<path d="M560 220L560 225" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1;stroke-linejoin:round;"/>
+<text x="560" y="237" class="t t-xs t-m" text-anchor="middle">40</text>
+<path d="M680 220L680 225" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1;stroke-linejoin:round;"/>
+<text x="680" y="237" class="t t-xs t-m" text-anchor="middle">50</text>
+<path d="M800 220L800 225" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1;stroke-linejoin:round;"/>
+<text x="800" y="237" class="t t-xs t-m" text-anchor="middle">60</text>
+<text x="800" y="252" class="t t-xs t-m" text-anchor="end">t (ms)</text>
+<path d="M80 120L800 120" class="ln" style="fill:none;stroke:var(--line);stroke-width:1;stroke-linejoin:round;"/>
+<text x="72" y="44" class="t t-xs t-m" text-anchor="end">+1</text>
+<path d="M75 40L80 40" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1;stroke-linejoin:round;"/>
+<text x="72" y="124" class="t t-xs t-m" text-anchor="end">0</text>
+<path d="M75 120L80 120" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1;stroke-linejoin:round;"/>
+<text x="72" y="204" class="t t-xs t-m" text-anchor="end">−1</text>
+<path d="M75 200L80 200" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1;stroke-linejoin:round;"/>
+<path d="M80 120L82.4 114L84.8 108L87.2 102.1L89.6 96.2L92 90.6L94.4 85L96.8 79.7L99.2 74.6L101.6 69.8L104 65.2L106.4 61L108.8 57.1L111.2 53.6L113.6 50.4L116 47.6L118.4 45.3L120.8 43.3L123.2 41.8L125.6 40.8L128 40.2L130.4 40L132.8 40.3L135.2 41.1L137.6 42.3L140 43.9L142.4 46L144.8 48.5L147.2 51.4L149.6 54.7L152 58.4L154.4 62.4L156.8 66.7L159.2 71.4L161.6 76.3L164 81.5L166.4 86.8L168.8 92.4L171.2 98.2L173.6 104L176 110L178.4 116L180.8 122L183.2 128L185.6 134L188 139.9L190.4 145.7L192.8 151.3L195.2 156.8L197.6 162L200 167L202.4 171.8L204.8 176.2L207.2 180.3L209.6 184.1L212 187.5L214.4 190.6L216.8 193.2L219.2 195.4L221.6 197.2L224 198.6L226.4 199.5L228.8 199.9L231.2 199.9L233.6 199.5L236 198.6L238.4 197.2L240.8 195.4L243.2 193.2L245.6 190.6L248 187.5L250.4 184.1L252.8 180.3L255.2 176.2L257.6 171.8L260 167L262.4 162L264.8 156.8L267.2 151.3L269.6 145.7L272 139.9L274.4 134L276.8 128L279.2 122L281.6 116L284 110L286.4 104L288.8 98.2L291.2 92.4L293.6 86.8L296 81.5L298.4 76.3L300.8 71.4L303.2 66.7L305.6 62.4L308 58.4L310.4 54.7L312.8 51.4L315.2 48.5L317.6 46L320 43.9L322.4 42.3L324.8 41.1L327.2 40.3L329.6 40L332 40.2L334.4 40.8L336.8 41.8L339.2 43.3L341.6 45.3L344 47.6L346.4 50.4L348.8 53.6L351.2 57.1L353.6 61L356 65.2L358.4 69.8L360.8 74.6L363.2 79.7L365.6 85L368 90.6L370.4 96.2L372.8 102.1L375.2 108L377.6 114L380 120L382.4 126L384.8 132L387.2 137.9L389.6 143.8L392 149.4L394.4 155L396.8 160.3L399.2 165.4L401.6 170.2L404 174.8L406.4 179L408.8 182.9L411.2 186.4L413.6 189.6L416 192.4L418.4 194.7L420.8 196.7L423.2 198.2L425.6 199.2L428 199.8L430.4 200L432.8 199.7L435.2 198.9L437.6 197.7L440 196.1L442.4 194L444.8 191.5L447.2 188.6L449.6 185.3L452 181.6L454.4 177.6L456.8 173.3L459.2 168.6L461.6 163.7L464 158.5L466.4 153.2L468.8 147.6L471.2 141.8L473.6 136L476 130L478.4 124L480.8 118L483.2 112L485.6 106L488 100.1L490.4 94.3L492.8 88.7L495.2 83.2L497.6 78L500 73L502.4 68.2L504.8 63.8L507.2 59.7L509.6 55.9L512 52.5L514.4 49.4L516.8 46.8L519.2 44.6L521.6 42.8L524 41.4L526.4 40.5L528.8 40.1L531.2 40.1L533.6 40.5L536 41.4L538.4 42.8L540.8 44.6L543.2 46.8L545.6 49.4L548 52.5L550.4 55.9L552.8 59.7L555.2 63.8L557.6 68.2L560 73L562.4 78L564.8 83.2L567.2 88.7L569.6 94.3L572 100.1L574.4 106L576.8 112L579.2 118L581.6 124L584 130L586.4 136L588.8 141.8L591.2 147.6L593.6 153.2L596 158.5L598.4 163.7L600.8 168.6L603.2 173.3L605.6 177.6L608 181.6L610.4 185.3L612.8 188.6L615.2 191.5L617.6 194L620 196.1L622.4 197.7L624.8 198.9L627.2 199.7L629.6 200L632 199.8L634.4 199.2L636.8 198.2L639.2 196.7L641.6 194.7L644 192.4L646.4 189.6L648.8 186.4L651.2 182.9L653.6 179L656 174.8L658.4 170.2L660.8 165.4L663.2 160.3L665.6 155L668 149.4L670.4 143.8L672.8 137.9L675.2 132L677.6 126L680 120L682.4 114L684.8 108L687.2 102.1L689.6 96.2L692 90.6L694.4 85L696.8 79.7L699.2 74.6L701.6 69.8L704 65.2L706.4 61L708.8 57.1L711.2 53.6L713.6 50.4L716 47.6L718.4 45.3L720.8 43.3L723.2 41.8L725.6 40.8L728 40.2L730.4 40L732.8 40.3L735.2 41.1L737.6 42.3L740 43.9L742.4 46L744.8 48.5L747.2 51.4L749.6 54.7L752 58.4L754.4 62.4L756.8 66.7L759.2 71.4L761.6 76.3L764 81.5L766.4 86.8L768.8 92.4L771.2 98.2L773.6 104L776 110L778.4 116L780.8 122L783.2 128L785.6 134L788 139.9L790.4 145.7L792.8 151.3L795.2 156.8L797.6 162L800 167" class="ln" style="fill:none;stroke:var(--accent);stroke-width:2.4;stroke-linejoin:round;"/>
+<path d="M80 120L82.4 124L84.8 128L87.2 132L89.6 136L92 139.9L94.4 143.8L96.8 147.6L99.2 151.3L101.6 155L104 158.5L106.4 162L108.8 165.4L111.2 168.6L113.6 171.8L116 174.8L118.4 177.6L120.8 180.3L123.2 182.9L125.6 185.3L128 187.5L130.4 189.6L132.8 191.5L135.2 193.2L137.6 194.7L140 196.1L142.4 197.2L144.8 198.2L147.2 198.9L149.6 199.5L152 199.8L154.4 200L156.8 199.9L159.2 199.7L161.6 199.2L164 198.6L166.4 197.7L168.8 196.7L171.2 195.4L173.6 194L176 192.4L178.4 190.6L180.8 188.6L183.2 186.4L185.6 184.1L188 181.6L190.4 179L192.8 176.2L195.2 173.3L197.6 170.2L200 167L202.4 163.7L204.8 160.3L207.2 156.8L209.6 153.2L212 149.4L214.4 145.7L216.8 141.8L219.2 137.9L221.6 134L224 130L226.4 126L228.8 122L231.2 118L233.6 114L236 110L238.4 106L240.8 102.1L243.2 98.2L245.6 94.3L248 90.6L250.4 86.8L252.8 83.2L255.2 79.7L257.6 76.3L260 73L262.4 69.8L264.8 66.7L267.2 63.8L269.6 61L272 58.4L274.4 55.9L276.8 53.6L279.2 51.4L281.6 49.4L284 47.6L286.4 46L288.8 44.6L291.2 43.3L293.6 42.3L296 41.4L298.4 40.8L300.8 40.3L303.2 40.1L305.6 40L308 40.2L310.4 40.5L312.8 41.1L315.2 41.8L317.6 42.8L320 43.9L322.4 45.3L324.8 46.8L327.2 48.5L329.6 50.4L332 52.5L334.4 54.7L336.8 57.1L339.2 59.7L341.6 62.4L344 65.2L346.4 68.2L348.8 71.4L351.2 74.6L353.6 78L356 81.5L358.4 85L360.8 88.7L363.2 92.4L365.6 96.2L368 100.1L370.4 104L372.8 108L375.2 112L377.6 116L380 120L382.4 124L384.8 128L387.2 132L389.6 136L392 139.9L394.4 143.8L396.8 147.6L399.2 151.3L401.6 155L404 158.5L406.4 162L408.8 165.4L411.2 168.6L413.6 171.8L416 174.8L418.4 177.6L420.8 180.3L423.2 182.9L425.6 185.3L428 187.5L430.4 189.6L432.8 191.5L435.2 193.2L437.6 194.7L440 196.1L442.4 197.2L444.8 198.2L447.2 198.9L449.6 199.5L452 199.8L454.4 200L456.8 199.9L459.2 199.7L461.6 199.2L464 198.6L466.4 197.7L468.8 196.7L471.2 195.4L473.6 194L476 192.4L478.4 190.6L480.8 188.6L483.2 186.4L485.6 184.1L488 181.6L490.4 179L492.8 176.2L495.2 173.3L497.6 170.2L500 167L502.4 163.7L504.8 160.3L507.2 156.8L509.6 153.2L512 149.4L514.4 145.7L516.8 141.8L519.2 137.9L521.6 134L524 130L526.4 126L528.8 122L531.2 118L533.6 114L536 110L538.4 106L540.8 102.1L543.2 98.2L545.6 94.3L548 90.6L550.4 86.8L552.8 83.2L555.2 79.7L557.6 76.3L560 73L562.4 69.8L564.8 66.7L567.2 63.8L569.6 61L572 58.4L574.4 55.9L576.8 53.6L579.2 51.4L581.6 49.4L584 47.6L586.4 46L588.8 44.6L591.2 43.3L593.6 42.3L596 41.4L598.4 40.8L600.8 40.3L603.2 40.1L605.6 40L608 40.2L610.4 40.5L612.8 41.1L615.2 41.8L617.6 42.8L620 43.9L622.4 45.3L624.8 46.8L627.2 48.5L629.6 50.4L632 52.5L634.4 54.7L636.8 57.1L639.2 59.7L641.6 62.4L644 65.2L646.4 68.2L648.8 71.4L651.2 74.6L653.6 78L656 81.5L658.4 85L660.8 88.7L663.2 92.4L665.6 96.2L668 100.1L670.4 104L672.8 108L675.2 112L677.6 116L680 120L682.4 124L684.8 128L687.2 132L689.6 136L692 139.9L694.4 143.8L696.8 147.6L699.2 151.3L701.6 155L704 158.5L706.4 162L708.8 165.4L711.2 168.6L713.6 171.8L716 174.8L718.4 177.6L720.8 180.3L723.2 182.9L725.6 185.3L728 187.5L730.4 189.6L732.8 191.5L735.2 193.2L737.6 194.7L740 196.1L742.4 197.2L744.8 198.2L747.2 198.9L749.6 199.5L752 199.8L754.4 200L756.8 199.9L759.2 199.7L761.6 199.2L764 198.6L766.4 197.7L768.8 196.7L771.2 195.4L773.6 194L776 192.4L778.4 190.6L780.8 188.6L783.2 186.4L785.6 184.1L788 181.6L790.4 179L792.8 176.2L795.2 173.3L797.6 170.2L800 167" class="ln" style="fill:none;stroke:var(--warm);stroke-width:2;stroke-dasharray:6 4;stroke-linejoin:round;"/>
+<path d="M80 120L80 120" class="ln" style="fill:none;stroke:var(--warm);stroke-width:1;stroke-linejoin:round;"/>
+<circle cx="80" cy="120" r="5" style="fill:var(--warm);"/>
+<path d="M200 120L200 167" class="ln" style="fill:none;stroke:var(--warm);stroke-width:1;stroke-linejoin:round;"/>
+<circle cx="200" cy="167" r="5" style="fill:var(--warm);"/>
+<path d="M320 120L320 43.9" class="ln" style="fill:none;stroke:var(--warm);stroke-width:1;stroke-linejoin:round;"/>
+<circle cx="320" cy="43.9" r="5" style="fill:var(--warm);"/>
+<path d="M440 120L440 196.1" class="ln" style="fill:none;stroke:var(--warm);stroke-width:1;stroke-linejoin:round;"/>
+<circle cx="440" cy="196.1" r="5" style="fill:var(--warm);"/>
+<path d="M560 120L560 73" class="ln" style="fill:none;stroke:var(--warm);stroke-width:1;stroke-linejoin:round;"/>
+<circle cx="560" cy="73" r="5" style="fill:var(--warm);"/>
+<path d="M680 120L680 120" class="ln" style="fill:none;stroke:var(--warm);stroke-width:1;stroke-linejoin:round;"/>
+<circle cx="680" cy="120" r="5" style="fill:var(--warm);"/>
+<path d="M800 120L800 167" class="ln" style="fill:none;stroke:var(--warm);stroke-width:1;stroke-linejoin:round;"/>
+<circle cx="800" cy="167" r="5" style="fill:var(--warm);"/>
+<text x="99.2" y="34" class="t t-xs t-b" text-anchor="start" style="fill:var(--accent);">señal real: 60 Hz</text>
+<text x="452" y="204" class="t t-xs t-b" text-anchor="start" style="fill:var(--warm);">lo que reconstruye el programa: 40 Hz</text>
+<text x="200" y="110" class="t t-xs t-m" text-anchor="middle">una muestra cada 10 ms</text>
+<path d="M80 330L800 330" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1.4;stroke-linejoin:round;"/>
+<path d="M80 330L80 335" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1;stroke-linejoin:round;"/>
+<text x="80" y="349" class="t t-xs t-m" text-anchor="middle">0</text>
+<path d="M152 330L152 335" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1;stroke-linejoin:round;"/>
+<text x="152" y="349" class="t t-xs t-m" text-anchor="middle">10</text>
+<path d="M224 330L224 335" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1;stroke-linejoin:round;"/>
+<text x="224" y="349" class="t t-xs t-m" text-anchor="middle">20</text>
+<path d="M296 330L296 335" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1;stroke-linejoin:round;"/>
+<text x="296" y="349" class="t t-xs t-m" text-anchor="middle">30</text>
+<path d="M368 330L368 335" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1;stroke-linejoin:round;"/>
+<text x="368" y="349" class="t t-xs t-m" text-anchor="middle">40</text>
+<path d="M440 330L440 335" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1;stroke-linejoin:round;"/>
+<text x="440" y="349" class="t t-xs t-m" text-anchor="middle">50</text>
+<path d="M512 330L512 335" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1;stroke-linejoin:round;"/>
+<text x="512" y="349" class="t t-xs t-m" text-anchor="middle">60</text>
+<path d="M584 330L584 335" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1;stroke-linejoin:round;"/>
+<text x="584" y="349" class="t t-xs t-m" text-anchor="middle">70</text>
+<path d="M656 330L656 335" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1;stroke-linejoin:round;"/>
+<text x="656" y="349" class="t t-xs t-m" text-anchor="middle">80</text>
+<path d="M728 330L728 335" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1;stroke-linejoin:round;"/>
+<text x="728" y="349" class="t t-xs t-m" text-anchor="middle">90</text>
+<path d="M800 330L800 335" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1;stroke-linejoin:round;"/>
+<text x="800" y="349" class="t t-xs t-m" text-anchor="middle">100</text>
+<text x="800" y="366" class="t t-xs t-m" text-anchor="end">f (Hz)</text>
+<path d="M440 276L440 338" class="ln" style="fill:none;stroke:var(--muted);stroke-width:1.4;stroke-dasharray:6 4;stroke-linejoin:round;"/>
+<text x="440" y="270" class="t t-xs t-b" text-anchor="middle" style="fill:var(--muted);">fs/2 = 50 Hz: el espejo</text>
+<rect x="80" y="312" width="360" height="12" rx="0" style="fill:var(--good);opacity:0.25;"/>
+<text x="260" y="306" class="t t-xs" text-anchor="middle" style="fill:var(--good);">se ve bien</text>
+<rect x="440" y="312" width="360" height="12" rx="0" style="fill:var(--warm);opacity:0.25;"/>
+<text x="620" y="306" class="t t-xs" text-anchor="middle" style="fill:var(--warm);">se refleja</text>
+<circle cx="512" cy="318" r="6" style="fill:var(--accent);"/>
+<circle cx="368" cy="318" r="6" style="fill:var(--warm);"/>
+<path d="M512 308L476 290L404 290L368 308" class="ln" style="fill:none;stroke:var(--warm);stroke-width:1.6;stroke-linejoin:round;" marker-end="url(#f04diagrama2-w)"/>
+<text x="512" y="368" class="t t-xs t-b" text-anchor="middle" style="fill:var(--accent);">60 Hz real</text>
+<text x="368" y="368" class="t t-xs t-b" text-anchor="middle" style="fill:var(--warm);">|60 − 1 · 100| = 40 Hz</text>
+<text x="430" y="405" class="t t-xs t-m" text-anchor="middle">Alias: |f − k · fs|, con k el entero más cercano a f/fs. El teorema pide fs &gt; 2 · f máxima; si no, la mentira no se puede deshacer en software.</text>
+</svg></div><figcaption><b>Muestreo y alias.</b> Arriba, la señal real de 60 Hz (azul) y las muestras cada 10 ms (puntos naranja): caen exactamente sobre una senoide de 40 Hz con la fase invertida (naranja punteada). Abajo, el eje de frecuencias: el espejo está en la mitad de la frecuencia de muestreo, 50 Hz, y los 60 Hz se reflejan en 40 Hz.</figcaption></figure><div class="lab" id="04-lab-1"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Aliasing: mueve la frecuencia de la señal y la de muestreo, y mira cuándo la reconstrucción miente</h3></div><p class="hint">La figura superior muestra la señal real (azul), las muestras (puntos) y lo que el programa reconstruye con esas muestras (naranja). La inferior muestra en el eje de frecuencias dónde está la señal y dónde la ve el programa. Pruebas guiadas: (1) con la señal de 60 Hz y <span class="math">f_s</span> de 100 Hz, el programa ve 40 Hz; (2) sube <span class="math">f_s</span> a 130 Hz y los 60 Hz se ven bien; (3) deja <span class="math">f_s</span> en 100 Hz y baja la señal a 49 Hz, justo por debajo de Nyquist: se ve bien, aunque con pocas muestras por ciclo; (4) con <span class="math">f</span> = 100 Hz y <span class="math">f_s</span> = 100 Hz, la señal se ve como una línea recta (0 Hz); (5) activa el filtro RC antes del ADC y mira cuánto baja la amplitud de lo que está sobre Nyquist.</p><style>
+[id="04-lab-1"] .e41-fig{margin:0;display:grid;gap:4px}
+[id="04-lab-1"] .e41-fig canvas{width:100%;max-width:640px;height:auto;display:block;border-radius:8px;border:1px solid var(--line);background:var(--paper)}
+[id="04-lab-1"] .e41-fig figcaption,[id="04-lab-1"] .e41-ley{font:500 .78rem var(--f-display);color:var(--muted)}
+[id="04-lab-1"] .e41-ley{display:flex;flex-wrap:wrap;gap:4px 14px}
+[id="04-lab-1"] .e41-sw{display:inline-block;width:12px;height:3px;margin-right:5px;vertical-align:3px}
+</style>
+<div class="ctls">
+  <label class="ctl">Frecuencia de la señal f (Hz) <output id="e41-f-o">60</output><input id="e41-f" type="range" min="1" max="150" step="1" value="60" aria-label="Frecuencia de la señal real, en hertz"></label>
+  <label class="ctl">Frecuencia de muestreo fs (Hz) <output id="e41-s-o">100</output><input id="e41-s" type="range" min="10" max="250" step="1" value="100" aria-label="Frecuencia de muestreo, en hertz"></label>
+</div>
+<div class="opciones">
+  <label><span><input type="checkbox" id="e41-rc"> Filtro RC antes del ADC (corte en fs/4)</span></label>
+  <label><span><input type="checkbox" id="e41-rec" checked> Mostrar lo que reconstruye el programa</span></label>
+</div>
+<div class="btns">
+  <button type="button" id="e41-p60">60 Hz a 100 Hz</button>
+  <button type="button" id="e41-p130">60 Hz a 130 Hz</button>
+  <button type="button" id="e41-p100">100 Hz a 100 Hz</button>
+</div>
+<figure class="e41-fig"><canvas id="e41-c1" width="640" height="260" role="img" aria-label="La señal real en el tiempo, de 0 a 100 milisegundos, con sus muestras y con la senoide que el programa reconstruye a partir de ellas."></canvas>
+  <div class="e41-ley"><span><i class="e41-sw" id="e41-s1"></i>señal real</span><span><i class="e41-sw" id="e41-s2"></i>muestras y lo que el programa reconstruye</span></div></figure>
+<figure class="e41-fig"><canvas id="e41-c2" width="640" height="120" role="img" aria-label="Eje de frecuencias de 0 a 250 hertz con la línea de Nyquist en la mitad de la frecuencia de muestreo, la frecuencia real de la señal y la frecuencia aparente."></canvas><figcaption>Eje de frecuencias: la línea punteada es la frecuencia de Nyquist (fs/2)</figcaption></figure>
+<div class="readout texto" id="e41-out" aria-live="polite"><span>Cargando…</span></div></div><div class="prose"><p>Con la humedad el alias no suele ser un problema de la señal, porque el suelo cambia en horas y una lectura cada 10 minutos sobra. El problema es <b>lo que entra por el cable</b>: un cable largo de sensor es una antena que recoge el zumbido de la red. Si el monitor lee una vez cada 10 minutos (<span class="math">f_s \approx 0{,}0017</span> Hz), el zumbido de 60 Hz se dobla a una frecuencia lentísima y se ve como una variación lenta y aleatoria del suelo, algo que parece real. Se combate en dos lugares:</p><ol class="steps"><li><span><b>Antes del ADC</b>, con un filtro pasa bajos analógico (<i>anti-aliasing filter</i>) de una resistencia y un condensador, que quita lo rápido que el ADC no podría distinguir. Es la única defensa completa: después del muestreo la mentira ya está dentro.</span></li><li><span><b>Durante la medida</b>, tomando varias lecturas seguidas y promediándolas (<b>sobremuestreo</b>, <i>oversampling</i>). Si la ventana dura un número entero de ciclos del zumbido, el promedio lo cancela: 100 ms son exactamente 5 ciclos de 50 Hz y 6 ciclos de 60 Hz. Los multímetros digitales usan este mismo truco.</span></li></ol><p>La teoría del muestreo a fondo, con la transformada de Fourier, está en el <a href="https://aaramirez.github.io/teoria-de-la-informacion/temario.html" target="_blank" rel="noopener">temario de Teoría de la información</a>. Aquí basta con la regla, el alias y saber dónde se corrige.</p></div></section>
+<section><h2>Ruido y filtros: media móvil, filtro exponencial y mediana</h2><div class="analogia"><b>Imagínalo así</b><p>Preguntas la hora a cinco personas y contestan 10:02, 10:01, 10:03, 10:02 y 11:45. Tres formas de responder. <b>Promedias</b> las cinco: 10:26, y un solo loco te arruinó la respuesta. <b>Das más peso a lo reciente</b> y recuerdas lo anterior solo a medias: sigue bien al reloj, pero el loco todavía te mueve algo. <b>Tomas al del medio</b> cuando las ordenas: 10:02, y el loco no existe. Cada filtro es una de esas tres actitudes.</p></div><div class="prose"><p>Toda lectura trae <b>ruido</b> (<i>noise</i>): variaciones que no vienen del suelo sino del ADC, de la fuente y del cable. Se modela como una variable aleatoria alrededor del valor real; en el curso, un ruido gaussiano con desviación estándar <span class="math">\sigma</span> = 3 puntos de humedad, más a veces un <b>valor atípico</b> (<i>outlier</i>), un pico aislado muy alejado. Un <b>filtro digital</b> (<i>digital filter</i>) combina lecturas sucesivas para quedarse con la parte que no es ruido. Los tres que usa el curso:</p><ul><li><b>Media móvil</b> (<i>moving average</i>) de <span class="math">N</span> lecturas: <span class="math">y_n = \dfrac{1}{N}\sum_{k=0}^{N-1} x_{n-k}</span>. Si el ruido de cada lectura es independiente, el ruido del promedio baja a <span class="math">\sigma/\sqrt{N}</span>: con <span class="math">N = 5</span>, a 0,45 <span class="math">\sigma</span>. A cambio, el resultado llega con un <b>retraso</b> de <span class="math">(N-1)/2</span> muestras ante un cambio real, y necesita guardar las últimas <span class="math">N</span> lecturas.</li><li><b>Filtro exponencial</b> (<i>exponential filter</i>, también <i>exponential moving average</i>, EMA): <span class="math">y_n = \alpha\,x_n + (1-\alpha)\,y_{n-1}</span>, con <span class="math">0 &lt; \alpha \le 1</span>. Solo guarda <b>una</b> variable, la salida anterior, y por eso es el favorito en los microcontroladores. Un <span class="math">\alpha</span> chico suaviza más y reacciona más lento. Dos números lo describen. Su <b>constante de tiempo</b> es <span class="math">\tau = -1/\ln(1-\alpha)</span> muestras: con <span class="math">\alpha = 0{,}1</span>, unas 9,5 muestras para cubrir el 63 % de un escalón. Y el ruido que deja pasar sale de sumar una serie geométrica, <span class="math">\mathrm{Var}(y) = \alpha^2\sigma^2 \sum_k (1-\alpha)^{2k} = \dfrac{\alpha}{2-\alpha}\sigma^2</span>, es decir <span class="math">\sigma_y = \sigma\sqrt{\alpha/(2-\alpha)}</span>: con <span class="math">\alpha = 0{,}1</span> queda en 0,23 <span class="math">\sigma</span>, mejor que una media móvil de 5 (0,45 <span class="math">\sigma</span>) pero con un retraso mayor.</li><li><b>Mediana</b> (<i>median filter</i>) de <span class="math">N</span> lecturas: se ordenan las últimas <span class="math">N</span> y se toma la central. Un pico aislado no puede ser la central, así que <b>no pasa nunca</b>, y un escalón verdadero sí pasa sin redondearse. Es no lineal y no promedia el ruido gaussiano tan bien, pero es la defensa contra el valor atípico. Muchos diseños encadenan ambas: mediana de 3 o de 5 para quitar los picos y filtro exponencial para suavizar.</li></ul></div><figure class="fig fig-comparacion" id="04-diagrama-3"><div class="lienzo"><svg viewBox="0 0 860 470" style="min-width:760px" role="img" aria-label="Tres filtros sobre la misma lectura de humedad. La humedad real vale 50 por ciento y salta a 60 por ciento en la muestra 30; la lectura trae ruido de 3 puntos y dos picos falsos, uno hacia arriba en la muestra 14 y otro hacia abajo en la 44. La media móvil de 5 suaviza pero reparte cada pico; el filtro exponencial con alfa de 0,2 suaviza con un solo número de memoria y también se contagia del pico; la mediana de 5 ignora los picos y conserva el escalón." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="f04diagrama3-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="f04diagrama3-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="f04diagrama3-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="f04diagrama3-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="f04diagrama3-i" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker></defs>
+<text x="20" y="24" class="t t-xs t-b t-m" text-anchor="start">LA MISMA LECTURA RUIDOSA, TRES FILTROS</text>
+<rect x="70" y="40" width="520" height="120" rx="4" class="caja"/>
+<path d="M70 148L590 148" class="ln" style="fill:none;stroke:var(--line);stroke-width:0.8;stroke-linejoin:round;"/>
+<text x="64" y="152" class="t t-xs t-m" text-anchor="end">40</text>
+<path d="M70 118L590 118" class="ln" style="fill:none;stroke:var(--line);stroke-width:0.8;stroke-linejoin:round;"/>
+<text x="64" y="122" class="t t-xs t-m" text-anchor="end">50</text>
+<path d="M70 88L590 88" class="ln" style="fill:none;stroke:var(--line);stroke-width:0.8;stroke-linejoin:round;"/>
+<text x="64" y="92" class="t t-xs t-m" text-anchor="end">60</text>
+<path d="M70 58L590 58" class="ln" style="fill:none;stroke:var(--line);stroke-width:0.8;stroke-linejoin:round;"/>
+<text x="64" y="62" class="t t-xs t-m" text-anchor="end">70</text>
+<path d="M70 118L330 118L330 88L590 88" class="ln" style="fill:none;stroke:var(--good);stroke-width:1.4;stroke-dasharray:6 4;stroke-linejoin:round;"/>
+<circle cx="70" cy="119.3" r="2.2" style="fill:var(--muted);"/>
+<circle cx="78.8" cy="119.6" r="2.2" style="fill:var(--muted);"/>
+<circle cx="87.6" cy="119" r="2.2" style="fill:var(--muted);"/>
+<circle cx="96.4" cy="111.7" r="2.2" style="fill:var(--muted);"/>
+<circle cx="105.3" cy="119.1" r="2.2" style="fill:var(--muted);"/>
+<circle cx="114.1" cy="131.5" r="2.2" style="fill:var(--muted);"/>
+<circle cx="122.9" cy="115" r="2.2" style="fill:var(--muted);"/>
+<circle cx="131.7" cy="120.4" r="2.2" style="fill:var(--muted);"/>
+<circle cx="140.5" cy="120" r="2.2" style="fill:var(--muted);"/>
+<circle cx="149.3" cy="117" r="2.2" style="fill:var(--muted);"/>
+<circle cx="158.1" cy="115.9" r="2.2" style="fill:var(--muted);"/>
+<circle cx="166.9" cy="107.5" r="2.2" style="fill:var(--muted);"/>
+<circle cx="175.8" cy="112.1" r="2.2" style="fill:var(--muted);"/>
+<circle cx="184.6" cy="117" r="2.2" style="fill:var(--muted);"/>
+<circle cx="193.4" cy="52.6" r="2.2" style="fill:var(--muted);"/>
+<circle cx="202.2" cy="127.1" r="2.2" style="fill:var(--muted);"/>
+<circle cx="211" cy="115.8" r="2.2" style="fill:var(--muted);"/>
+<circle cx="219.8" cy="106.2" r="2.2" style="fill:var(--muted);"/>
+<circle cx="228.6" cy="117.6" r="2.2" style="fill:var(--muted);"/>
+<circle cx="237.5" cy="119" r="2.2" style="fill:var(--muted);"/>
+<circle cx="246.3" cy="113.2" r="2.2" style="fill:var(--muted);"/>
+<circle cx="255.1" cy="131.1" r="2.2" style="fill:var(--muted);"/>
+<circle cx="263.9" cy="120.8" r="2.2" style="fill:var(--muted);"/>
+<circle cx="272.7" cy="113.6" r="2.2" style="fill:var(--muted);"/>
+<circle cx="281.5" cy="110.1" r="2.2" style="fill:var(--muted);"/>
+<circle cx="290.3" cy="120.2" r="2.2" style="fill:var(--muted);"/>
+<circle cx="299.2" cy="114.6" r="2.2" style="fill:var(--muted);"/>
+<circle cx="308" cy="115.8" r="2.2" style="fill:var(--muted);"/>
+<circle cx="316.8" cy="111" r="2.2" style="fill:var(--muted);"/>
+<circle cx="325.6" cy="128" r="2.2" style="fill:var(--muted);"/>
+<circle cx="334.4" cy="82.9" r="2.2" style="fill:var(--muted);"/>
+<circle cx="343.2" cy="101.6" r="2.2" style="fill:var(--muted);"/>
+<circle cx="352" cy="111.6" r="2.2" style="fill:var(--muted);"/>
+<circle cx="360.8" cy="93.5" r="2.2" style="fill:var(--muted);"/>
+<circle cx="369.7" cy="96.2" r="2.2" style="fill:var(--muted);"/>
+<circle cx="378.5" cy="80.1" r="2.2" style="fill:var(--muted);"/>
+<circle cx="387.3" cy="82" r="2.2" style="fill:var(--muted);"/>
+<circle cx="396.1" cy="99" r="2.2" style="fill:var(--muted);"/>
+<circle cx="404.9" cy="80.4" r="2.2" style="fill:var(--muted);"/>
+<circle cx="413.7" cy="97" r="2.2" style="fill:var(--muted);"/>
+<circle cx="422.5" cy="88.8" r="2.2" style="fill:var(--muted);"/>
+<circle cx="431.4" cy="90.6" r="2.2" style="fill:var(--muted);"/>
+<circle cx="440.2" cy="87" r="2.2" style="fill:var(--muted);"/>
+<circle cx="449" cy="80.6" r="2.2" style="fill:var(--muted);"/>
+<circle cx="457.8" cy="148.3" r="2.2" style="fill:var(--muted);"/>
+<circle cx="466.6" cy="84.9" r="2.2" style="fill:var(--muted);"/>
+<circle cx="475.4" cy="82.2" r="2.2" style="fill:var(--muted);"/>
+<circle cx="484.2" cy="83.7" r="2.2" style="fill:var(--muted);"/>
+<circle cx="493.1" cy="93.6" r="2.2" style="fill:var(--muted);"/>
+<circle cx="501.9" cy="94.5" r="2.2" style="fill:var(--muted);"/>
+<circle cx="510.7" cy="92.2" r="2.2" style="fill:var(--muted);"/>
+<circle cx="519.5" cy="83.5" r="2.2" style="fill:var(--muted);"/>
+<circle cx="528.3" cy="90.3" r="2.2" style="fill:var(--muted);"/>
+<circle cx="537.1" cy="67" r="2.2" style="fill:var(--muted);"/>
+<circle cx="545.9" cy="95.4" r="2.2" style="fill:var(--muted);"/>
+<circle cx="554.7" cy="97.9" r="2.2" style="fill:var(--muted);"/>
+<circle cx="563.6" cy="81.1" r="2.2" style="fill:var(--muted);"/>
+<circle cx="572.4" cy="75.2" r="2.2" style="fill:var(--muted);"/>
+<circle cx="581.2" cy="83.4" r="2.2" style="fill:var(--muted);"/>
+<circle cx="590" cy="80.5" r="2.2" style="fill:var(--muted);"/>
+<path d="M70 119.3L78.8 119.4L87.6 119.3L96.4 117.4L105.3 117.7L114.1 120.2L122.9 119.3L131.7 119.5L140.5 121.2L149.3 120.8L158.1 117.6L166.9 116.2L175.8 114.5L184.6 113.9L193.4 101L202.2 103.3L211 104.9L219.8 103.8L228.6 103.9L237.5 117.1L246.3 114.4L255.1 117.4L263.9 120.3L272.7 119.5L281.5 117.8L290.3 119.2L299.2 115.9L308 114.9L316.8 114.3L325.6 117.9L334.4 110.4L343.2 107.9L352 107L360.8 103.5L369.7 97.2L378.5 96.6L387.3 92.7L396.1 90.2L404.9 87.5L413.7 87.7L422.5 89.4L431.4 91.2L440.2 88.8L449 88.8L457.8 99.1L466.6 98.3L475.4 96.6L484.2 95.9L493.1 98.5L501.9 87.8L510.7 89.2L519.5 89.5L528.3 90.8L537.1 85.5L545.9 85.7L554.7 86.8L563.6 86.3L572.4 83.3L581.2 86.6L590 83.6" class="ln" style="fill:none;stroke:var(--accent);stroke-width:2.6;stroke-linejoin:round;"/>
+<text x="610" y="62" class="t t-s t-b" text-anchor="start" style="fill:var(--accent);">Media móvil, N = 5</text>
+<text x="610" y="86" class="t t-xs t-m" text-anchor="start">y = promedio de las últimas 5 lecturas</text>
+<text x="610" y="102" class="t t-xs t-m" text-anchor="start">Ruido: σ/√5 ≈ 0,45 σ</text>
+<text x="610" y="118" class="t t-xs t-m" text-anchor="start">Retraso: 2 muestras</text>
+<text x="610" y="134" class="t t-xs t-m" text-anchor="start">Un pico se reparte: +24/5</text>
+<rect x="70" y="184" width="520" height="120" rx="4" class="caja"/>
+<path d="M70 292L590 292" class="ln" style="fill:none;stroke:var(--line);stroke-width:0.8;stroke-linejoin:round;"/>
+<text x="64" y="296" class="t t-xs t-m" text-anchor="end">40</text>
+<path d="M70 262L590 262" class="ln" style="fill:none;stroke:var(--line);stroke-width:0.8;stroke-linejoin:round;"/>
+<text x="64" y="266" class="t t-xs t-m" text-anchor="end">50</text>
+<path d="M70 232L590 232" class="ln" style="fill:none;stroke:var(--line);stroke-width:0.8;stroke-linejoin:round;"/>
+<text x="64" y="236" class="t t-xs t-m" text-anchor="end">60</text>
+<path d="M70 202L590 202" class="ln" style="fill:none;stroke:var(--line);stroke-width:0.8;stroke-linejoin:round;"/>
+<text x="64" y="206" class="t t-xs t-m" text-anchor="end">70</text>
+<path d="M70 262L330 262L330 232L590 232" class="ln" style="fill:none;stroke:var(--good);stroke-width:1.4;stroke-dasharray:6 4;stroke-linejoin:round;"/>
+<circle cx="70" cy="263.3" r="2.2" style="fill:var(--muted);"/>
+<circle cx="78.8" cy="263.6" r="2.2" style="fill:var(--muted);"/>
+<circle cx="87.6" cy="263" r="2.2" style="fill:var(--muted);"/>
+<circle cx="96.4" cy="255.7" r="2.2" style="fill:var(--muted);"/>
+<circle cx="105.3" cy="263.1" r="2.2" style="fill:var(--muted);"/>
+<circle cx="114.1" cy="275.5" r="2.2" style="fill:var(--muted);"/>
+<circle cx="122.9" cy="259" r="2.2" style="fill:var(--muted);"/>
+<circle cx="131.7" cy="264.4" r="2.2" style="fill:var(--muted);"/>
+<circle cx="140.5" cy="264" r="2.2" style="fill:var(--muted);"/>
+<circle cx="149.3" cy="261" r="2.2" style="fill:var(--muted);"/>
+<circle cx="158.1" cy="259.9" r="2.2" style="fill:var(--muted);"/>
+<circle cx="166.9" cy="251.5" r="2.2" style="fill:var(--muted);"/>
+<circle cx="175.8" cy="256.1" r="2.2" style="fill:var(--muted);"/>
+<circle cx="184.6" cy="261" r="2.2" style="fill:var(--muted);"/>
+<circle cx="193.4" cy="196.6" r="2.2" style="fill:var(--muted);"/>
+<circle cx="202.2" cy="271.1" r="2.2" style="fill:var(--muted);"/>
+<circle cx="211" cy="259.8" r="2.2" style="fill:var(--muted);"/>
+<circle cx="219.8" cy="250.2" r="2.2" style="fill:var(--muted);"/>
+<circle cx="228.6" cy="261.6" r="2.2" style="fill:var(--muted);"/>
+<circle cx="237.5" cy="263" r="2.2" style="fill:var(--muted);"/>
+<circle cx="246.3" cy="257.2" r="2.2" style="fill:var(--muted);"/>
+<circle cx="255.1" cy="275.1" r="2.2" style="fill:var(--muted);"/>
+<circle cx="263.9" cy="264.8" r="2.2" style="fill:var(--muted);"/>
+<circle cx="272.7" cy="257.6" r="2.2" style="fill:var(--muted);"/>
+<circle cx="281.5" cy="254.1" r="2.2" style="fill:var(--muted);"/>
+<circle cx="290.3" cy="264.2" r="2.2" style="fill:var(--muted);"/>
+<circle cx="299.2" cy="258.6" r="2.2" style="fill:var(--muted);"/>
+<circle cx="308" cy="259.8" r="2.2" style="fill:var(--muted);"/>
+<circle cx="316.8" cy="255" r="2.2" style="fill:var(--muted);"/>
+<circle cx="325.6" cy="272" r="2.2" style="fill:var(--muted);"/>
+<circle cx="334.4" cy="226.9" r="2.2" style="fill:var(--muted);"/>
+<circle cx="343.2" cy="245.6" r="2.2" style="fill:var(--muted);"/>
+<circle cx="352" cy="255.6" r="2.2" style="fill:var(--muted);"/>
+<circle cx="360.8" cy="237.5" r="2.2" style="fill:var(--muted);"/>
+<circle cx="369.7" cy="240.2" r="2.2" style="fill:var(--muted);"/>
+<circle cx="378.5" cy="224.1" r="2.2" style="fill:var(--muted);"/>
+<circle cx="387.3" cy="226" r="2.2" style="fill:var(--muted);"/>
+<circle cx="396.1" cy="243" r="2.2" style="fill:var(--muted);"/>
+<circle cx="404.9" cy="224.4" r="2.2" style="fill:var(--muted);"/>
+<circle cx="413.7" cy="241" r="2.2" style="fill:var(--muted);"/>
+<circle cx="422.5" cy="232.8" r="2.2" style="fill:var(--muted);"/>
+<circle cx="431.4" cy="234.6" r="2.2" style="fill:var(--muted);"/>
+<circle cx="440.2" cy="231" r="2.2" style="fill:var(--muted);"/>
+<circle cx="449" cy="224.6" r="2.2" style="fill:var(--muted);"/>
+<circle cx="457.8" cy="292.3" r="2.2" style="fill:var(--muted);"/>
+<circle cx="466.6" cy="228.9" r="2.2" style="fill:var(--muted);"/>
+<circle cx="475.4" cy="226.2" r="2.2" style="fill:var(--muted);"/>
+<circle cx="484.2" cy="227.7" r="2.2" style="fill:var(--muted);"/>
+<circle cx="493.1" cy="237.6" r="2.2" style="fill:var(--muted);"/>
+<circle cx="501.9" cy="238.5" r="2.2" style="fill:var(--muted);"/>
+<circle cx="510.7" cy="236.2" r="2.2" style="fill:var(--muted);"/>
+<circle cx="519.5" cy="227.5" r="2.2" style="fill:var(--muted);"/>
+<circle cx="528.3" cy="234.3" r="2.2" style="fill:var(--muted);"/>
+<circle cx="537.1" cy="211" r="2.2" style="fill:var(--muted);"/>
+<circle cx="545.9" cy="239.4" r="2.2" style="fill:var(--muted);"/>
+<circle cx="554.7" cy="241.9" r="2.2" style="fill:var(--muted);"/>
+<circle cx="563.6" cy="225.1" r="2.2" style="fill:var(--muted);"/>
+<circle cx="572.4" cy="219.2" r="2.2" style="fill:var(--muted);"/>
+<circle cx="581.2" cy="227.4" r="2.2" style="fill:var(--muted);"/>
+<circle cx="590" cy="224.5" r="2.2" style="fill:var(--muted);"/>
+<path d="M70 263.3L78.8 263.3L87.6 263.3L96.4 261.8L105.3 262L114.1 264.7L122.9 263.6L131.7 263.7L140.5 263.8L149.3 263.2L158.1 262.6L166.9 260.4L175.8 259.5L184.6 259.8L193.4 247.2L202.2 252L211 253.5L219.8 252.9L228.6 254.6L237.5 256.3L246.3 256.5L255.1 260.2L263.9 261.1L272.7 260.4L281.5 259.2L290.3 260.2L299.2 259.8L308 259.8L316.8 258.9L325.6 261.5L334.4 254.6L343.2 252.8L352 253.3L360.8 250.2L369.7 248.2L378.5 243.4L387.3 239.9L396.1 240.5L404.9 237.3L413.7 238L422.5 237L431.4 236.5L440.2 235.4L449 233.3L457.8 245.1L466.6 241.8L475.4 238.7L484.2 236.5L493.1 236.7L501.9 237.1L510.7 236.9L519.5 235L528.3 234.9L537.1 230.1L545.9 231.9L554.7 233.9L563.6 232.2L572.4 229.6L581.2 229.1L590 228.2" class="ln" style="fill:none;stroke:var(--warm);stroke-width:2.6;stroke-linejoin:round;"/>
+<text x="610" y="206" class="t t-s t-b" text-anchor="start" style="fill:var(--warm);">Filtro exponencial, α = 0,2</text>
+<text x="610" y="230" class="t t-xs t-m" text-anchor="start">y = 0,2 · x + 0,8 · y anterior</text>
+<text x="610" y="246" class="t t-xs t-m" text-anchor="start">Ruido: σ · √(α/(2−α)) ≈ 0,33 σ</text>
+<text x="610" y="262" class="t t-xs t-m" text-anchor="start">Constante de tiempo ≈ 4,5 muestras</text>
+<text x="610" y="278" class="t t-xs t-m" text-anchor="start">No guarda historial: 1 variable</text>
+<rect x="70" y="328" width="520" height="120" rx="4" class="caja"/>
+<path d="M70 436L590 436" class="ln" style="fill:none;stroke:var(--line);stroke-width:0.8;stroke-linejoin:round;"/>
+<text x="64" y="440" class="t t-xs t-m" text-anchor="end">40</text>
+<path d="M70 406L590 406" class="ln" style="fill:none;stroke:var(--line);stroke-width:0.8;stroke-linejoin:round;"/>
+<text x="64" y="410" class="t t-xs t-m" text-anchor="end">50</text>
+<path d="M70 376L590 376" class="ln" style="fill:none;stroke:var(--line);stroke-width:0.8;stroke-linejoin:round;"/>
+<text x="64" y="380" class="t t-xs t-m" text-anchor="end">60</text>
+<path d="M70 346L590 346" class="ln" style="fill:none;stroke:var(--line);stroke-width:0.8;stroke-linejoin:round;"/>
+<text x="64" y="350" class="t t-xs t-m" text-anchor="end">70</text>
+<path d="M70 406L330 406L330 376L590 376" class="ln" style="fill:none;stroke:var(--good);stroke-width:1.4;stroke-dasharray:6 4;stroke-linejoin:round;"/>
+<circle cx="70" cy="407.3" r="2.2" style="fill:var(--muted);"/>
+<circle cx="78.8" cy="407.6" r="2.2" style="fill:var(--muted);"/>
+<circle cx="87.6" cy="407" r="2.2" style="fill:var(--muted);"/>
+<circle cx="96.4" cy="399.7" r="2.2" style="fill:var(--muted);"/>
+<circle cx="105.3" cy="407.1" r="2.2" style="fill:var(--muted);"/>
+<circle cx="114.1" cy="419.5" r="2.2" style="fill:var(--muted);"/>
+<circle cx="122.9" cy="403" r="2.2" style="fill:var(--muted);"/>
+<circle cx="131.7" cy="408.4" r="2.2" style="fill:var(--muted);"/>
+<circle cx="140.5" cy="408" r="2.2" style="fill:var(--muted);"/>
+<circle cx="149.3" cy="405" r="2.2" style="fill:var(--muted);"/>
+<circle cx="158.1" cy="403.9" r="2.2" style="fill:var(--muted);"/>
+<circle cx="166.9" cy="395.5" r="2.2" style="fill:var(--muted);"/>
+<circle cx="175.8" cy="400.1" r="2.2" style="fill:var(--muted);"/>
+<circle cx="184.6" cy="405" r="2.2" style="fill:var(--muted);"/>
+<circle cx="193.4" cy="340.6" r="2.2" style="fill:var(--muted);"/>
+<circle cx="202.2" cy="415.1" r="2.2" style="fill:var(--muted);"/>
+<circle cx="211" cy="403.8" r="2.2" style="fill:var(--muted);"/>
+<circle cx="219.8" cy="394.2" r="2.2" style="fill:var(--muted);"/>
+<circle cx="228.6" cy="405.6" r="2.2" style="fill:var(--muted);"/>
+<circle cx="237.5" cy="407" r="2.2" style="fill:var(--muted);"/>
+<circle cx="246.3" cy="401.2" r="2.2" style="fill:var(--muted);"/>
+<circle cx="255.1" cy="419.1" r="2.2" style="fill:var(--muted);"/>
+<circle cx="263.9" cy="408.8" r="2.2" style="fill:var(--muted);"/>
+<circle cx="272.7" cy="401.6" r="2.2" style="fill:var(--muted);"/>
+<circle cx="281.5" cy="398.1" r="2.2" style="fill:var(--muted);"/>
+<circle cx="290.3" cy="408.2" r="2.2" style="fill:var(--muted);"/>
+<circle cx="299.2" cy="402.6" r="2.2" style="fill:var(--muted);"/>
+<circle cx="308" cy="403.8" r="2.2" style="fill:var(--muted);"/>
+<circle cx="316.8" cy="399" r="2.2" style="fill:var(--muted);"/>
+<circle cx="325.6" cy="416" r="2.2" style="fill:var(--muted);"/>
+<circle cx="334.4" cy="370.9" r="2.2" style="fill:var(--muted);"/>
+<circle cx="343.2" cy="389.6" r="2.2" style="fill:var(--muted);"/>
+<circle cx="352" cy="399.6" r="2.2" style="fill:var(--muted);"/>
+<circle cx="360.8" cy="381.5" r="2.2" style="fill:var(--muted);"/>
+<circle cx="369.7" cy="384.2" r="2.2" style="fill:var(--muted);"/>
+<circle cx="378.5" cy="368.1" r="2.2" style="fill:var(--muted);"/>
+<circle cx="387.3" cy="370" r="2.2" style="fill:var(--muted);"/>
+<circle cx="396.1" cy="387" r="2.2" style="fill:var(--muted);"/>
+<circle cx="404.9" cy="368.4" r="2.2" style="fill:var(--muted);"/>
+<circle cx="413.7" cy="385" r="2.2" style="fill:var(--muted);"/>
+<circle cx="422.5" cy="376.8" r="2.2" style="fill:var(--muted);"/>
+<circle cx="431.4" cy="378.6" r="2.2" style="fill:var(--muted);"/>
+<circle cx="440.2" cy="375" r="2.2" style="fill:var(--muted);"/>
+<circle cx="449" cy="368.6" r="2.2" style="fill:var(--muted);"/>
+<circle cx="457.8" cy="436.3" r="2.2" style="fill:var(--muted);"/>
+<circle cx="466.6" cy="372.9" r="2.2" style="fill:var(--muted);"/>
+<circle cx="475.4" cy="370.2" r="2.2" style="fill:var(--muted);"/>
+<circle cx="484.2" cy="371.7" r="2.2" style="fill:var(--muted);"/>
+<circle cx="493.1" cy="381.6" r="2.2" style="fill:var(--muted);"/>
+<circle cx="501.9" cy="382.5" r="2.2" style="fill:var(--muted);"/>
+<circle cx="510.7" cy="380.2" r="2.2" style="fill:var(--muted);"/>
+<circle cx="519.5" cy="371.5" r="2.2" style="fill:var(--muted);"/>
+<circle cx="528.3" cy="378.3" r="2.2" style="fill:var(--muted);"/>
+<circle cx="537.1" cy="355" r="2.2" style="fill:var(--muted);"/>
+<circle cx="545.9" cy="383.4" r="2.2" style="fill:var(--muted);"/>
+<circle cx="554.7" cy="385.9" r="2.2" style="fill:var(--muted);"/>
+<circle cx="563.6" cy="369.1" r="2.2" style="fill:var(--muted);"/>
+<circle cx="572.4" cy="363.2" r="2.2" style="fill:var(--muted);"/>
+<circle cx="581.2" cy="371.4" r="2.2" style="fill:var(--muted);"/>
+<circle cx="590" cy="368.5" r="2.2" style="fill:var(--muted);"/>
+<path d="M70 407.3L78.8 407.3L87.6 407.3L96.4 407L105.3 407.1L114.1 407.1L122.9 407L131.7 407.1L140.5 408L149.3 408L158.1 405L166.9 405L175.8 403.9L184.6 403.9L193.4 400.1L202.2 400.1L211 403.8L219.8 403.8L228.6 403.8L237.5 405.6L246.3 403.8L255.1 405.6L263.9 407L272.7 407L281.5 401.6L290.3 408.2L299.2 402.6L308 402.6L316.8 402.6L325.6 403.8L334.4 402.6L343.2 399L352 399L360.8 389.6L369.7 384.2L378.5 384.2L387.3 381.5L396.1 381.5L404.9 370L413.7 370L422.5 376.8L431.4 378.6L440.2 376.8L449 376.8L457.8 376.8L466.6 375L475.4 372.9L484.2 371.7L493.1 372.9L501.9 372.9L510.7 380.2L519.5 380.2L528.3 380.2L537.1 378.3L545.9 378.3L554.7 378.3L563.6 378.3L572.4 369.1L581.2 371.4L590 369.1" class="ln" style="fill:none;stroke:var(--good);stroke-width:2.6;stroke-linejoin:round;"/>
+<text x="610" y="350" class="t t-s t-b" text-anchor="start" style="fill:var(--good);">Mediana de 5</text>
+<text x="610" y="374" class="t t-xs t-m" text-anchor="start">y = valor central de las últimas 5</text>
+<text x="610" y="390" class="t t-xs t-m" text-anchor="start">Un pico solo no pasa jamás</text>
+<text x="610" y="406" class="t t-xs t-m" text-anchor="start">Conserva los escalones</text>
+<text x="610" y="422" class="t t-xs t-m" text-anchor="start">Cuesta ordenar 5 números</text>
+<text x="70" y="468" class="t t-xs t-m" text-anchor="start">muestras (una cada 10 minutos, por ejemplo)</text>
+<text x="610" y="452" class="t t-xs t-m" text-anchor="start">puntos grises: lecturas</text>
+<text x="610" y="468" class="t t-xs t-m" text-anchor="start">línea verde: la humedad real</text>
+</svg></div><figcaption><b>La misma lectura, tres filtros.</b> La humedad real (línea verde) vale 50 % y salta a 60 % en la muestra 30; los puntos grises son las lecturas, con ruido de 3 puntos y dos picos falsos (muestras 14 y 44). La media móvil y el filtro exponencial suavizan pero se contagian de los picos; la mediana los ignora y respeta el escalón. Los tres llegan al nuevo valor con algo de retraso.</figcaption></figure><div class="prose"><p>En código, el filtro exponencial cabe en una línea, y con <span class="math">\alpha</span> potencia de dos se hace sin números decimales:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">// y = y + (x - y) / 8, es decir alfa = 1/8, en enteros</span>
+<span class="ln">filtrada += (crudo - filtrada) &gt;&gt; 3;</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div></div><div class="lab" id="04-lab-2"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Filtros: agrega ruido a la lectura de humedad y compara la media móvil, el filtro exponencial y la mediana</h3></div><p class="hint">La humedad real vale 40 % y salta a 60 % en la muestra 100 (puntos grises: lecturas con ruido; línea verde: la verdad). Mueve el ruido, el tamaño de la media móvil, el <span class="math">\alpha</span> del exponencial y la ventana de la mediana, y activa los picos falsos. La tabla da, para cada filtro, el ruido que queda antes del escalón y las muestras que tarda en llegar al 90 % del salto. Pruebas guiadas: (1) <span class="math">\sigma</span> = 3, <span class="math">N</span> = 5 y <span class="math">\alpha</span> = 0,2: los dos filtros lineales bajan el ruido a un tercio o a la mitad; (2) baja <span class="math">\alpha</span> a 0,05: casi sin ruido y con mucho retraso; (3) activa los picos y mira cuál se contagia y cuál no; (4) sube la ventana de la mediana a 9: sigue respetando el escalón, pero tarda más.</p><style>
+[id="04-lab-2"] .e42-fig{margin:0;display:grid;gap:4px}
+[id="04-lab-2"] .e42-fig canvas{width:100%;max-width:640px;height:auto;display:block;border-radius:8px;border:1px solid var(--line);background:var(--paper)}
+[id="04-lab-2"] .e42-ley{display:flex;flex-wrap:wrap;gap:4px 14px;font:500 .78rem var(--f-display);color:var(--muted)}
+[id="04-lab-2"] .e42-sw{display:inline-block;width:12px;height:3px;margin-right:5px;vertical-align:3px}
+[id="04-lab-2"] .e42-tbl{border-collapse:collapse;font:500 .84rem var(--f-display);width:100%;max-width:640px}
+[id="04-lab-2"] .e42-tbl th,[id="04-lab-2"] .e42-tbl td{padding:5px 8px;border-bottom:1px solid var(--line);text-align:right;font-variant-numeric:tabular-nums}
+[id="04-lab-2"] .e42-tbl th:first-child,[id="04-lab-2"] .e42-tbl td:first-child{text-align:left}
+</style>
+<div class="ctls">
+  <label class="ctl">Ruido σ (puntos de humedad) <output id="e42-n-o">3,0</output><input id="e42-n" type="range" min="0" max="8" step="0.5" value="3" aria-label="Desviación estándar del ruido, en puntos de humedad"></label>
+  <label class="ctl">Media móvil: N lecturas <output id="e42-m-o">5</output><input id="e42-m" type="range" min="2" max="20" step="1" value="5" aria-label="Número de lecturas de la media móvil"></label>
+  <label class="ctl">Exponencial: α <output id="e42-a-o">0,20</output><input id="e42-a" type="range" min="0.02" max="1" step="0.01" value="0.2" aria-label="Coeficiente alfa del filtro exponencial"></label>
+  <label class="ctl">Mediana: ventana <output id="e42-w-o">5</output><input id="e42-w" type="range" min="3" max="9" step="2" value="5" aria-label="Ventana de la mediana, número impar de lecturas"></label>
+</div>
+<div class="opciones">
+  <label><span><input type="checkbox" id="e42-pi"> Picos falsos (una de cada 25 lecturas, ±25 puntos)</span></label>
+</div>
+<div class="btns">
+  <button type="button" id="e42-sem">Otra semilla</button>
+  <button type="button" id="e42-rei">Volver a la semilla 42</button>
+</div>
+<figure class="e42-fig"><canvas id="e42-c" width="640" height="320" role="img" aria-label="Humedad del suelo contra el número de muestra: la verdad (40 por ciento y un salto a 60 en la muestra 100), las lecturas ruidosas y las salidas de la media móvil, el filtro exponencial y la mediana."></canvas>
+  <div class="e42-ley"><span><i class="e42-sw" id="e42-s0" style="height:8px;border-radius:50%;width:8px"></i>lecturas</span><span><i class="e42-sw" id="e42-sv"></i>la verdad</span><span><i class="e42-sw" id="e42-s1"></i>media móvil</span><span><i class="e42-sw" id="e42-s2"></i>exponencial</span><span><i class="e42-sw" id="e42-s3"></i>mediana</span></div></figure>
+<div class="tbl"><table class="e42-tbl"><thead><tr><th>Filtro</th><th>Ruido que queda (puntos)</th><th>Retraso al 90 % del salto (muestras)</th></tr></thead><tbody id="e42-tb"></tbody></table></div>
+<div class="readout texto" id="e42-out" aria-live="polite"><span>Cargando…</span></div></div></section>
+<section><h2>Calibración: de lectura cruda a unidades físicas</h2><div class="analogia"><b>Imagínalo así</b><p>Una balanza de baño que marca 700 g con el plato vacío y 69,3 kg con una pesa de 70 kg miente de dos formas: tiene un <b>desfase</b> y una <b>escala</b> distinta. Para arreglarla no hace falta desarmarla: basta pesar dos cosas conocidas (nada y la pesa) y trazar la recta que une lo que marca con lo que vale.</p></div><div class="prose"><p>El ADC entrega un número <b>crudo</b> (<i>raw</i>), de 0 a 4095 en un ADC de 12 bits, que no es todavía una humedad. La <b>calibración</b> (<i>calibration</i>) lo convierte en una unidad física. Con un sensor que se comporta como una recta, bastan <b>dos puntos de referencia</b>: el sensor en el aire (0 % de humedad) y en agua (100 %). En el curso las lecturas crudas son <b>3200 en el aire</b> y <b>1400 en agua</b>, con atenuación de 11 dB en el ADC (en la versión reciente de <b>ESP-IDF</b> (<i>Espressif IoT Development Framework</i>, el entorno oficial de desarrollo de Espressif) la constante se llama <code>ADC_ATTEN_DB_12</code>). La recta que pasa por esos dos puntos da la humedad:</p><div class="math-display">h\,[\%] = \frac{3200 - \text{crudo}}{3200 - 1400} \times 100</div><p>recortada a 0-100 para que un ruido por fuera de los extremos no produzca humedades imposibles. El orden está invertido (3200 arriba de 1400) porque con más agua el voltaje <b>baja</b>. Tres puntos de control: un crudo de 3200 es 0 %, uno de 2300 es 50 % y uno de 1400 es 100 %. Y los umbrales de riego se pueden pasar al espacio crudo con la misma recta: 30 % es el crudo 2660 y 60 % es el 2120. En código:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">float humedadPct(int crudo) {</span>
+<span class="ln">  float p = (3200 - crudo) * 100.0 / (3200 - 1400);</span>
+<span class="ln">  return constrain(p, 0.0, 100.0);</span>
+<span class="ln">}</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Dos advertencias que el simulador no muestra. <b>El ADC del ESP32 no es lineal</b>, sobre todo cerca de 0 V y del tope (el <a href="02-entradas-y-salidas.html">capítulo 2</a> lo advierte): Espressif graba en cada chip valores de calibración de fábrica y ESP-IDF ofrece una biblioteca para convertir el crudo en milivoltios; Arduino-ESP32 expone esa conversión como <code>analogReadMilliVolts()</code>. Y <b>la calibración es del sensor y del suelo</b>: cada sensor capacitivo es un poco distinto, y un sustrato arenoso no se comporta como uno arcilloso. Por eso las dos constantes (3200 y 1400) no van «quemadas» en el código de producción: se miden en el sitio y se guardan en una memoria no volátil.</p></div></section>
+<section><h2>Histéresis: no regar y dejar de regar cada segundo</h2><div class="analogia"><b>Imagínalo así</b><p>Un termostato que enciende la calefacción a 20 °C y la apaga a 20 °C se pasaría el día prendiendo y apagando, cada vez que el termómetro oscile una décima. El de verdad enciende a 19 °C y apaga a 21 °C: hay una <b>banda muerta</b> entre ambos y, dentro de ella, el aparato <b>recuerda</b> qué estaba haciendo. Esa memoria es la histéresis.</p></div><div class="prose"><p>La <b>histéresis</b> (<i>hysteresis</i>) es una regla de decisión que depende no solo de la entrada, sino de la decisión anterior. Con un umbral único, por ejemplo «enciende la bomba si la humedad es menor de 40 %», una lectura con ruido de $\pm$3 puntos que anda por 40 cruza el umbral una y otra vez; la bomba se enciende, el suelo sube un par de puntos, la bomba se apaga, el suelo cae por la evaporación y vuelve a encender. Con dos umbrales, la regla pasa a ser:</p><ul><li>si la bomba está <b>apagada</b> y la humedad baja de <b>30 %</b>, se <b>enciende</b>;</li><li>si la bomba está <b>encendida</b> y la humedad sube de <b>60 %</b>, se <b>apaga</b>;</li><li>en cualquier otro caso, <b>no cambia</b>.</li></ul><p>La banda entre 30 % y 60 % es el margen. En electrónica analógica el mismo comportamiento lo da un <b>disparador de Schmitt</b> (<i>Schmitt trigger</i>).</p><p>El curso lo mide con un <b>día simulado</b>: el suelo parte de 45 %, se seca 1,5 puntos por hora (hasta 1,5 más con el sol), la bomba lo sube 2 puntos por minuto y se lee una vez por minuto con ruido de 3 puntos (semilla 42). Los resultados son los de la figura:</p><div class="tbl"><table><thead><tr><th>Regla</th><th>Encendidos de la bomba en el día</th><th>Minutos de bomba</th></tr></thead><tbody><tr><td>Un solo umbral, 40 %</td><td><b>24</b></td><td>24</td></tr><tr><td>Histéresis 30 % / 60 %</td><td><b>2</b></td><td>22</td></tr><tr><td>Histéresis 30 % / 60 % con filtro exponencial (<span class="math">\alpha</span> = 0,1)</td><td><b>1</b></td><td>25</td></tr><tr><td>Un solo umbral, 40 %, con el mismo filtro</td><td>12</td><td>22</td></tr></tbody></table></div><p>Se lee así: el filtro solo no basta (12 encendidos con un umbral único), la histéresis sola resuelve casi todo (2) y las dos juntas son lo mejor (1). Cada encendido de más tiene un costo: el desgaste del contacto del relé (con carga, la hoja de datos de un relé común garantiza del orden de cien mil operaciones, según el modelo), el arranque de la bomba y el agua. Otra defensa común, sobre todo con compresores y motores, es un <b>tiempo mínimo</b> entre cambios de estado, con el que ninguna regla puede encender y apagar más de una vez por minuto.</p></div><figure class="fig fig-comparacion" id="04-diagrama-4"><div class="lienzo"><svg viewBox="0 0 860 520" style="min-width:760px" role="img" aria-label="Un día simulado de riego (1.440 minutos). Arriba, con un solo umbral de 40 por ciento, la lectura con ruido cruza el umbral una y otra vez y la bomba se enciende 24 veces. Abajo, con histéresis (se enciende bajo 30 por ciento y se apaga sobre 60 por ciento) la bomba se enciende 2 veces, 22 minutos de bomba en el día. Debajo de cada curva, una franja marca cuándo está encendida la bomba." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="f04diagrama4-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="f04diagrama4-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="f04diagrama4-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="f04diagrama4-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="f04diagrama4-i" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker></defs>
+<text x="20" y="24" class="t t-xs t-b t-m" text-anchor="start">UN DÍA DE RIEGO: UN UMBRAL FRENTE A DOS</text>
+<text x="70" y="42" class="t t-s t-b" text-anchor="start" style="fill:var(--warm);">Un solo umbral en 40 %: la bomba se enciende 24 veces</text>
+<rect x="70" y="50" width="740" height="150" rx="4" class="caja"/>
+<path d="M70 200L810 200" class="ln" style="fill:none;stroke:var(--line);stroke-width:0.7;stroke-linejoin:round;"/>
+<text x="64" y="204" class="t t-xs t-m" text-anchor="end">0</text>
+<path d="M70 170L810 170" class="ln" style="fill:none;stroke:var(--line);stroke-width:0.7;stroke-linejoin:round;"/>
+<text x="64" y="174" class="t t-xs t-m" text-anchor="end">20</text>
+<path d="M70 140L810 140" class="ln" style="fill:none;stroke:var(--line);stroke-width:0.7;stroke-linejoin:round;"/>
+<text x="64" y="144" class="t t-xs t-m" text-anchor="end">40</text>
+<path d="M70 110L810 110" class="ln" style="fill:none;stroke:var(--line);stroke-width:0.7;stroke-linejoin:round;"/>
+<text x="64" y="114" class="t t-xs t-m" text-anchor="end">60</text>
+<path d="M70 80L810 80" class="ln" style="fill:none;stroke:var(--line);stroke-width:0.7;stroke-linejoin:round;"/>
+<text x="64" y="84" class="t t-xs t-m" text-anchor="end">80</text>
+<path d="M70 50L810 50" class="ln" style="fill:none;stroke:var(--line);stroke-width:0.7;stroke-linejoin:round;"/>
+<text x="64" y="54" class="t t-xs t-m" text-anchor="end">100</text>
+<path d="M70 136.8L71 140.9L72.1 132.1L73.1 131L74.1 132.8L75.1 124.4L76.2 120.2L77.2 122.1L78.2 125.2L79.2 116.3L80.3 131.9L81.3 125.2L82.3 129.3L83.4 128.9L84.4 129L85.4 118.3L86.4 124.1L87.5 128.1L88.5 125.6L89.5 123.8L90.6 133.5L91.6 134.8L92.6 127.8L93.6 122.6L94.7 125.8L95.7 126.5L96.7 129.7L97.8 133.4L98.8 125.4L99.8 124.5L100.8 129.9L101.9 128.4L102.9 121L103.9 130.1L104.9 121.3L106 125.1L107 134.9L108 132.5L109.1 133.5L110.1 132.9L111.1 128.8L112.1 124.8L113.2 128.4L114.2 126.6L115.2 124L116.2 131.9L117.3 129.2L118.3 130.8L119.3 126.9L120.4 132.5L121.4 132.2L122.4 133.1L123.4 132.7L124.5 126.8L125.5 119.8L126.5 129.7L127.6 132L128.6 137.4L129.6 130.2L130.6 135.8L131.7 133.9L132.7 131.7L133.7 135.1L134.8 123L135.8 137.2L136.8 138.8L137.8 127.5L138.9 130.4L139.9 129.4L140.9 132.6L141.9 127L143 130.3L144 121.4L145 125.7L146.1 127.3L147.1 132.4L148.1 124.4L149.1 134L150.2 124.9L151.2 132.6L152.2 126.6L153.2 122.7L154.3 129.1L155.3 125L156.3 124.9L157.4 133.4L158.4 133.6L159.4 123L160.4 131.2L161.5 132.5L162.5 126.6L163.5 137.1L164.6 130.9L165.6 135L166.6 127.2L167.6 137L168.7 131.3L169.7 126.7L170.7 129.1L171.8 123.2L172.8 130.4L173.8 126L174.8 130.2L175.9 134.5L176.9 133.1L177.9 132.6L178.9 133.1L180 133.9L181 129.7L182 122.7L183.1 135.6L184.1 123.3L185.1 139.9L186.1 132.1L187.2 133.7L188.2 127.1L189.2 132.1L190.2 141.6L191.3 134.5L192.3 132.8L193.3 135.2L194.4 134.9L195.4 139.9L196.4 129.6L197.4 125.5L198.5 118.1L199.5 129.2L200.5 128.4L201.6 126.7L202.6 119.9L203.6 123.5L204.6 123.7L205.7 127.4L206.7 124.1L207.7 130.7L208.8 126.1L209.8 125L210.8 129.8L211.8 129.6L212.9 127.8L213.9 126.8L214.9 130.2L215.9 127.8L217 132.9L218 125.1L219 126.5L220.1 128.8L221.1 125.8L222.1 130.6L223.1 126L224.2 132.7L225.2 131.3L226.2 127.2L227.2 132.3L228.3 131.2L229.3 129L230.3 130.1L231.4 132.6L232.4 129.2L233.4 133.5L234.4 130.6L235.5 135.6L236.5 130.8L237.5 126.9L238.6 134.6L239.6 127.1L240.6 132.9L241.6 130.9L242.7 124.7L243.7 132.4L244.7 131.6L245.8 131.9L246.8 128.8L247.8 127.5L248.8 124.3L249.9 119.4L250.9 132.7L251.9 130.1L252.9 126L254 129.8L255 132.7L256 126.4L257.1 133.5L258.1 122.2L259.1 122L260.1 127.8L261.2 122.2L262.2 128.6L263.2 123.1L264.2 119.9L265.3 124.4L266.3 124.4L267.3 133.9L268.4 137.1L269.4 116.5L270.4 125.8L271.4 128.6L272.5 133.1L273.5 120.6L274.5 124.4L275.6 132.2L276.6 128.6L277.6 137.3L278.6 123.9L279.7 122L280.7 130.8L281.7 128L282.8 136.8L283.8 133.6L284.8 133L285.8 137.2L286.9 129.4L287.9 134.8L288.9 131.4L289.9 133.1L291 129.7L292 134.1L293 132.5L294.1 140.6L295.1 126.4L296.1 121.8L297.1 131.5L298.2 129L299.2 126.2L300.2 125.8L301.2 131.4L302.3 127.2L303.3 132.7L304.3 129L305.4 131.9L306.4 127.8L307.4 127L308.4 125.3L309.5 124.7L310.5 128.6L311.5 130.5L312.6 129.8L313.6 122.6L314.6 131.8L315.6 130.4L316.7 132.9L317.7 124.1L318.7 130.5L319.8 125.2L320.8 132.3L321.8 133L322.8 135.1L323.9 131L324.9 130.5L325.9 124.6L326.9 130.7L328 135.6L329 136.5L330 129.7L331.1 128.2L332.1 131.1L333.1 126.6L334.1 137.1L335.2 129L336.2 131.1L337.2 131.3L338.2 134L339.3 128.6L340.3 132.7L341.3 124.7L342.4 125.3L343.4 132.5L344.4 139.6L345.4 132.8L346.5 131L347.5 138.9L348.5 130.6L349.6 128.8L350.6 127L351.6 133.6L352.6 134.3L353.7 131.3L354.7 131.5L355.7 130L356.8 128.9L357.8 131.4L358.8 127.2L359.8 121.1L360.9 137.7L361.9 121.6L362.9 130.4L363.9 138.5L365 135.8L366 127.4L367 129.1L368.1 129.8L369.1 133.9L370.1 124.4L371.1 120.8L372.2 124.7L373.2 133.9L374.2 132.7L375.2 132.6L376.3 137.8L377.3 126.7L378.3 135.6L379.4 127.7L380.4 134.8L381.4 124.4L382.4 132.1L383.5 125.8L384.5 131.3L385.5 127.4L386.6 122.6L387.6 133.9L388.6 129.8L389.6 129.2L390.7 125.9L391.7 127.4L392.7 122.2L393.8 128.7L394.8 124.6L395.8 136.4L396.8 130.9L397.9 127.9L398.9 125.4L399.9 129.7L400.9 128.2L402 131.6L403 123.7L404 123.6L405.1 126.5L406.1 123.4L407.1 122.8L408.1 123.8L409.2 123.8L410.2 121.6L411.2 129.9L412.2 133.3L413.3 128.5L414.3 134.2L415.3 129.3L416.4 122.3L417.4 128.7L418.4 133L419.4 127.5L420.5 129.9L421.5 127.2L422.5 125.9L423.6 134L424.6 127.7L425.6 132.5L426.6 132.5L427.7 130.7L428.7 123.7L429.7 127.7L430.8 136.2L431.8 123.5L432.8 132.4L433.8 130.7L434.9 138.4L435.9 124.7L436.9 131.2L437.9 133.5L439 128.4L440 125.5L441 132.2L442.1 130.6L443.1 131.1L444.1 125L445.1 133.7L446.2 129.1L447.2 137.7L448.2 137.6L449.2 139.6L450.3 127.4L451.3 139L452.3 136.5L453.4 137.3L454.4 134.3L455.4 131.8L456.4 132.6L457.5 126.9L458.5 132.5L459.5 131.4L460.6 133L461.6 137.3L462.6 135L463.6 138.6L464.7 137.7L465.7 143.2L466.7 128.6L467.8 122.5L468.8 131.1L469.8 126.3L470.8 135.9L471.9 127.4L472.9 131.1L473.9 134.3L474.9 126.9L476 130.6L477 136.1L478 132.3L479.1 130.5L480.1 132.6L481.1 128.3L482.1 133.3L483.2 129.3L484.2 123.5L485.2 126.4L486.2 124.3L487.3 128.5L488.3 128.6L489.3 133.2L490.4 132.8L491.4 129L492.4 129.8L493.4 126.7L494.5 134.4L495.5 131.8L496.5 126.4L497.6 131L498.6 131L499.6 129.6L500.6 129.8L501.7 131.9L502.7 131.5L503.7 125.4L504.8 126.9L505.8 136.5L506.8 124.4L507.8 128L508.9 126.7L509.9 125.9L510.9 131.2L511.9 131.4L513 127.3L514 129.9L515 130.5L516.1 126L517.1 130.7L518.1 133.8L519.1 133.1L520.2 121.8L521.2 133.4L522.2 121L523.2 138L524.3 134.1L525.3 136.1L526.3 138L527.4 130.1L528.4 128.2L529.4 132.8L530.4 137.3L531.5 124.9L532.5 137.6L533.5 135.3L534.6 128.8L535.6 132.7L536.6 128.9L537.6 127.1L538.7 133.7L539.7 131.9L540.7 131.4L541.8 128.8L542.8 128.4L543.8 130.7L544.8 129.6L545.9 138.1L546.9 131.7L547.9 129.5L548.9 127.2L550 131.8L551 137.9L552 130.8L553.1 128.2L554.1 140.1L555.1 133.7L556.1 131.4L557.2 130.8L558.2 129.3L559.2 129.6L560.2 116.6L561.3 131.3L562.3 127.9L563.3 123.6L564.4 130.6L565.4 129.3L566.4 123.5L567.4 117.5L568.5 130L569.5 128.4L570.5 130.4L571.6 121.2L572.6 125.2L573.6 126.7L574.6 128.2L575.7 125L576.7 129.9L577.7 132.1L578.8 132.3L579.8 129.4L580.8 130.8L581.8 126.1L582.9 130.3L583.9 126.6L584.9 127.9L585.9 125.7L587 121.6L588 122.1L589 126.1L590.1 124L591.1 125.1L592.1 131.4L593.1 141.1L594.2 121.5L595.2 138.1L596.2 128.9L597.2 124.2L598.3 117.2L599.3 129.8L600.3 124.1L601.4 133.2L602.4 131L603.4 131.2L604.4 127.4L605.5 126.7L606.5 124.3L607.5 123.8L608.6 127.2L609.6 133.7L610.6 130.1L611.6 125.6L612.7 126.1L613.7 129.7L614.7 125.6L615.8 131L616.8 125.8L617.8 131.5L618.8 126.4L619.9 124.2L620.9 131.4L621.9 134.9L622.9 128.9L624 128.2L625 131.8L626 126.8L627.1 133.8L628.1 132.2L629.1 133.8L630.1 126.8L631.2 137.4L632.2 122.5L633.2 121.2L634.2 120.9L635.3 133.7L636.3 134.3L637.3 132.5L638.4 132.6L639.4 140.3L640.4 125.6L641.4 130.1L642.5 123.3L643.5 126.5L644.5 125.4L645.6 125.2L646.6 132.8L647.6 118.8L648.6 121.8L649.7 121.3L650.7 132.7L651.7 134.3L652.8 123L653.8 135.7L654.8 130.8L655.8 125.3L656.9 130.5L657.9 132L658.9 126.8L659.9 132.4L661 130.4L662 125.2L663 129.4L664.1 136.3L665.1 129.4L666.1 131L667.1 127.9L668.2 131.8L669.2 125.6L670.2 133.8L671.2 136.5L672.3 121.2L673.3 129.2L674.3 134.9L675.4 128.4L676.4 127.1L677.4 133.2L678.4 133.7L679.5 125.8L680.5 130.1L681.5 121.1L682.6 123.7L683.6 126.2L684.6 135.1L685.6 129.1L686.7 125.7L687.7 125.5L688.7 123.4L689.8 123.4L690.8 129.5L691.8 125.2L692.8 128.4L693.9 123.2L694.9 127.3L695.9 131.6L696.9 126.5L698 123.2L699 129.6L700 132.6L701.1 131.2L702.1 134.6L703.1 127.4L704.1 129.8L705.2 140.1L706.2 124.8L707.2 126.2L708.2 118.7L709.3 127.8L710.3 124.2L711.3 127.3L712.4 120.6L713.4 122.6L714.4 130.8L715.4 128.8L716.5 119.9L717.5 123.3L718.5 118.6L719.6 129.4L720.6 130.9L721.6 125.1L722.6 117.5L723.7 125.4L724.7 118.7L725.7 124.7L726.8 122.9L727.8 128.3L728.8 129.7L729.8 130.2L730.9 120.6L731.9 134.1L732.9 122.6L733.9 126.2L735 125.2L736 124.3L737 125L738.1 130.1L739.1 121L740.1 122L741.1 123.6L742.2 130.5L743.2 127.3L744.2 127.6L745.2 128.8L746.3 127.8L747.3 132.7L748.3 130.5L749.4 124L750.4 128.5L751.4 122.5L752.4 132.4L753.5 126.7L754.5 127.2L755.5 130.4L756.6 128.4L757.6 135.9L758.6 112.7L759.6 130.1L760.7 125.3L761.7 125.8L762.7 135.3L763.8 125.5L764.8 129.9L765.8 128.3L766.8 124.9L767.9 130.9L768.9 120.7L769.9 122.7L770.9 125L772 139.2L773 131.1L774 128.3L775.1 133.2L776.1 132.7L777.1 127.9L778.1 129.9L779.2 133.1L780.2 134.2L781.2 125.2L782.2 134.8L783.3 131.7L784.3 130.9L785.3 136.3L786.4 135.5L787.4 133.7L788.4 127.2L789.4 134L790.5 129.8L791.5 135.1L792.5 129.2L793.6 125.6L794.6 135.1L795.6 131.6L796.6 138.5L797.7 126.1L798.7 126.9L799.7 131.6L800.8 133.5L801.8 128.9L802.8 131.7L803.8 130.4L804.9 131.9L805.9 126.4L806.9 134.7L807.9 135.7L809 129.2" class="ln" style="fill:none;stroke:var(--accent);stroke-width:1.2;stroke-linejoin:round;"/>
+<path d="M70 140L810 140" class="ln" style="fill:none;stroke:var(--warm);stroke-width:1.6;stroke-dasharray:6 4;stroke-linejoin:round;"/>
+<text x="814" y="144" class="t t-xs t-b" text-anchor="start" style="fill:var(--warm);">40 %</text>
+<text x="70" y="216" class="t t-xs t-m" text-anchor="start">bomba</text>
+<rect x="70" y="222" width="740" height="16" rx="0" style="fill:var(--line);opacity:0.4;"/>
+<rect x="71" y="222" width="1.2" height="16" rx="0" style="fill:var(--warm);"/>
+<rect x="74.6" y="222" width="1.2" height="16" rx="0" style="fill:var(--warm);"/>
+<rect x="142.5" y="222" width="1.2" height="16" rx="0" style="fill:var(--warm);"/>
+<rect x="190.2" y="222" width="1.2" height="16" rx="0" style="fill:var(--warm);"/>
+<rect x="199" y="222" width="1.2" height="16" rx="0" style="fill:var(--warm);"/>
+<rect x="242.2" y="222" width="1.2" height="16" rx="0" style="fill:var(--warm);"/>
+<rect x="294.1" y="222" width="1.2" height="16" rx="0" style="fill:var(--warm);"/>
+<rect x="348" y="222" width="1.2" height="16" rx="0" style="fill:var(--warm);"/>
+<rect x="367.5" y="222" width="1.2" height="16" rx="0" style="fill:var(--warm);"/>
+<rect x="380.9" y="222" width="1.2" height="16" rx="0" style="fill:var(--warm);"/>
+<rect x="390.2" y="222" width="1.2" height="16" rx="0" style="fill:var(--warm);"/>
+<rect x="464.2" y="222" width="1.2" height="16" rx="0" style="fill:var(--warm);"/>
+<rect x="465.7" y="222" width="1.2" height="16" rx="0" style="fill:var(--warm);"/>
+<rect x="483.7" y="222" width="1.2" height="16" rx="0" style="fill:var(--warm);"/>
+<rect x="488.8" y="222" width="1.2" height="16" rx="0" style="fill:var(--warm);"/>
+<rect x="514.5" y="222" width="1.2" height="16" rx="0" style="fill:var(--warm);"/>
+<rect x="545.3" y="222" width="1.2" height="16" rx="0" style="fill:var(--warm);"/>
+<rect x="554.1" y="222" width="1.2" height="16" rx="0" style="fill:var(--warm);"/>
+<rect x="562.8" y="222" width="1.2" height="16" rx="0" style="fill:var(--warm);"/>
+<rect x="593.1" y="222" width="1.2" height="16" rx="0" style="fill:var(--warm);"/>
+<rect x="639.4" y="222" width="1.2" height="16" rx="0" style="fill:var(--warm);"/>
+<rect x="671.8" y="222" width="1.2" height="16" rx="0" style="fill:var(--warm);"/>
+<rect x="705.2" y="222" width="1.2" height="16" rx="0" style="fill:var(--warm);"/>
+<rect x="709.8" y="222" width="1.2" height="16" rx="0" style="fill:var(--warm);"/>
+<text x="70" y="256" class="t t-xs t-m" text-anchor="middle">0 h</text>
+<text x="255" y="256" class="t t-xs t-m" text-anchor="middle">6 h</text>
+<text x="440" y="256" class="t t-xs t-m" text-anchor="middle">12 h</text>
+<text x="625" y="256" class="t t-xs t-m" text-anchor="middle">18 h</text>
+<text x="810" y="256" class="t t-xs t-m" text-anchor="middle">24 h</text>
+<text x="70" y="282" class="t t-s t-b" text-anchor="start" style="fill:var(--good);">Dos umbrales, 30 % y 60 %: la bomba se enciende 2 veces</text>
+<rect x="70" y="290" width="740" height="150" rx="4" class="caja"/>
+<path d="M70 440L810 440" class="ln" style="fill:none;stroke:var(--line);stroke-width:0.7;stroke-linejoin:round;"/>
+<text x="64" y="444" class="t t-xs t-m" text-anchor="end">0</text>
+<path d="M70 410L810 410" class="ln" style="fill:none;stroke:var(--line);stroke-width:0.7;stroke-linejoin:round;"/>
+<text x="64" y="414" class="t t-xs t-m" text-anchor="end">20</text>
+<path d="M70 380L810 380" class="ln" style="fill:none;stroke:var(--line);stroke-width:0.7;stroke-linejoin:round;"/>
+<text x="64" y="384" class="t t-xs t-m" text-anchor="end">40</text>
+<path d="M70 350L810 350" class="ln" style="fill:none;stroke:var(--line);stroke-width:0.7;stroke-linejoin:round;"/>
+<text x="64" y="354" class="t t-xs t-m" text-anchor="end">60</text>
+<path d="M70 320L810 320" class="ln" style="fill:none;stroke:var(--line);stroke-width:0.7;stroke-linejoin:round;"/>
+<text x="64" y="324" class="t t-xs t-m" text-anchor="end">80</text>
+<path d="M70 290L810 290" class="ln" style="fill:none;stroke:var(--line);stroke-width:0.7;stroke-linejoin:round;"/>
+<text x="64" y="294" class="t t-xs t-m" text-anchor="end">100</text>
+<path d="M70 376.8L71 380.9L72.1 375.1L73.1 374L74.1 375.8L75.1 370.4L76.2 366.2L77.2 368.1L78.2 371.2L79.2 362.3L80.3 377.9L81.3 371.1L82.3 375.3L83.4 374.9L84.4 375L85.4 364.3L86.4 370.1L87.5 374.1L88.5 371.6L89.5 369.8L90.6 379.5L91.6 380.8L92.6 373.8L93.6 368.6L94.7 371.8L95.7 372.5L96.7 375.6L97.8 379.4L98.8 371.4L99.8 370.5L100.8 375.9L101.9 374.4L102.9 367L103.9 376.1L104.9 367.3L106 371.1L107 380.9L108 378.5L109.1 379.5L110.1 378.9L111.1 374.8L112.1 370.8L113.2 374.4L114.2 372.6L115.2 370L116.2 377.9L117.3 375.2L118.3 376.9L119.3 372.9L120.4 378.5L121.4 378.2L122.4 379.1L123.4 378.7L124.5 372.8L125.5 365.8L126.5 375.7L127.6 378L128.6 383.4L129.6 376.2L130.6 381.8L131.7 379.9L132.7 377.7L133.7 381.1L134.8 369L135.8 383.2L136.8 384.8L137.8 373.5L138.9 376.4L139.9 375.4L140.9 378.6L141.9 373L143 379.3L144 370.4L145 374.7L146.1 376.3L147.1 381.4L148.1 373.4L149.1 383L150.2 373.9L151.2 381.6L152.2 375.6L153.2 371.7L154.3 378.1L155.3 374L156.3 373.9L157.4 382.4L158.4 382.6L159.4 372L160.4 380.2L161.5 381.5L162.5 375.6L163.5 386.1L164.6 379.9L165.6 384L166.6 376.2L167.6 386L168.7 380.3L169.7 375.7L170.7 378.1L171.8 372.2L172.8 379.4L173.8 375L174.8 379.2L175.9 383.5L176.9 382.1L177.9 381.6L178.9 382.1L180 382.9L181 378.7L182 371.7L183.1 384.6L184.1 372.3L185.1 388.9L186.1 381.1L187.2 382.7L188.2 376.1L189.2 381.1L190.2 390.6L191.3 386.5L192.3 384.8L193.3 387.2L194.4 386.9L195.4 391.9L196.4 381.6L197.4 377.5L198.5 370.1L199.5 384.2L200.5 383.4L201.6 381.7L202.6 374.9L203.6 378.5L204.6 378.7L205.7 382.4L206.7 379.1L207.7 385.7L208.8 381.1L209.8 380L210.8 384.8L211.8 384.6L212.9 382.8L213.9 381.8L214.9 385.2L215.9 382.8L217 387.9L218 380.1L219 381.5L220.1 383.8L221.1 380.8L222.1 385.6L223.1 381L224.2 387.7L225.2 386.3L226.2 382.2L227.2 387.4L228.3 386.2L229.3 384L230.3 385.1L231.4 387.6L232.4 384.2L233.4 388.5L234.4 385.6L235.5 390.6L236.5 385.8L237.5 381.9L238.6 389.6L239.6 382.1L240.6 387.9L241.6 385.9L242.7 379.7L243.7 381.4L244.7 374.6L245.8 368.9L246.8 359.8L247.8 352.5L248.8 343.3L249.9 338.4L250.9 351.7L251.9 349.1L252.9 345L254 348.8L255 351.7L256 345.4L257.1 352.5L258.1 341.2L259.1 341L260.1 346.8L261.2 341.2L262.2 347.6L263.2 342.1L264.2 338.9L265.3 343.4L266.3 343.4L267.3 352.9L268.4 356.1L269.4 335.5L270.4 344.8L271.4 347.6L272.5 352.1L273.5 339.6L274.5 343.4L275.6 351.2L276.6 347.6L277.6 356.3L278.6 342.9L279.7 341L280.7 349.8L281.7 347L282.8 355.8L283.8 352.6L284.8 352L285.8 356.2L286.9 348.4L287.9 353.8L288.9 350.4L289.9 352.1L291 348.7L292 353.1L293 351.5L294.1 359.6L295.1 348.4L296.1 343.8L297.1 353.5L298.2 351L299.2 348.2L300.2 347.8L301.2 353.4L302.3 349.2L303.3 354.7L304.3 351L305.4 353.9L306.4 349.9L307.4 349L308.4 347.3L309.5 346.7L310.5 350.6L311.5 352.5L312.6 351.8L313.6 344.6L314.6 353.8L315.6 352.4L316.7 354.9L317.7 346.1L318.7 352.5L319.8 347.2L320.8 354.3L321.8 355L322.8 357.1L323.9 353L324.9 352.5L325.9 346.6L326.9 352.7L328 357.6L329 358.5L330 351.7L331.1 350.1L332.1 353.1L333.1 348.6L334.1 359.1L335.2 351L336.2 353.1L337.2 353.3L338.2 356L339.3 350.6L340.3 354.7L341.3 346.7L342.4 347.3L343.4 354.5L344.4 361.6L345.4 354.8L346.5 353L347.5 360.9L348.5 355.6L349.6 353.8L350.6 352L351.6 358.6L352.6 359.3L353.7 356.3L354.7 356.5L355.7 355L356.8 353.9L357.8 356.4L358.8 352.2L359.8 346.1L360.9 362.7L361.9 346.6L362.9 355.4L363.9 363.5L365 360.8L366 352.4L367 354.1L368.1 357.8L369.1 361.9L370.1 352.4L371.1 348.8L372.2 352.7L373.2 361.9L374.2 360.7L375.2 360.6L376.3 365.8L377.3 354.7L378.3 363.6L379.4 355.7L380.4 362.8L381.4 355.4L382.4 363.1L383.5 356.8L384.5 362.3L385.5 358.4L386.6 353.6L387.6 364.9L388.6 360.8L389.6 360.2L390.7 359.9L391.7 361.4L392.7 356.2L393.8 362.7L394.8 358.6L395.8 370.4L396.8 364.9L397.9 361.9L398.9 359.4L399.9 363.7L400.9 362.1L402 365.6L403 357.7L404 357.6L405.1 360.5L406.1 357.4L407.1 356.8L408.1 357.8L409.2 357.8L410.2 355.6L411.2 363.9L412.2 367.3L413.3 362.5L414.3 368.2L415.3 363.4L416.4 356.3L417.4 362.7L418.4 367L419.4 361.5L420.5 363.9L421.5 361.2L422.5 359.9L423.6 368L424.6 361.7L425.6 366.5L426.6 366.5L427.7 364.7L428.7 357.7L429.7 361.7L430.8 370.2L431.8 357.5L432.8 366.4L433.8 364.7L434.9 372.4L435.9 358.7L436.9 365.2L437.9 367.5L439 362.4L440 359.5L441 366.2L442.1 364.6L443.1 365.1L444.1 359L445.1 367.7L446.2 363.1L447.2 371.7L448.2 371.6L449.2 373.6L450.3 361.4L451.3 373L452.3 370.5L453.4 371.3L454.4 368.3L455.4 365.8L456.4 366.6L457.5 360.9L458.5 366.5L459.5 365.4L460.6 367L461.6 371.3L462.6 369L463.6 372.6L464.7 374.7L465.7 380.2L466.7 368.6L467.8 362.5L468.8 371.1L469.8 366.3L470.8 375.9L471.9 367.4L472.9 371.1L473.9 374.3L474.9 366.9L476 370.6L477 376.1L478 372.3L479.1 370.5L480.1 372.6L481.1 368.3L482.1 373.3L483.2 369.3L484.2 366.5L485.2 369.4L486.2 367.3L487.3 371.5L488.3 371.6L489.3 379.2L490.4 378.8L491.4 375L492.4 375.8L493.4 372.7L494.5 380.4L495.5 377.8L496.5 372.4L497.6 377L498.6 377L499.6 375.6L500.6 375.8L501.7 377.9L502.7 377.5L503.7 371.4L504.8 372.9L505.8 382.5L506.8 370.4L507.8 374L508.9 372.7L509.9 371.9L510.9 377.2L511.9 377.4L513 373.3L514 375.9L515 379.5L516.1 375L517.1 379.7L518.1 382.8L519.1 382.1L520.2 370.8L521.2 382.4L522.2 370L523.2 387L524.3 383.1L525.3 385.1L526.3 387L527.4 379.1L528.4 377.2L529.4 381.8L530.4 386.3L531.5 373.9L532.5 386.6L533.5 384.3L534.6 377.8L535.6 381.7L536.6 377.9L537.6 376.1L538.7 382.7L539.7 380.9L540.7 380.4L541.8 377.8L542.8 377.4L543.8 379.7L544.8 378.6L545.9 390.1L546.9 383.7L547.9 381.5L548.9 379.2L550 383.8L551 389.9L552 382.9L553.1 380.2L554.1 392.1L555.1 388.7L556.1 386.4L557.2 385.8L558.2 384.3L559.2 384.6L560.2 371.6L561.3 386.3L562.3 382.9L563.3 378.6L564.4 379.6L565.4 372.3L566.4 360.5L567.4 348.5L568.5 361L569.5 359.4L570.5 361.4L571.6 352.2L572.6 356.2L573.6 357.7L574.6 359.2L575.7 356L576.7 360.9L577.7 363.1L578.8 363.3L579.8 360.4L580.8 361.9L581.8 357.1L582.9 361.3L583.9 357.6L584.9 358.9L585.9 356.7L587 352.6L588 353.1L589 357.1L590.1 355L591.1 356.1L592.1 362.4L593.1 372.1L594.2 355.6L595.2 372.1L596.2 362.9L597.2 358.2L598.3 351.2L599.3 363.8L600.3 358.1L601.4 367.2L602.4 365L603.4 365.2L604.4 361.4L605.5 360.7L606.5 358.3L607.5 357.8L608.6 361.2L609.6 367.7L610.6 364.1L611.6 359.6L612.7 360.1L613.7 363.7L614.7 359.6L615.8 365L616.8 359.8L617.8 365.5L618.8 360.4L619.9 358.2L620.9 365.4L621.9 368.9L622.9 362.9L624 362.1L625 365.8L626 360.8L627.1 367.8L628.1 366.2L629.1 367.8L630.1 360.8L631.2 371.4L632.2 356.5L633.2 355.2L634.2 354.9L635.3 367.7L636.3 368.3L637.3 366.5L638.4 366.6L639.4 374.3L640.4 362.6L641.4 367.1L642.5 360.4L643.5 363.5L644.5 362.4L645.6 362.1L646.6 369.8L647.6 355.8L648.6 358.8L649.7 358.3L650.7 369.7L651.7 371.3L652.8 360L653.8 372.6L654.8 367.8L655.8 362.3L656.9 367.5L657.9 369L658.9 363.8L659.9 369.4L661 367.4L662 362.2L663 366.4L664.1 373.3L665.1 366.4L666.1 368L667.1 364.9L668.2 368.8L669.2 362.6L670.2 370.8L671.2 373.5L672.3 361.2L673.3 369.2L674.3 374.9L675.4 368.4L676.4 367.1L677.4 373.2L678.4 373.7L679.5 365.8L680.5 370.1L681.5 361.1L682.6 363.7L683.6 366.2L684.6 375.1L685.6 369.1L686.7 365.7L687.7 365.5L688.7 363.4L689.8 363.4L690.8 369.5L691.8 365.2L692.8 368.4L693.9 363.2L694.9 367.3L695.9 371.6L696.9 366.5L698 363.2L699 369.6L700 372.6L701.1 371.2L702.1 374.6L703.1 367.4L704.1 369.8L705.2 380.1L706.2 367.9L707.2 369.2L708.2 361.7L709.3 370.8L710.3 370.2L711.3 373.3L712.4 366.6L713.4 368.6L714.4 376.8L715.4 374.8L716.5 365.9L717.5 369.3L718.5 364.6L719.6 375.4L720.6 376.9L721.6 371.1L722.6 363.5L723.7 371.4L724.7 364.7L725.7 370.7L726.8 368.9L727.8 374.3L728.8 375.7L729.8 376.2L730.9 366.6L731.9 380.1L732.9 368.6L733.9 372.2L735 371.2L736 370.3L737 371L738.1 376.1L739.1 367L740.1 368L741.1 369.6L742.2 376.5L743.2 373.3L744.2 373.6L745.2 374.8L746.3 373.8L747.3 378.7L748.3 376.5L749.4 370L750.4 374.5L751.4 368.5L752.4 378.4L753.5 372.7L754.5 373.2L755.5 376.4L756.6 374.4L757.6 381.9L758.6 358.7L759.6 376.1L760.7 371.3L761.7 371.8L762.7 381.3L763.8 371.5L764.8 375.9L765.8 374.3L766.8 370.9L767.9 376.9L768.9 366.7L769.9 368.7L770.9 371L772 385.2L773 377.1L774 374.3L775.1 379.2L776.1 378.7L777.1 373.9L778.1 375.9L779.2 379.1L780.2 380.2L781.2 371.2L782.2 380.8L783.3 377.7L784.3 376.9L785.3 382.3L786.4 381.5L787.4 379.7L788.4 373.2L789.4 380L790.5 375.8L791.5 381.1L792.5 375.2L793.6 371.6L794.6 381.1L795.6 377.6L796.6 384.5L797.7 372.1L798.7 372.9L799.7 377.6L800.8 379.5L801.8 374.9L802.8 377.7L803.8 376.4L804.9 377.9L805.9 372.4L806.9 380.7L807.9 381.7L809 375.2" class="ln" style="fill:none;stroke:var(--accent);stroke-width:1.2;stroke-linejoin:round;"/>
+<path d="M70 395L810 395" class="ln" style="fill:none;stroke:var(--good);stroke-width:1.6;stroke-dasharray:6 4;stroke-linejoin:round;"/>
+<text x="814" y="399" class="t t-xs t-b" text-anchor="start" style="fill:var(--good);">30 %</text>
+<path d="M70 350L810 350" class="ln" style="fill:none;stroke:var(--good);stroke-width:1.6;stroke-dasharray:6 4;stroke-linejoin:round;"/>
+<text x="814" y="354" class="t t-xs t-b" text-anchor="start" style="fill:var(--good);">60 %</text>
+<text x="70" y="456" class="t t-xs t-m" text-anchor="start">bomba</text>
+<rect x="70" y="462" width="740" height="16" rx="0" style="fill:var(--line);opacity:0.4;"/>
+<rect x="242.2" y="462" width="6.7" height="16" rx="0" style="fill:var(--good);"/>
+<rect x="562.8" y="462" width="4.6" height="16" rx="0" style="fill:var(--good);"/>
+<text x="70" y="496" class="t t-xs t-m" text-anchor="middle">0 h</text>
+<text x="255" y="496" class="t t-xs t-m" text-anchor="middle">6 h</text>
+<text x="440" y="496" class="t t-xs t-m" text-anchor="middle">12 h</text>
+<text x="625" y="496" class="t t-xs t-m" text-anchor="middle">18 h</text>
+<text x="810" y="496" class="t t-xs t-m" text-anchor="middle">24 h</text>
+<text x="430" y="512" class="t t-xs t-m" text-anchor="middle">Mismo suelo, misma semilla de ruido (42): lo único que cambia es la regla de decisión.</text>
+</svg></div><figcaption><b>Un día de riego, un umbral frente a dos.</b> Arriba, con un solo umbral de 40 % la lectura lo cruza todo el día y la bomba se enciende 24 veces; abajo, con histéresis 30/60 se enciende 2 veces. La franja de abajo de cada panel marca cuándo está encendida la bomba. Mismo suelo, misma semilla.</figcaption></figure><div class="lab" id="04-lab-3"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Histéresis: ajusta los dos umbrales de riego y mira cuántas veces se enciende la bomba en un día simulado</h3></div><p class="hint">Mueve el umbral de encendido y el de apagado, y activa o no el filtro exponencial. La gráfica muestra la lectura (azul), la humedad real (gris) y la franja de la bomba; la lectura cuenta los encendidos y los minutos de bomba del día. Pruebas guiadas: (1) pon los dos umbrales en 40 %: 24 encendidos; (2) 30 y 60 %: 2 encendidos y 22 minutos; (3) 30 y 60 % con el filtro: 1 encendido; (4) estrecha la banda a 38 y 42 %: vuelve el chateo (20 encendidos); (5) sube el umbral de apagado a 90 %: un solo encendido, pero con 27 minutos de bomba, más agua en cada riego.</p><style>
+[id="04-lab-3"] .e43-fig{margin:0;display:grid;gap:4px}
+[id="04-lab-3"] .e43-fig canvas{width:100%;max-width:640px;height:auto;display:block;border-radius:8px;border:1px solid var(--line);background:var(--paper)}
+[id="04-lab-3"] .e43-ley{display:flex;flex-wrap:wrap;gap:4px 14px;font:500 .78rem var(--f-display);color:var(--muted)}
+[id="04-lab-3"] .e43-sw{display:inline-block;width:12px;height:3px;margin-right:5px;vertical-align:3px}
+</style>
+<div class="ctls">
+  <label class="ctl">Se enciende bajo (%) <output id="e43-on-o">30</output><input id="e43-on" type="range" min="10" max="70" step="1" value="30" aria-label="Umbral de encendido de la bomba, en porcentaje de humedad"></label>
+  <label class="ctl">Se apaga sobre (%) <output id="e43-off-o">60</output><input id="e43-off" type="range" min="10" max="90" step="1" value="60" aria-label="Umbral de apagado de la bomba, en porcentaje de humedad"></label>
+</div>
+<div class="opciones">
+  <label>Filtro de la lectura
+    <select id="e43-fil" aria-label="Filtro exponencial aplicado a la lectura antes de decidir">
+      <option value="0">Sin filtro</option>
+      <option value="0.1">Exponencial, α = 0,1</option>
+      <option value="0.3">Exponencial, α = 0,3</option>
+    </select>
+  </label>
+</div>
+<div class="btns">
+  <button type="button" id="e43-p1">Un umbral: 40 / 40</button>
+  <button type="button" id="e43-p2">Histéresis 30 / 60</button>
+  <button type="button" id="e43-p3">30 / 60 con filtro</button>
+</div>
+<figure class="e43-fig"><canvas id="e43-c" width="640" height="330" role="img" aria-label="Un día simulado de riego, de 0 a 24 horas: la lectura de humedad con ruido, la humedad real, las dos líneas de umbral y, debajo, una franja que marca los minutos en que la bomba está encendida."></canvas>
+  <div class="e43-ley"><span><i class="e43-sw" id="e43-s1"></i>lo que lee el monitor</span><span><i class="e43-sw" id="e43-s2"></i>humedad real</span><span><i class="e43-sw" id="e43-s3"></i>umbrales</span><span><i class="e43-sw" id="e43-s4" style="height:10px"></i>bomba encendida</span></div></figure>
+<div class="readout texto" id="e43-out" aria-live="polite"><span>Cargando…</span></div></div></section>
+<section><h2>Actuadores: relés, transistores, motores y servos</h2><div class="analogia"><b>Imagínalo así</b><p>Un pin del microcontrolador es como la voz de un guardia que dice «abran la compuerta»: puede dar la orden, pero no mueve la compuerta. Quien la mueve es un mecanismo con fuerza propia. Entre la voz y la fuerza hay un intermediario que traduce una orden débil a una acción potente: el transistor y el relé.</p></div><div class="prose"><p>Un <b>actuador</b> (<i>actuator</i>) convierte una orden eléctrica en algo físico: abrir una válvula, girar un motor, encender una bomba. Un pin del ESP32 <b>no puede alimentar una bomba</b> por tres razones.</p><ol class="steps"><li><span><b>Corriente.</b> La hoja de datos del ESP32 da unos 40 mA como corriente típica de fuente por pin (y esa cifra baja cuando se usan muchos pines a la vez). Una bomba pequeña pide cientos de mA. Pedirle más a un pin lo daña.</span></li><li><span><b>Tensión.</b> La bomba puede necesitar 5 V o 12 V; el pin da 3,3 V.</span></li><li><span><b>Inducción.</b> Un motor y la bobina de un relé son <b>inductivos</b>: al cortar la corriente, el campo magnético colapsa y la inductancia <span class="math">L</span> genera un voltaje <span class="math">v = L\,di/dt</span> que, al cortar de golpe, puede llegar a cientos de voltios en un instante. Ese pico mata transistores y reinicia microcontroladores.</span></li></ol><p>La solución es poner una etapa de potencia entre el pin y la carga, con tres piezas:</p><ul><li>Un <b>transistor</b> (<i>transistor</i>) que hace de interruptor. En el <b>NPN</b> (un transistor bipolar que conduce cuando su base recibe corriente) de un módulo de relé la corriente de <b>base</b> (<i>base</i>) es pequeña y controla una corriente de <b>colector</b> (<i>collector</i>) mucho mayor: <span class="math">I_C \approx \beta\,I_B</span>. Con una resistencia de 1 kΩ entre el pin y la base, el pin da <span class="math">(3{,}3 - 0{,}7)/1000 = 2{,}6</span> mA, y con una ganancia <span class="math">\beta</span> = 100 el transistor puede llevar hasta 260 mA, de sobra para la bobina de un relé común (unos 70 mA a 5 V, según el modelo). Los <b>MOSFET</b> (<i>Metal-Oxide-Semiconductor Field-Effect Transistor</i>, transistor de efecto de campo de metal-óxido-semiconductor) de nivel lógico cumplen la misma función con una compuerta que casi no consume corriente.</li><li>Un <b>relé</b> (<i>relay</i>): un interruptor mecánico accionado por un electroimán. Su gran ventaja es el <b>aislamiento</b>: el circuito de la bobina y el de los contactos no comparten ningún cable, así que la bomba y su fuente van por otro lado y hasta puede ser de corriente alterna. Sus desventajas: es lento (varios milisegundos), tiene un número finito de operaciones y hace ruido eléctrico. Una alternativa sin partes móviles es el <b>relé de estado sólido</b> (<i>solid-state relay</i>, SSR).</li><li>Un <b>diodo de rueda libre</b> (<i>flyback diode</i>), en paralelo con la bobina y en sentido contrario al de la corriente. Cuando el transistor corta la corriente, la bobina empuja la corriente hacia el diodo, que la deja circular y disipar su energía sin pico. Los módulos de relé que se compran ya traen transistor, resistencia y diodo; una bomba o un motor sueltos, alimentados por un transistor, necesitan su propio diodo en paralelo.</li></ul></div><figure class="fig fig-esquema" id="04-diagrama-5"><div class="lienzo"><svg viewBox="0 0 860 360" style="min-width:760px" role="img" aria-label="El relé que enciende la bomba. A la izquierda, el ESP32 entrega 5 voltios, tierra y la señal de GPIO 25. En el módulo de relé, la señal pasa por una resistencia a la base de un transistor, que maneja la bobina; un diodo en paralelo con la bobina, en sentido contrario, absorbe el pico cuando la bobina se apaga. El campo magnético cierra el contacto entre COM y NO, que está en otro circuito: la bomba y su propia fuente de 5 a 12 voltios. El lado de control y el de potencia no comparten corriente." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="f04diagrama5-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="f04diagrama5-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="f04diagrama5-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="f04diagrama5-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="f04diagrama5-i" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker></defs>
+<text x="20" y="24" class="t t-xs t-b t-m" text-anchor="start">POR QUÉ UN PIN NO ALIMENTA UNA BOMBA: EL RELÉ SEPARA CONTROL Y POTENCIA</text>
+<rect x="20" y="60" width="150" height="200" rx="8" class="caja" style="fill:var(--accent-soft);"/>
+<text x="95" y="82" class="t t-s t-b" text-anchor="middle">ESP32</text>
+<text x="160" y="104" class="t t-xs t-b" text-anchor="end">5V</text>
+<text x="160" y="164" class="t t-xs t-b" text-anchor="end">GPIO 25</text>
+<text x="160" y="229" class="t t-xs t-b" text-anchor="end">GND</text>
+<rect x="235" y="45" width="330" height="255" rx="10" class="caja" style="stroke-dasharray:5 4;"/>
+<text x="400" y="63" class="t t-xs t-b t-m" text-anchor="middle">módulo de relé</text>
+<path d="M170 100L190 100L190 80L520 80" class="ln" style="fill:none;stroke:var(--warm);stroke-width:2;stroke-linejoin:round;"/>
+<text x="522" y="76" class="t t-xs t-b" text-anchor="start" style="fill:var(--warm);">5 V</text>
+<path d="M170 160L250 160L250 215L280 215" class="ln" style="fill:none;stroke:var(--accent);stroke-width:2;stroke-linejoin:round;"/>
+<rect x="280" y="205" width="60" height="20" rx="3" class="caja"/>
+<text x="310" y="219" class="t t-xs" text-anchor="middle">1 kΩ</text>
+<path d="M340 215L398 215" class="ln" style="fill:none;stroke:var(--accent);stroke-width:2;stroke-linejoin:round;"/>
+<circle cx="420" cy="215" r="22" style="fill:var(--card);stroke:var(--ink);stroke-width:1.6;"/>
+<path d="M398 200L398 230" class="ln" style="fill:none;stroke:var(--ink);stroke-width:2;stroke-linejoin:round;"/>
+<path d="M398 215L400 215" class="ln" style="fill:none;stroke:var(--accent);stroke-width:2;stroke-linejoin:round;"/>
+<path d="M398 205L428 190" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1.6;stroke-linejoin:round;"/>
+<path d="M398 225L428 240" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1.6;stroke-linejoin:round;" marker-end="url(#f04diagrama5-i)"/>
+<text x="450" y="218" class="t t-xs t-m" text-anchor="start">transistor NPN</text>
+<path d="M428 190L428 170" class="ln" style="fill:none;stroke:var(--ink);stroke-width:2;stroke-linejoin:round;"/>
+<path d="M428 240L428 270" class="ln" style="fill:none;stroke:var(--ink);stroke-width:2;stroke-linejoin:round;"/>
+<path d="M190 225L190 270L520 270" class="ln" style="fill:none;stroke:var(--muted);stroke-width:2;stroke-linejoin:round;"/>
+<text x="522" y="274" class="t t-xs t-b" text-anchor="start" style="fill:var(--muted);">GND</text>
+<path d="M170 225L190 225" class="ln" style="fill:none;stroke:var(--muted);stroke-width:2;stroke-linejoin:round;"/>
+<rect x="408" y="100" width="40" height="54" rx="3" class="caja" style="fill:var(--accent-soft);"/>
+<text x="428" y="132" class="t t-xs" text-anchor="middle">bobina</text>
+<path d="M428 80L428 100" class="ln" style="fill:none;stroke:var(--ink);stroke-width:2;stroke-linejoin:round;"/>
+<path d="M428 154L428 170" class="ln" style="fill:none;stroke:var(--ink);stroke-width:2;stroke-linejoin:round;"/>
+<path d="M428 170L360 170L360 140" class="ln" style="fill:none;stroke:var(--ink);stroke-width:2;stroke-linejoin:round;"/>
+<path d="M360 140L360 108" class="ln" style="fill:none;stroke:var(--ink);stroke-width:2;stroke-linejoin:round;"/>
+<path d="M352 140L368 140L360 122L352 140z" class="ln" style="fill:var(--ink);stroke:var(--ink);stroke-width:1.6;stroke-linejoin:round;"/>
+<path d="M352 120L368 120" class="ln" style="fill:none;stroke:var(--ink);stroke-width:2;stroke-linejoin:round;"/>
+<path d="M360 108L360 80" class="ln" style="fill:none;stroke:var(--ink);stroke-width:2;stroke-linejoin:round;"/>
+<text x="350" y="160" class="t t-xs t-m" text-anchor="end">diodo</text>
+<text x="350" y="100" class="t t-xs t-m" text-anchor="end">en contra</text>
+<path d="M448 127L600 127" class="ln" style="fill:none;stroke:var(--warm);stroke-width:1.6;stroke-dasharray:6 4;stroke-linejoin:round;"/>
+<text x="520" y="122" class="t t-xs t-m" text-anchor="middle">campo magnético</text>
+<path d="M585 40L585 320" class="ln" style="fill:none;stroke:var(--muted);stroke-width:1.4;stroke-dasharray:6 4;stroke-linejoin:round;"/>
+<text x="585" y="336" class="t t-xs t-m" text-anchor="middle">sin contacto eléctrico</text>
+<text x="120" y="292" class="t t-xs t-b" text-anchor="middle" style="fill:var(--accent);">Control: 3,3 V y unos mA</text>
+<text x="730" y="292" class="t t-xs t-b" text-anchor="middle" style="fill:var(--warm);">Potencia: la fuente de la bomba</text>
+<circle cx="640" cy="90" r="4" style="fill:var(--ink);"/>
+<circle cx="640" cy="190" r="4" style="fill:var(--ink);"/>
+<text x="650" y="80" class="t t-xs t-b" text-anchor="start">NO</text>
+<text x="652" y="194" class="t t-xs t-b" text-anchor="start">COM</text>
+<path d="M640 190L622 128" class="ln" style="fill:none;stroke:var(--ink);stroke-width:2.4;stroke-linejoin:round;"/>
+<path d="M640 90L780 90L780 114" class="ln" style="fill:none;stroke:var(--warm);stroke-width:2;stroke-linejoin:round;"/>
+<circle cx="780" cy="140" r="26" style="fill:var(--card);stroke:var(--warm);stroke-width:2;"/>
+<text x="780" y="146" class="t t-s t-b" text-anchor="middle">M</text>
+<text x="820" y="142" class="t t-xs t-m" text-anchor="start">bomba</text>
+<path d="M780 166L780 215" class="ln" style="fill:none;stroke:var(--warm);stroke-width:2;stroke-linejoin:round;"/>
+<rect x="700" y="215" width="140" height="45" rx="6" class="caja"/>
+<text x="770" y="233" class="t t-xs t-b" text-anchor="middle">fuente aparte</text>
+<text x="770" y="248" class="t t-xs t-m" text-anchor="middle">5 a 12 V, cientos de mA</text>
+<path d="M700 238L640 238L640 190" class="ln" style="fill:none;stroke:var(--warm);stroke-width:2;stroke-linejoin:round;"/>
+</svg></div><figcaption><b>El relé de la bomba.</b> A la izquierda, el ESP32 solo da la señal de GPIO 25 (más 5 V y tierra para el módulo). Dentro del módulo, la resistencia limita la corriente de base, el transistor maneja la bobina y el diodo en contra absorbe el pico. A la derecha, los contactos COM y NO están en otro circuito, con la bomba y su fuente propia. La línea punteada es el aislamiento. Ojo con la polaridad: muchos módulos de relé reales son <b>activos en bajo</b> (el relé se cierra con el pin en LOW), así que revisa la hoja del tuyo antes de copiar el código; el de Wokwi, con <code>transistor: "npn"</code> por omisión, es activo en alto, como el programa de este capítulo.</figcaption></figure><div class="prose"><p>Los otros dos actuadores del capítulo se manejan con la <b>PWM</b> (<i>Pulse-Width Modulation</i>, modulación por ancho de pulso) del <a href="02-entradas-y-salidas.html">capítulo 2</a>. Un <b>motor de corriente continua</b> gira más rápido con más ciclo de trabajo, y para cambiar el sentido se necesita un puente H (<i>H-bridge</i>), de lo que el <a href="https://aaramirez.github.io/robotica/06-sensores-y-actuadores.html" target="_blank" rel="noopener">capítulo 6 de Robótica</a> trata a fondo. Un <b>servomotor</b> (<i>servo</i>) recibe una señal PWM de 50 Hz y su posición la fija el ancho del pulso: en un servo típico, 1 ms equivale a un extremo, 1,5 ms al centro y 2 ms al otro extremo (varía según el modelo).</p><p>Un último cuidado, el más importante de todos en un actuador: <b>¿qué pasa si el firmware se cuelga o el sensor falla?</b> Un cable de sensor desconectado suele leerse como «suelo seco», y un monitor ingenuo regaría sin parar hasta inundar la maceta. Por eso un firmware serio nunca pone la bomba solo bajo la lógica de la humedad: añade un <b>tiempo máximo</b> de bomba encendida, seguido de una <b>pausa obligatoria</b> (sin ella, la regla de la humedad la volvería a encender en la lectura siguiente), trata una lectura fuera de rango como una <b>falla</b> (no como sequedad) y deja la bomba <b>apagada</b> al reiniciarse. El perro guardián del <a href="03-interrupciones-y-temporizadores.html">capítulo 3</a> cubre el caso de cuelgue.</p></div></section>
+<section><h2>El control de lazo cerrado en una línea</h2><div class="prose"><p>En un <b>lazo abierto</b> (<i>open loop</i>) el monitor regaría dos minutos todos los días a las seis: confía en un modelo y no mira. Falla con la lluvia, con el calor y con la maceta nueva. En un <b>lazo cerrado</b> (<i>closed loop</i>) mide, compara con lo que quiere y actúa: la bomba corrige el error que acaba de leer. La regla de histéresis es un lazo cerrado de <b>todo o nada</b> (<i>on-off control</i>), y en una línea de código se escribe así:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">bomba = (h &lt; 30) ? true : (h &gt; 60) ? false : bomba;</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Si en vez de encender o apagar hace falta una acción <b>graduada</b> (la velocidad de un motor, la temperatura de un horno), se usa un controlador <b>proporcional-integral-derivativo</b> (<b>PID</b>, <i>Proportional-Integral-Derivative</i>). Su construcción, su sintonía y su estabilidad están en el <a href="https://aaramirez.github.io/robotica/07-control.html" target="_blank" rel="noopener">capítulo 7 de Robótica</a>; aquí basta saber que el lazo de todo o nada de la bomba es la versión más simple de la misma idea.</p></div><figure class="fig fig-flujo" id="04-diagrama-6"><div class="lienzo"><svg viewBox="0 0 860 330" style="min-width:760px" role="img" aria-label="El lazo cerrado del monitor, en bloques. Arriba, de izquierda a derecha: un comparador con histéresis (enciende bajo 30 por ciento y apaga sobre 60 por ciento) manda al relé, el relé a la bomba y la bomba al suelo, donde la bomba sube la humedad 2 puntos por minuto y el sol y la evaporación la bajan entre 1,5 y 3 puntos por hora. Abajo, de derecha a izquierda: el sensor y el ADC miden el suelo, el filtro exponencial limpia la lectura y esta vuelve al comparador. Es un control de todo o nada con realimentación." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="f04diagrama6-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="f04diagrama6-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="f04diagrama6-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="f04diagrama6-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="f04diagrama6-i" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker></defs>
+<text x="20" y="24" class="t t-xs t-b t-m" text-anchor="start">REALIMENTACIÓN DE TODO O NADA: MEDIR, COMPARAR CON MARGEN, ACTUAR</text>
+<rect x="20" y="70" width="160" height="70" rx="8" class="caja" style="fill:var(--accent-soft);"/>
+<text x="100" y="100" class="t t-s t-b" text-anchor="middle">Comparador</text>
+<text x="100" y="120" class="t t-xs t-m" text-anchor="middle">con histéresis</text>
+<rect x="240" y="70" width="160" height="70" rx="8" class="caja" style="fill:var(--paper);"/>
+<text x="320" y="100" class="t t-s t-b" text-anchor="middle">Relé</text>
+<text x="320" y="120" class="t t-xs t-m" text-anchor="middle">GPIO 25</text>
+<rect x="460" y="70" width="160" height="70" rx="8" class="caja" style="fill:var(--paper);"/>
+<text x="540" y="100" class="t t-s t-b" text-anchor="middle">Bomba</text>
+<text x="540" y="120" class="t t-xs t-m" text-anchor="middle">+2 % por minuto</text>
+<rect x="680" y="70" width="160" height="70" rx="8" class="caja" style="fill:var(--accent-soft);"/>
+<text x="760" y="100" class="t t-s t-b" text-anchor="middle">Suelo</text>
+<text x="760" y="120" class="t t-xs t-m" text-anchor="middle">la planta</text>
+<path d="M181 105L238 105" class="ln" style="fill:none;stroke:var(--muted);stroke-width:2;stroke-linejoin:round;" marker-end="url(#f04diagrama6-m)"/>
+<path d="M401 105L458 105" class="ln" style="fill:none;stroke:var(--muted);stroke-width:2;stroke-linejoin:round;" marker-end="url(#f04diagrama6-m)"/>
+<path d="M621 105L678 105" class="ln" style="fill:none;stroke:var(--muted);stroke-width:2;stroke-linejoin:round;" marker-end="url(#f04diagrama6-m)"/>
+<text x="210" y="96" class="t t-xs t-m" text-anchor="middle">orden</text>
+<text x="430" y="96" class="t t-xs t-m" text-anchor="middle">agua</text>
+<text x="650" y="96" class="t t-xs t-m" text-anchor="middle">riego</text>
+<text x="100" y="60" class="t t-xs t-b" text-anchor="middle" style="fill:var(--good);">referencia: encender &lt; 30 %, apagar &gt; 60 %</text>
+<path d="M100 64L100 69" class="ln" style="fill:none;stroke:var(--good);stroke-width:1.6;stroke-linejoin:round;" marker-end="url(#f04diagrama6-g)"/>
+<text x="760" y="60" class="t t-xs t-b" text-anchor="middle" style="fill:var(--warm);">sol y evaporación: −1,5 a −3 % por hora</text>
+<path d="M760 64L760 69" class="ln" style="fill:none;stroke:var(--warm);stroke-width:1.6;stroke-linejoin:round;" marker-end="url(#f04diagrama6-w)"/>
+<rect x="680" y="200" width="160" height="70" rx="8" class="caja" style="fill:var(--paper);"/>
+<text x="760" y="230" class="t t-s t-b" text-anchor="middle">Sensor + ADC</text>
+<text x="760" y="250" class="t t-xs t-m" text-anchor="middle">crudo → 12 bits</text>
+<rect x="440" y="200" width="160" height="70" rx="8" class="caja" style="fill:var(--paper);"/>
+<text x="520" y="230" class="t t-s t-b" text-anchor="middle">Calibración</text>
+<text x="520" y="250" class="t t-xs t-m" text-anchor="middle">3200 = 0 %, 1400 = 100 %</text>
+<rect x="200" y="200" width="160" height="70" rx="8" class="caja" style="fill:var(--paper);"/>
+<text x="280" y="230" class="t t-s t-b" text-anchor="middle">Filtro</text>
+<text x="280" y="250" class="t t-xs t-m" text-anchor="middle">exponencial, α = 0,1</text>
+<path d="M760 140L760 200" class="ln" style="fill:none;stroke:var(--muted);stroke-width:2;stroke-linejoin:round;" marker-end="url(#f04diagrama6-m)"/>
+<path d="M679 235L602 235" class="ln" style="fill:none;stroke:var(--muted);stroke-width:2;stroke-linejoin:round;" marker-end="url(#f04diagrama6-m)"/>
+<path d="M439 235L362 235" class="ln" style="fill:none;stroke:var(--muted);stroke-width:2;stroke-linejoin:round;" marker-end="url(#f04diagrama6-m)"/>
+<path d="M200 235L100 235L100 142" class="ln" style="fill:none;stroke:var(--muted);stroke-width:2;stroke-linejoin:round;" marker-end="url(#f04diagrama6-m)"/>
+<text x="100" y="290" class="t t-xs t-m" text-anchor="middle">la lectura vuelve al comparador: el lazo se cierra</text>
+<text x="770" y="170" class="t t-xs t-m" text-anchor="start">humedad real</text>
+</svg></div><figcaption><b>El lazo cerrado del monitor.</b> Arriba, de izquierda a derecha, el comparador con histéresis ordena, el relé enciende la bomba y la bomba sube la humedad del suelo; el sol y la evaporación la bajan. Abajo, de derecha a izquierda, el sensor, la calibración y el filtro devuelven la lectura al comparador.</figcaption></figure></section>
+<section><h2>El monitor de plantas decide cuándo regar</h2><div class="prose"><p>Ya están todas las piezas de la cadena de la primera figura: el sensor vuelve la humedad un voltaje; un filtro RC lo limpia antes del ADC; el ADC lo vuelve un número crudo; la calibración, un porcentaje; y la decisión (sexta etapa) junta el filtro exponencial, que estabiliza el porcentaje, con la histéresis, que ordena al relé encender o apagar la bomba. Falta ensamblarlas y probarlas.</p></div><div class="practica"><div class="practica-title"><span class="tag">En el navegador</span><h3>El monitor decide cuándo regar: histéresis con un potenciómetro y un relé en Wokwi</h3></div><p>Parte del proyecto de Wokwi del <a href="02-entradas-y-salidas.html">capítulo 2</a> (o abre uno nuevo en <code>https://wokwi.com/projects/new/esp32</code>). Si lo abres nuevo, pega este <code>diagram.json</code> en su pestaña (es el subconjunto del monitor que usa este capítulo, con los pines del curso):</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">{</span>
+<span class="ln">  "version": 1,</span>
+<span class="ln">  "author": "Curso Sistemas embebidos e IoT",</span>
+<span class="ln">  "editor": "wokwi",</span>
+<span class="ln">  "parts": [</span>
+<span class="ln">    { "type": "board-esp32-devkit-c-v4", "id": "esp", "top": 0, "left": 0, "attrs": {} },</span>
+<span class="ln">    { "type": "wokwi-led", "id": "led1", "top": -60, "left": 160, "attrs": { "color": "green" } },</span>
+<span class="ln">    { "type": "wokwi-resistor", "id": "r1", "top": 20, "left": 150, "rotate": 90, "attrs": { "value": "220" } },</span>
+<span class="ln">    { "type": "wokwi-potentiometer", "id": "humedad", "top": -120, "left": -160, "attrs": {} },</span>
+<span class="ln">    { "type": "wokwi-relay-module", "id": "bomba", "top": 260, "left": 160, "attrs": {} }</span>
+<span class="ln">  ],</span>
+<span class="ln">  "connections": [</span>
+<span class="ln">    [ "esp:TX", "$serialMonitor:RX", "", [] ],</span>
+<span class="ln">    [ "esp:RX", "$serialMonitor:TX", "", [] ],</span>
+<span class="ln">    [ "esp:2", "r1:1", "green", [] ],</span>
+<span class="ln">    [ "r1:2", "led1:A", "green", [] ],</span>
+<span class="ln">    [ "led1:C", "esp:GND.1", "black", [] ],</span>
+<span class="ln">    [ "humedad:VCC", "esp:3V3", "red", [] ],</span>
+<span class="ln">    [ "humedad:GND", "esp:GND.1", "black", [] ],</span>
+<span class="ln">    [ "humedad:SIG", "esp:34", "orange", [] ],</span>
+<span class="ln">    [ "bomba:VCC", "esp:5V", "red", [] ],</span>
+<span class="ln">    [ "bomba:GND", "esp:GND.1", "black", [] ],</span>
+<span class="ln">    [ "bomba:IN", "esp:25", "purple", [] ]</span>
+<span class="ln">  ],</span>
+<span class="ln">  "dependencies": {}</span>
+<span class="ln">}</span></code></pre><button type="button" class="ver-todo" aria-expanded="false">Ver las 26 líneas</button><button type="button" class="copiar copiar-todo">Copiar</button></div><ol class="steps"><li><span>Reemplaza el contenido de <code>sketch.ino</code> por este programa (guárdalo también en tu carpeta personal como <code>embebidos/cap04/sketch.ino</code>, con su <code>diagram.json</code>; sin cuenta, Wokwi solo guarda en este navegador):</span></li></ol><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">// Capítulo 4: el monitor decide cuándo regar (calibración, filtro exponencial e histéresis)</span>
+<span class="ln">const int PIN_LED = 2;        // LED de estado: refleja la bomba</span>
+<span class="ln">const int PIN_HUMEDAD = 34;   // el potenciómetro hace de sensor capacitivo (ADC1_CH6)</span>
+<span class="ln">const int PIN_BOMBA = 25;     // IN del módulo de relé</span>
+<span class="ln"></span>
+<span class="ln">const int CRUDO_SECO = 3200;      // lectura en el aire = 0 %</span>
+<span class="ln">const int CRUDO_MOJADO = 1400;    // lectura en agua = 100 %</span>
+<span class="ln">const float UMBRAL_ON = 30.0;     // se enciende bajo 30 %</span>
+<span class="ln">const float UMBRAL_OFF = 60.0;    // se apaga sobre 60 %</span>
+<span class="ln">const float ALFA = 0.1;           // filtro exponencial</span>
+<span class="ln">const unsigned long PERIODO_MS = 500;              // una lectura cada medio segundo (acelera la demo)</span>
+<span class="ln">const unsigned long BOMBA_MAX_MS = 5UL * 60 * 1000; // la bomba nunca pasa de 5 minutos seguidos</span>
+<span class="ln">const unsigned long BOMBA_PAUSA_MS = 10UL * 60 * 1000; // y tras el tope descansa 10 minutos</span>
+<span class="ln"></span>
+<span class="ln">float filtrada = -1;</span>
+<span class="ln">bool bomba = false;</span>
+<span class="ln">bool bloqueada = false;       // pausa obligatoria tras el tope</span>
+<span class="ln">int encendidos = 0;</span>
+<span class="ln">unsigned long t_lectura = 0, t_bomba = 0, t_bloqueo = 0;</span>
+<span class="ln"></span>
+<span class="ln">float humedadPct(int crudo) {</span>
+<span class="ln">  float p = (CRUDO_SECO - crudo) * 100.0 / (CRUDO_SECO - CRUDO_MOJADO);</span>
+<span class="ln">  return constrain(p, 0.0, 100.0);</span>
+<span class="ln">}</span>
+<span class="ln"></span>
+<span class="ln">void setup() {</span>
+<span class="ln">  Serial.begin(115200);</span>
+<span class="ln">  pinMode(PIN_BOMBA, OUTPUT);</span>
+<span class="ln">  pinMode(PIN_LED, OUTPUT);</span>
+<span class="ln">  digitalWrite(PIN_BOMBA, LOW);   // al arrancar, la bomba apagada (módulo activo en alto; muchos reales son activos en bajo)</span>
+<span class="ln">  Serial.println("t_s  crudo  humedad  filtrada  bomba  encendidos");</span>
+<span class="ln">}</span>
+<span class="ln"></span>
+<span class="ln">void loop() {</span>
+<span class="ln">  if (millis() - t_lectura &lt; PERIODO_MS) return;</span>
+<span class="ln">  t_lectura = millis();</span>
+<span class="ln"></span>
+<span class="ln">  int crudo = analogRead(PIN_HUMEDAD);</span>
+<span class="ln">  float h = humedadPct(crudo);</span>
+<span class="ln">  filtrada = (filtrada &lt; 0) ? h : ALFA * h + (1 - ALFA) * filtrada;</span>
+<span class="ln"></span>
+<span class="ln">  // fin de la pausa; la resta de enteros sin signo sigue bien aunque millis() dé la vuelta</span>
+<span class="ln">  if (bloqueada &amp;&amp; millis() - t_bloqueo &gt;= BOMBA_PAUSA_MS) bloqueada = false;</span>
+<span class="ln"></span>
+<span class="ln">  if (!bomba &amp;&amp; !bloqueada &amp;&amp; filtrada &lt; UMBRAL_ON) {</span>
+<span class="ln">    bomba = true; encendidos++; t_bomba = millis();</span>
+<span class="ln">  } else if (bomba &amp;&amp; (filtrada &gt; UMBRAL_OFF || millis() - t_bomba &gt; BOMBA_MAX_MS)) {</span>
+<span class="ln">    if (filtrada &lt;= UMBRAL_OFF) {   // la apagó el tope, no la humedad</span>
+<span class="ln">      bloqueada = true; t_bloqueo = millis();</span>
+<span class="ln">      Serial.println("TOPE: bomba apagada, pausa obligatoria de 10 minutos");</span>
+<span class="ln">    }</span>
+<span class="ln">    bomba = false;</span>
+<span class="ln">  }</span>
+<span class="ln">  digitalWrite(PIN_BOMBA, bomba ? HIGH : LOW);</span>
+<span class="ln">  digitalWrite(PIN_LED, bomba ? HIGH : LOW);</span>
+<span class="ln"></span>
+<span class="ln">  Serial.printf("%5lu  %5d  %6.1f  %8.1f  %5s  %d\n",</span>
+<span class="ln">                t_lectura / 1000, crudo, h, filtrada, bomba ? "ON" : "off", encendidos);</span>
+<span class="ln">}</span></code></pre><button type="button" class="ver-todo" aria-expanded="false">Ver las 59 líneas</button><button type="button" class="copiar copiar-todo">Copiar</button></div><ol class="steps" start="2" style="counter-reset:st 1"><li><span>Inicia la simulación. Arrastra el potenciómetro hasta que el crudo sea cercano a 2300 (50 %). Con la perilla quieta, la bomba debe seguir apagada.</span></li><li><span>Baja la perilla del potenciómetro hasta un crudo por encima de 2700 (humedad menor de 30 %) y espera unos segundos: la bomba se enciende (el LED verde se prende y el módulo de relé cambia).</span></li><li><span>Ahora súbela lentamente hasta que la humedad pase de 30 % pero no de 60 % (crudo entre 2660 y 2120): la bomba debe <b>seguir encendida</b>. Sigue subiendo hasta pasar de 60 % (crudo menor de 2120): se apaga.</span></li><li><span>Prueba el chateo. Cambia <code>UMBRAL_ON</code> y <code>UMBRAL_OFF</code> a 40.0 y mueve el potenciómetro con pequeñas oscilaciones alrededor de 40 %. Luego sube <code>ALFA</code> a 1.0 (sin filtro) y repite.</span></li></ol><p><b>Qué observar:</b> con 30/60, entre un crudo de 2660 y uno de 2120 el estado de la bomba depende de lo que pasó antes: es la histéresis. La columna <code>filtrada</code> va detrás de <code>humedad</code>, con un retraso de unas 10 lecturas (5 s) con <span class="math">\alpha</span> = 0,1: es el precio del filtro. Con los umbrales iguales y sin filtro, un temblor de la perilla enciende y apaga la bomba (el contador <code>encendidos</code> sube de a uno por oscilación), y con el filtro los cambios se amortiguan, pero no desaparecen: eso solo lo logra la banda. En el relé de Wokwi el contacto cambia junto con el LED; si no lo ves claro, confía en el LED de GPIO 2 y en la consola. Para ver el tope de seguridad, baja <code>BOMBA_MAX_MS</code> a <code>10UL * 1000</code> y <code>BOMBA_PAUSA_MS</code> a <code>20UL * 1000</code>, deja la perilla en seco y mira: a los 10 s la consola avisa «TOPE», la bomba se apaga y no vuelve a encender hasta pasados 20 s, aunque la humedad siga baja.</p></div><div class="caso"><b>Un caso real</b><p><b>Regar a ciegas cuesta más que medir.</b> Un caso típico en riego agrícola: un temporizador riega todos los días a la misma hora. En una semana de lluvia sigue encendiendo las bombas y anega los lotes; en una de calor riega de menos. La mejora no es una bomba mejor ni un temporizador más caro: es agregar un sensor de humedad por lote, un filtro y una regla con histéresis, es decir, cerrar el lazo. Lo que más se gana no es el agua, sino dejar de depender de que alguien mire el cielo.</p></div><div class="ml"><b>En la práctica</b><p><b>Dónde vive esto hoy.</b> En Arduino-ESP32, <code>analogRead()</code> y <code>analogReadMilliVolts()</code> leen el ADC; en ESP-IDF, la API <i>oneshot</i> de ADC y su biblioteca de calibración convierten el crudo en milivoltios con los datos de fábrica. Filtros como el exponencial y la mediana se escriben a mano en pocas líneas y también hay bibliotecas pequeñas que los traen; en los equipos reales de riego y de climatización, la histéresis y los tiempos mínimos entre cambios son la norma, y se configuran como parámetros del equipo. El <a href="05-tiempo-real.html">capítulo 5</a> pasa este mismo monitor a tres tareas con plazos, y el <a href="06-consumo-de-energia.html">capítulo 6</a> lo pone a dormir entre lecturas.</p></div></section>
+<section><h2>La idea clave</h2><div class="prose"><p><b>Entre el sensor y la decisión siempre hay un filtro y un margen: las lecturas crudas mienten.</b> Se muestrea a más del doble de la frecuencia más alta (si no, aparece un alias que el software no puede deshacer), se limpia la lectura con un filtro que se elige por lo que cuesta en retraso, se calibra con dos puntos conocidos, se decide con histéresis para no oscilar y se actúa a través de una etapa de potencia (transistor, relé y diodo) que protege al microcontrolador. Todo el lazo se cierra con una lectura, y se diseña pensando en qué pasa cuando el sensor falla. En el <a href="05-tiempo-real.html">capítulo 5</a> la medición, la pantalla y la comunicación dejan de ir en un solo bucle y pasan a ser tareas con plazos.</p></div></section>
+<section><h2>Pruébate</h2><div class="quiz"><h3>Pruébate</h3><details><summary>Una senoide de 80 Hz se muestrea a 100 Hz. ¿Qué frecuencia ve el programa?</summary><p><span class="math">f_{ap} = |80 - 1 \cdot 100| = 20</span> Hz. Está por encima de Nyquist (50 Hz), así que se dobla: la señal real de 80 Hz aparece como una de 20 Hz.</p></details><details><summary>Una lectura cruda es 2000. ¿Qué humedad es, con las constantes del curso, y qué hace la bomba si estaba apagada?</summary><p><span class="math">h = (3200 - 2000)/1800 \times 100 = 66{,}7\ \%</span>. Está sobre 60 %, así que la bomba, apagada, sigue apagada.</p></details><details><summary>Con <span class="math">\alpha</span> = 0,1, la salida anterior del filtro es 40 y llega la lectura 50. ¿Cuánto vale la nueva salida?</summary><p><span class="math">y = 0{,}1 \cdot 50 + 0{,}9 \cdot 40 = 41</span>.</p></details><details><summary>Las últimas cinco lecturas son 52, 49, 95, 51 y 50. ¿Cuánto da la media y cuánto la mediana de 5, y cuál conviene?</summary><p>Media: 59,4. Mediana: se ordenan (49, 50, 51, 52, 95) y la central es 51. Conviene la mediana: el 95 es un pico falso y la media lo contagia, mientras la mediana lo ignora.</p></details><details><summary>¿Por qué con umbrales de 30 % y 60 % la bomba no vibra aunque la lectura oscile de ±3 puntos cerca de 40 %?</summary><p>Porque la lectura oscila en medio de la banda muerta, donde la regla no cambia el estado. Para cambiar tendría que bajar de 30 % o subir de 60 %, y el ruido de ±3 puntos no llega.</p></details><details><summary>¿Por qué un pin del ESP32 no puede alimentar una bomba de 300 mA y qué hace el diodo de un módulo de relé?</summary><p>El pin da unos 40 mA como máximo típico y 3,3 V, y la bomba exige más corriente y a veces más voltaje. El diodo, en paralelo con la bobina y en sentido contrario, da camino a la corriente cuando el transistor la corta, y evita el pico de voltaje de la inducción.</p></details></div></section>
+<section><h2>Para investigar</h2><div class="investiga"><h3>Para investigar</h3><p class="hint">Estas preguntas no se responden en el capítulo: búscalas por tu cuenta.</p><ol><li>¿Qué es el sobremuestreo con <i>dithering</i> y cómo permite ganar bits de resolución efectiva en un ADC, aun cuando la lectura tiene ruido?<small>Pista: busca «oversampling decimation ADC extra bits».</small></li><li>¿Por qué los módulos comerciales de humedad del suelo capacitivos entregan un voltaje que baja al subir la humedad?<small>Pista: busca «capacitive soil moisture sensor v1.2 555 timer output».</small></li><li>¿Qué es un MOSFET de nivel lógico y por qué importa su resistencia <span class="math">R_{DS(on)}</span> medida a 3,3 V de compuerta y no a 10 V?</li><li>¿Qué es un filtro de Kalman y en qué situaciones supera a un filtro exponencial?<small>Pista: busca «Kalman filter explained intuition».</small></li><li>¿Qué es la histéresis magnética de un material y qué relación tiene con la histéresis de un termostato o de un disparador de Schmitt?</li><li>¿Cómo se mide el ruido de un ADC (ENOB, <i>effective number of bits</i>) y qué dice sobre los bits «reales» de un ADC de 12 bits?</li></ol></div></section>
+<section><h2>Para saber más</h2><div class="vids"><span>Para saber más</span><a class="vid" href="https://ptolemy.berkeley.edu/books/leeseshia/" target="_blank" rel="noopener">Lee y Seshia, <i>Introduction to Embedded Systems</i> <small>el libro de referencia; los capítulos de sensores, actuadores y sistemas de tiempo discreto, gratis, en inglés</small></a><a class="vid" href="https://www.dspguide.com/ch15.htm" target="_blank" rel="noopener">Smith, <i>The Scientist and Engineer's Guide to Digital Signal Processing</i>, capítulo 15 (media móvil) <small>la media móvil y sus propiedades, gratis, en inglés</small></a><a class="vid" href="https://es.wikipedia.org/wiki/Teorema_de_muestreo_de_Nyquist-Shannon" target="_blank" rel="noopener">Teorema de muestreo de Nyquist-Shannon (Wikipedia) <small>el enunciado y su historia</small></a><a class="vid" href="https://docs.espressif.com/projects/esp-idf/en/latest/esp32/api-reference/peripherals/adc_oneshot.html" target="_blank" rel="noopener">ESP-IDF, ADC <i>oneshot</i> y su calibración <small>la documentación oficial de Espressif del ADC, en inglés</small></a><a class="vid" href="https://www.espressif.com/sites/default/files/documentation/esp32_datasheet_en.pdf" target="_blank" rel="noopener">Hoja de datos del ESP32 <small>las corrientes por pin y del ADC, en inglés</small></a><a class="vid" href="https://aaramirez.github.io/robotica/07-control.html" target="_blank" rel="noopener">Capítulo 7 de Robótica: control <small>el PID a fondo</small></a></div></section>
+<label class="got"><input type="checkbox" id="got"> Lo tengo claro</label>
+<nav class="pager" id="pager" aria-label="Capítulo anterior y siguiente"></nav>
+</main>
+</div>
+<footer><span>Generado, editado y curado por <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">Alexander A. Ramírez M.</a></span><span>El contenido se comparte bajo la licencia <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.es" target="_blank" rel="noopener">CC BY-SA 4.0, Atribución/Reconocimiento-CompartirIgual 4.0 Internacional</a>.</span><span>© 2002–<span data-anio>2026</span> Alexander A. Ramírez M. · <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">LinkedIn</a> · <a href="https://github.com/aaramirez" target="_blank" rel="noopener">GitHub</a></span><script>document.querySelectorAll('[data-anio]').forEach(function (e) { e.textContent = new Date().getFullYear(); });</script></footer>
+</div>
+<script src="assets/lab.js"></script>
+<script>
+(function(){
+  var raiz=document.querySelector('[id="04-lab-1"]');
+  function $(id){return raiz.querySelector('#e41-'+id);}
+  function nf(n,d){var s=Math.abs(n).toFixed(d).split('.');s[0]=s[0].replace(/\B(?=(\d{3})+(?!\d))/g,'.');return (n<0&&+Math.abs(n).toFixed(d)!==0?'−':'')+s.join(',');}
+  function col(){var g=function(n,d){return getComputedStyle(raiz).getPropertyValue(n).trim()||d;};
+    return{ink:g('--ink','#1b1f2a'),muted:g('--muted','#6b7280'),line:g('--line','#d9dce3'),card:g('--card','#fff'),paper:g('--paper','#f6f5f1'),accent:g('--accent','#2a4fd6'),soft:g('--accent-soft','#dbe4ff'),good:g('--good','#2a8f5b'),warm:g('--warm','#d1633a')};}
+  function vigilar(f){try{matchMedia('(prefers-color-scheme: dark)').addEventListener('change',f);}catch(e){} new MutationObserver(f).observe(document.documentElement,{attributes:true});}
+  var c1=$('c1'),x1=c1.getContext('2d'),c2=$('c2'),x2=c2.getContext('2d');
+  var TMAX=0.1;
+  function estado(){
+    var f=+$('f').value,fs=+$('s').value,rc=$('rc').checked;
+    var k=Math.round(f/fs),d=f-k*fs,fap=Math.abs(d);
+    var g=rc?1/Math.sqrt(1+Math.pow(f/(fs/4),2)):1;
+    return{f:f,fs:fs,k:k,d:d,fap:fap,g:g,rc:rc};
+  }
+  function dibujar(){
+    var e=estado(),c=col();
+    $('f-o').textContent=e.f;$('s-o').textContent=e.fs;
+    $('s1').style.background=c.accent;$('s2').style.background=c.warm;
+    /* tiempo */
+    var W=640,H=260,m={l:44,r:14,t:16,b:30},pw=W-m.l-m.r,ph=H-m.t-m.b,ym=m.t+ph/2,A=ph/2-10;
+    x1.clearRect(0,0,W,H);x1.fillStyle=c.paper;x1.fillRect(0,0,W,H);
+    x1.font='11px sans-serif';x1.fillStyle=c.muted;x1.strokeStyle=c.line;x1.lineWidth=1;
+    for(var t=0;t<=100;t+=20){var xx=m.l+pw*t/100;x1.beginPath();x1.moveTo(xx,m.t);x1.lineTo(xx,H-m.b);x1.stroke();x1.fillText(t+' ms',t===100?xx-30:xx-12,H-10);}
+    [1,0,-1].forEach(function(v){var yy=ym-v*A;x1.beginPath();x1.moveTo(m.l,yy);x1.lineTo(W-m.r,yy);x1.stroke();x1.fillText(v>0?'+1':v<0?'−1':'0',16,yy+4);});
+    var tx=function(t){return m.l+pw*t/TMAX;},vy=function(v){return ym-v*A;};
+    x1.strokeStyle=c.accent;x1.lineWidth=2.4;x1.beginPath();
+    for(var i=0;i<=pw;i++){var tt=TMAX*i/pw,v=e.g*Math.sin(2*Math.PI*e.f*tt);if(i)x1.lineTo(tx(tt),vy(v));else x1.moveTo(tx(tt),vy(v));}
+    x1.stroke();
+    if($('rec').checked){
+      x1.strokeStyle=c.warm;x1.lineWidth=2;x1.setLineDash([6,4]);x1.beginPath();
+      for(var j=0;j<=pw;j++){var t2=TMAX*j/pw,v2=e.g*Math.sin(2*Math.PI*e.d*t2);if(j)x1.lineTo(tx(t2),vy(v2));else x1.moveTo(tx(t2),vy(v2));}
+      x1.stroke();x1.setLineDash([]);
+    }
+    var n=Math.floor(TMAX*e.fs+1e-9);
+    for(var q=0;q<=n;q++){
+      var tq=q/e.fs,vq=e.g*Math.sin(2*Math.PI*e.f*tq);
+      x1.strokeStyle=c.warm;x1.lineWidth=1;x1.beginPath();x1.moveTo(tx(tq),vy(0));x1.lineTo(tx(tq),vy(vq));x1.stroke();
+      x1.fillStyle=c.warm;x1.beginPath();x1.arc(tx(tq),vy(vq),4,0,2*Math.PI);x1.fill();
+    }
+    /* frecuencias */
+    var W2=640,H2=120,l2=30,r2=14,p2=W2-l2-r2,FM=250,fx=function(f){return l2+p2*f/FM;};
+    x2.clearRect(0,0,W2,H2);x2.fillStyle=c.paper;x2.fillRect(0,0,W2,H2);
+    x2.font='11px sans-serif';x2.fillStyle=c.muted;x2.strokeStyle=c.ink;x2.lineWidth=1.4;
+    x2.beginPath();x2.moveTo(l2,80);x2.lineTo(W2-r2,80);x2.stroke();
+    for(var f=0;f<=FM;f+=50){x2.beginPath();x2.moveTo(fx(f),80);x2.lineTo(fx(f),85);x2.stroke();x2.fillText(f,fx(f)-8,99);}
+    x2.fillText('Hz',W2-r2-16,114);
+    x2.globalAlpha=.18;x2.fillStyle=c.good;x2.fillRect(fx(0),56,fx(e.fs/2)-fx(0),24);x2.fillStyle=c.warm;x2.fillRect(fx(e.fs/2),56,fx(FM)-fx(e.fs/2),24);x2.globalAlpha=1;
+    x2.strokeStyle=c.muted;x2.lineWidth=1.4;x2.setLineDash([5,4]);x2.beginPath();x2.moveTo(fx(e.fs/2),18);x2.lineTo(fx(e.fs/2),84);x2.stroke();x2.setLineDash([]);
+    x2.fillStyle=c.muted;x2.fillText('Nyquist = '+nf(e.fs/2,e.fs%2?1:0)+' Hz',Math.min(fx(e.fs/2)+5,W2-110),30);
+    var izq=e.fap<e.f;x2.fillStyle=c.accent;x2.beginPath();x2.arc(fx(e.f),68,6,0,2*Math.PI);x2.fill();x2.textAlign=izq?'left':'right';x2.fillText('real',fx(e.f)+(izq?8:-8),50);x2.textAlign='left';
+    x2.fillStyle=c.warm;x2.beginPath();x2.arc(fx(e.fap),68,6,0,2*Math.PI);x2.fill();
+    if(e.fap!==e.f){x2.textAlign=izq?'right':'left';x2.fillText('aparente',fx(e.fap)+(izq?-8:8),50);x2.textAlign='left';x2.strokeStyle=c.warm;x2.lineWidth=1.4;x2.beginPath();x2.moveTo(fx(e.f),60);x2.quadraticCurveTo((fx(e.f)+fx(e.fap))/2,26,fx(e.fap),60);x2.stroke();}
+    informar(e);
+  }
+  function informar(e){
+    var t='',ok=e.f<e.fs/2;
+    t+='Señal de <b>'+e.f+' Hz</b> muestreada a <b>'+e.fs+' Hz</b> ('+nf(e.fs/e.f,1)+' muestras por ciclo). ';
+    if(e.f===e.fs/2)t+='<b class="warn">Justo en Nyquist</b>: según la fase de la señal, las muestras pueden caer todas en cero y la señal desaparece. ';
+    else if(ok)t+='<b class="ok">Está por debajo de Nyquist ('+nf(e.fs/2,1)+' Hz)</b>: el programa ve <b>'+e.f+' Hz</b>, la frecuencia verdadera. ';
+    else if(e.fap===0)t+='<b class="warn">Alias</b>: las muestras caen siempre en el mismo punto del ciclo y el programa ve una línea recta (<b>0 Hz</b>). ';
+    else t+='<b class="warn">Alias</b>: está por encima de Nyquist, y el programa ve <b>'+nf(e.fap,e.fap%1?1:0)+' Hz</b> (|'+e.f+' − '+e.k+' · '+e.fs+'| = '+nf(e.fap,e.fap%1?1:0)+'), una señal que no existe. ';
+    if(e.rc)t+='Con el filtro RC la amplitud de la señal baja a <b>'+nf(e.g*100,0)+' %</b>: '+(ok?'también se atenúa algo la señal buena.':'el alias se atenúa, pero no desaparece del todo: lo ideal es filtrar con un corte bien por debajo de Nyquist.');
+    $('out').innerHTML='<span>'+t+'</span>';
+  }
+  $('f').addEventListener('input',dibujar);$('s').addEventListener('input',dibujar);
+  $('rc').addEventListener('change',dibujar);$('rec').addEventListener('change',dibujar);
+  function pon(f,s){$('f').value=f;$('s').value=s;dibujar();}
+  $('p60').addEventListener('click',function(){pon(60,100);});
+  $('p130').addEventListener('click',function(){pon(60,130);});
+  $('p100').addEventListener('click',function(){pon(100,100);});
+  vigilar(dibujar);dibujar();
+})();
+</script>
+<script>
+(function(){
+  var raiz=document.querySelector('[id="04-lab-2"]');
+  function $(id){return raiz.querySelector('#e42-'+id);}
+  function nf(n,d){var s=Math.abs(n).toFixed(d).split('.');s[0]=s[0].replace(/\B(?=(\d{3})+(?!\d))/g,'.');return (n<0&&+Math.abs(n).toFixed(d)!==0?'−':'')+s.join(',');}
+  function col(){var g=function(n,d){return getComputedStyle(raiz).getPropertyValue(n).trim()||d;};
+    return{ink:g('--ink','#1b1f2a'),muted:g('--muted','#6b7280'),line:g('--line','#d9dce3'),card:g('--card','#fff'),paper:g('--paper','#f6f5f1'),accent:g('--accent','#2a4fd6'),good:g('--good','#2a8f5b'),warm:g('--warm','#d1633a')};}
+  function vigilar(f){try{matchMedia('(prefers-color-scheme: dark)').addEventListener('change',f);}catch(e){} new MutationObserver(f).observe(document.documentElement,{attributes:true});}
+  /* ====== Del núcleo común del curso ====== */
+  function azar(semilla){var a=semilla>>>0;return function(){a=(a+0x6D2B79F5)>>>0;var t=a;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return((t^(t>>>14))>>>0)/4294967296;};}
+  function gauss(r){var u=0,v=0;while(u===0)u=r();while(v===0)v=r();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v);}
+  var N=200,SALTO=100,semilla=42,ZN=[0,0,0],cv=$('c'),cx=cv.getContext('2d');
+  var base=null; /* ruido unitario fijo por semilla: z[i] y u[i] */
+  function generar(){var r=azar(semilla);base={z:[],u:[],s:[]};for(var i=0;i<N;i++){base.z.push(gauss(r));base.u.push(r());base.s.push(r()<0.5?-1:1);}}
+  function filtros(x,m,a,w){
+    var mm=[],ee=[],md=[];
+    for(var i=0;i<x.length;i++){
+      var ini=Math.max(0,i-m+1),s=0;for(var k=ini;k<=i;k++)s+=x[k];mm.push(s/(i-ini+1));
+      ee.push(i?a*x[i]+(1-a)*ee[i-1]:x[0]);
+      var ven=x.slice(Math.max(0,i-w+1),i+1).sort(function(p,q){return p-q;});md.push(ven[Math.floor(ven.length/2)]);
+    }
+    return[mm,ee,md];
+  }
+  function rms(y){var s=0,n=0;for(var i=30;i<SALTO;i++){s+=(y[i]-40)*(y[i]-40);n++;}return Math.sqrt(s/n);}
+  function retraso(y){for(var i=SALTO;i<N;i++)if(y[i]>=58)return i-SALTO;return null;}
+  var dat=null;
+  function recalcular(){
+    if(!base)generar();
+    var sg=+$('n').value,pi=$('pi').checked,m=+$('m').value,a=+$('a').value,w=+$('w').value;
+    $('n-o').textContent=nf(sg,1);$('m-o').textContent=m;$('a-o').textContent=nf(a,2);$('w-o').textContent=w;
+    var verdad=[],x=[];
+    for(var i=0;i<N;i++){verdad.push(i<SALTO?40:60);var v=verdad[i]+sg*base.z[i];if(pi&&base.u[i]<0.04)v+=25*base.s[i];x.push(v);}
+    var F=filtros(x,m,a,w);
+    dat={verdad:verdad,x:x,mm:F[0],ee:F[1],md:F[2]};
+  }
+  function dibujar(){
+    var c=col(),W=640,H=320,mg={l:40,r:12,t:14,b:26},pw=W-mg.l-mg.r,ph=H-mg.t-mg.b;
+    var px=function(i){return mg.l+pw*i/(N-1);},py=function(v){return mg.t+ph*(1-(Math.max(10,Math.min(90,v))-10)/80);};
+    cx.clearRect(0,0,W,H);cx.fillStyle=c.paper;cx.fillRect(0,0,W,H);
+    cx.font='11px sans-serif';cx.strokeStyle=c.line;cx.lineWidth=1;cx.fillStyle=c.muted;
+    [20,40,60,80].forEach(function(v){cx.beginPath();cx.moveTo(mg.l,py(v));cx.lineTo(W-mg.r,py(v));cx.stroke();cx.fillText(v+' %',4,py(v)+4);});
+    [0,50,100,150,200].forEach(function(i){var xx=px(Math.min(i,N-1));cx.fillText(i,xx-8,H-8);});
+    cx.fillStyle=c.muted;cx.globalAlpha=.7;for(var i=0;i<N;i++){cx.beginPath();cx.arc(px(i),py(dat.x[i]),2,0,2*Math.PI);cx.fill();}cx.globalAlpha=1;
+    cx.strokeStyle=c.good;cx.lineWidth=1.6;cx.setLineDash([6,4]);cx.beginPath();cx.moveTo(px(0),py(40));cx.lineTo(px(SALTO-.5),py(40));cx.lineTo(px(SALTO-.5),py(60));cx.lineTo(px(N-1),py(60));cx.stroke();cx.setLineDash([]);
+    [[dat.mm,c.accent],[dat.ee,c.warm],[dat.md,c.ink]].forEach(function(p){cx.strokeStyle=p[1];cx.lineWidth=2.2;cx.beginPath();p[0].forEach(function(v,i){if(i)cx.lineTo(px(i),py(v));else cx.moveTo(px(i),py(v));});cx.stroke();});
+    $('s0').style.background=c.muted;$('sv').style.background=c.good;$('s1').style.background=c.accent;$('s2').style.background=c.warm;$('s3').style.background=c.ink;
+    var sg=+$('n').value;
+    var filas=[['Lectura cruda',dat.x,null],['Media móvil (N = '+$('m').value+')',dat.mm],['Exponencial (α = '+nf(+$('a').value,2)+')',dat.ee],['Mediana (ventana '+$('w').value+')',dat.md]];
+    var h='';filas.forEach(function(f,k){var r=rms(f[1]),d=k?retraso(f[1]):0;h+='<tr><td>'+f[0]+'</td><td>'+nf(r,2)+'</td><td>'+(d===null?'más de '+(N-SALTO):d)+'</td></tr>';});
+    $('tb').innerHTML=h;
+    var r0=rms(dat.x),r1=rms(dat.mm),r2=rms(dat.ee),r3=rms(dat.md),d1=retraso(dat.mm),d2=retraso(dat.ee),d3=retraso(dat.md);
+    var t='Con σ = '+nf(sg,1)+', la media móvil deja '+nf(r1,2)+' puntos de ruido (teoría sin picos: σ/√N = '+nf(sg/Math.sqrt(+$('m').value),2)+'), el exponencial '+nf(r2,2)+' (teoría: σ√(α/(2−α)) = '+nf(sg*Math.sqrt(+$('a').value/(2-+$('a').value)),2)+') y la mediana '+nf(r3,2)+'. ';
+    t+='A más suavizado, más retraso: '+(d1===null?'la media móvil no llega':'la media móvil tarda '+d1)+' muestras, '+(d2===null?'el exponencial no llega':'el exponencial '+d2)+' y '+(d3===null?'la mediana no llega':'la mediana '+d3)+'. ';
+    if($('pi').checked)t+='Con picos falsos, la <b>mediana</b> es la que menos los deja pasar; el exponencial y la media se contagian.';
+    $('out').innerHTML='<span>'+t+'</span>';
+  }
+  function todo(){recalcular();dibujar();}
+  ['n','m','a','w'].forEach(function(id){$(id).addEventListener('input',todo);});
+  $('pi').addEventListener('change',todo);
+  $('sem').addEventListener('click',function(){semilla=semilla+1;base=null;todo();});
+  $('rei').addEventListener('click',function(){semilla=42;base=null;todo();});
+  vigilar(dibujar);todo();
+})();
+</script>
+<script>
+(function(){
+  var raiz=document.querySelector('[id="04-lab-3"]');
+  function $(id){return raiz.querySelector('#e43-'+id);}
+  function nf(n,d){var s=Math.abs(n).toFixed(d).split('.');s[0]=s[0].replace(/\B(?=(\d{3})+(?!\d))/g,'.');return (n<0&&+Math.abs(n).toFixed(d)!==0?'−':'')+s.join(',');}
+  function col(){var g=function(n,d){return getComputedStyle(raiz).getPropertyValue(n).trim()||d;};
+    return{ink:g('--ink','#1b1f2a'),muted:g('--muted','#6b7280'),line:g('--line','#d9dce3'),card:g('--card','#fff'),paper:g('--paper','#f6f5f1'),accent:g('--accent','#2a4fd6'),good:g('--good','#2a8f5b'),warm:g('--warm','#d1633a')};}
+  function vigilar(f){try{matchMedia('(prefers-color-scheme: dark)').addEventListener('change',f);}catch(e){} new MutationObserver(f).observe(document.documentElement,{attributes:true});}
+  /* ====== Del núcleo común del curso (azar con semilla y día de riego) ====== */
+  function azar(semilla){var a=semilla>>>0;return function(){a=(a+0x6D2B79F5)>>>0;var t=a;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return((t^(t>>>14))>>>0)/4294967296;};}
+  function gauss(r){var u=0,v=0;while(u===0)u=r();while(v===0)v=r();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v);}
+  function dia(semilla,umbralOn,umbralOff,alfa){
+    var r=azar(semilla),real=45,bomba=false,enc=0,filtrada=null,minB=0,L=[],R=[],B=[];
+    for(var m=0;m<24*60;m++){
+      var hora=m/60,sol=(hora>7&&hora<19)?Math.sin(Math.PI*(hora-7)/12):0;
+      real-=(1.5+1.5*sol)/60;
+      if(bomba){real+=2;minB++;}
+      real=Math.max(0,Math.min(100,real));
+      var lectura=real+3*gauss(r);
+      filtrada=(filtrada===null||alfa===null)?lectura:alfa*lectura+(1-alfa)*filtrada;
+      var x=alfa===null?lectura:filtrada;
+      if(!bomba&&x<umbralOn){bomba=true;enc++;}else if(bomba&&x>umbralOff){bomba=false;}
+      L.push(x);R.push(real);B.push(bomba);
+    }
+    return{encendidos:enc,minutosBomba:minB,L:L,R:R,B:B};
+  }
+  var cv=$('c'),cx=cv.getContext('2d'),res=null;
+  function leer(){var on=+$('on').value,off=+$('off').value,a=+$('fil').value;return{on:on,off:off,a:a>0?a:null};}
+  function dibujar(){
+    var p=leer(),c=col();
+    $('on-o').textContent=p.on;$('off-o').textContent=p.off;
+    res=dia(42,p.on,p.off,p.a);
+    var W=640,H=330,m={l:40,r:12,t:12,b:26},pw=W-m.l-m.r,ph=240,y0=m.t;
+    var gx=function(i){return m.l+pw*i/1440;},gy=function(v){return y0+ph*(1-v/100);};
+    cx.clearRect(0,0,W,H);cx.fillStyle=c.paper;cx.fillRect(0,0,W,H);
+    cx.font='11px sans-serif';cx.strokeStyle=c.line;cx.lineWidth=1;cx.fillStyle=c.muted;
+    [0,20,40,60,80,100].forEach(function(v){cx.beginPath();cx.moveTo(m.l,gy(v));cx.lineTo(W-m.r,gy(v));cx.stroke();cx.fillText(v+' %',4,gy(v)+4);});
+    [0,6,12,18,24].forEach(function(h){cx.fillText(h+' h',gx(h*60)-10,H-8);});
+    cx.strokeStyle=c.muted;cx.lineWidth=1.6;cx.globalAlpha=.8;cx.beginPath();res.R.forEach(function(v,i){if(i)cx.lineTo(gx(i),gy(v));else cx.moveTo(gx(i),gy(v));});cx.stroke();cx.globalAlpha=1;
+    cx.strokeStyle=c.accent;cx.lineWidth=1.2;cx.beginPath();res.L.forEach(function(v,i){var yy=gy(Math.max(0,Math.min(100,v)));if(i)cx.lineTo(gx(i),yy);else cx.moveTo(gx(i),yy);});cx.stroke();
+    cx.strokeStyle=c.good;cx.lineWidth=1.8;cx.setLineDash([6,4]);
+    [p.on,p.off].forEach(function(u,k){if(k&&p.off===p.on)return;cx.beginPath();cx.moveTo(m.l,gy(u));cx.lineTo(W-m.r,gy(u));cx.stroke();cx.fillStyle=c.good;cx.fillText(u+' %',W-m.r-34,gy(u)-4);});
+    cx.setLineDash([]);
+    var yb=y0+ph+8;cx.fillStyle=c.line;cx.fillRect(m.l,yb,pw,16);cx.fillStyle=c.warm;
+    var ini=null;for(var i=0;i<=1440;i++){var b=i<1440&&res.B[i];if(b&&ini===null)ini=i;if(!b&&ini!==null){cx.fillRect(gx(ini),yb,Math.max(1.5,gx(i)-gx(ini)),16);ini=null;}}
+    $('s1').style.background=c.accent;$('s2').style.background=c.muted;$('s3').style.background=c.good;$('s4').style.background=c.warm;
+    informar(p);
+  }
+  function informar(p){
+    var t='En el día simulado la bomba se enciende <b class="'+(res.encendidos>6?'warn':'ok')+'">'+res.encendidos+(res.encendidos===1?' vez':' veces')+'</b> y funciona <b>'+res.minutosBomba+' minutos</b>. ';
+    if(p.off<p.on)t+='<b class="warn">Apagar bajo el umbral de encendido no tiene sentido</b>: la bomba se apagaría apenas se enciende. ';
+    else if(p.off===p.on)t+='Con los dos umbrales iguales no hay banda muerta: es la regla de un solo umbral. ';
+    else t+='La banda muerta mide '+(p.off-p.on)+' puntos. ';
+    if(res.encendidos>6)t+='Cada encendido de más desgasta el contacto del relé y arranca la bomba otra vez: mira cómo el ruido cruza el umbral muchas veces. ';
+    else if(res.encendidos<=2)t+='El ruido de 3 puntos casi nunca atraviesa la banda, y la bomba cambia solo cuando la humedad realmente cruzó un extremo.';
+    $('out').innerHTML='<span>'+t+'</span>';
+  }
+  ['on','off'].forEach(function(id){$(id).addEventListener('input',dibujar);});
+  $('fil').addEventListener('change',dibujar);
+  function pon(on,off,f){$('on').value=on;$('off').value=off;$('fil').value=f;dibujar();}
+  $('p1').addEventListener('click',function(){pon(40,40,'0');});
+  $('p2').addEventListener('click',function(){pon(30,60,'0');});
+  $('p3').addEventListener('click',function(){pon(30,60,'0.1');});
+  vigilar(dibujar);dibujar();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,505 @@
+<!doctype html>
+<html lang="es">
+<head>
+<!-- Google Tag Manager -->
+<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+})(window,document,'script','dataLayer','GTM-KX76XF8R');</script>
+<!-- End Google Tag Manager -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Consumo de energía · Sistemas embebidos e IoT · Sistemas embebidos e IoT</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="Computadores pequeños que miden y actúan sobre el mundo: microcontroladores, entradas y salidas, interrupciones, tiempo real, sensores, energía, los buses I2C y SPI, MQTT y LoRa, seguridad y actualizaciones remotas, de la placa a la nube.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;600&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400;1,8..60,600&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous" referrerpolicy="no-referrer">
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<!-- Google Tag Manager (noscript) -->
+<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-KX76XF8R"
+height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+<!-- End Google Tag Manager (noscript) -->
+<div class="wrap" data-page="consumo-de-energia">
+<header class="topbar"><a class="brand" href="index.html">Sistemas embebidos e <b>IoT</b></a><span class="eyebrow">Curso visual e interactivo · Computación</span><a class="al-sitio" href="https://aaramirez.github.io/">← Todos los cursos</a></header>
+<div class="layout">
+<nav class="toc" id="toc" aria-label="Ruta de aprendizaje"></nav>
+<main>
+<header class="page-head"><span class="num">CAPÍTULO 06 DE 11</span><h1>Consumo de energía y vida de la batería</h1><p class="lede">El monitor ya mide, decide y reparte su trabajo en tareas con plazos. Falta lo que lo separa de un computador de escritorio: tiene que vivir meses con una celda de 18650. Este capítulo convierte miliamperios-hora en días, mira quién gasta la corriente (casi siempre la radio), recorre los modos de sueño del ESP32 con las cifras de su hoja de datos, deduce el ciclo de trabajo (despertar, medir, transmitir y dormir) y su promedio, explica por qué bajar la frecuencia del reloj no siempre ahorra, pasa por la cosecha de energía y deja al monitor durmiendo: 235 días con un ciclo cada 10 minutos, 4 días con uno cada 10 segundos.</p></header>
+<p class="aviso-curado" role="note">El material de Computación está en proceso de curado: puede tener errores.</p>
+<section><div class="prose"><p>El hilo del curso: el monitor, estructurado en tareas en el <a href="05-tiempo-real.html">capítulo 5</a>, pasa de la fuente del escritorio a <b>una celda 18650 de 2.500 mAh</b>. La pieza nueva es una <b>disciplina</b>: casi todo el tiempo está dormido, despierta, mide, publica y vuelve a dormir. Todas las cifras del capítulo salen de la hoja de datos del ESP32 y de un modelo simple del ciclo; el resultado se puede reproducir con una calculadora.</p></div></section>
+<section><h2>Potencia, corriente y capacidad: de miliamperios-hora a días</h2><div class="analogia"><b>Imagínalo así</b><p>La batería es un tanque de agua y la corriente es el caudal con que lo vacías. Un tanque de 2.500 «mAh» es uno que entrega 2.500 mA durante una hora, o 250 mA durante diez, o 2,5 mA durante mil. Si el caudal no es constante, no importa: lo que cuenta es el <b>caudal promedio</b>. Un grifo que gotea siempre gasta menos que uno que se abre a chorro un rato cada hora, si el chorro es lo bastante fuerte.</p></div><div class="prose"><p>Cuatro magnitudes bastan. La <b>corriente</b> <span class="math">I</span> se mide en amperios (A) o en miliamperios (mA); la <b>carga</b> <span class="math">Q = I\,t</span> que se mueve, en miliamperios-hora (mAh) o en miliamperios-segundo (mA·s); la <b>potencia</b> <span class="math">P = V\,I</span> en vatios (W); y la <b>energía</b> <span class="math">E = P\,t</span> en vatios-hora (Wh) o julios (J). La capacidad de una batería se anuncia en mAh, que es una <b>carga</b>: para comparar baterías de voltaje distinto conviene la energía. La celda del curso, de 3,7 V nominales y 2.500 mAh, guarda <span class="math">3{,}7 \times 2{,}5 = 9{,}25</span> Wh, unos 33 kJ.</p><p>Con una corriente promedio <span class="math">I_{prom}</span>, la duración sale de dividir:</p><div class="math-display">t = \frac{\text{capacidad (mAh)}}{I_{prom}\ (\text{mA})}\ \text{horas}</div><p>Y el promedio de un dispositivo que alterna fases con corrientes <span class="math">I_k</span> y duraciones <span class="math">t_k</span> en un periodo <span class="math">T</span> es</p><div class="math-display">I_{prom} = \frac{\sum_k I_k\,t_k}{T}</div><p>Las cifras del curso, del modelo con la hoja de datos del ESP32: <b>medir</b> 0,5 s a 40 mA; <b>conectar el Wi-Fi y publicar</b> 2,0 s a 120 mA en promedio (con picos de 240 mA al transmitir); <b>dormir</b> a 10 µA = 0,010 mA el resto del ciclo. Con un ciclo cada 10 minutos (600 s):</p><div class="math-display">Q = 40 \cdot 0{,}5 + 120 \cdot 2{,}0 + 0{,}010 \cdot (600 - 2{,}5) = 20 + 240 + 5{,}975 = 266{,}0\ \text{mA·s}</div><div class="math-display">I_{prom} = \frac{266{,}0}{600} = 0{,}443\ \text{mA} \qquad t = \frac{2.500}{0{,}443} = 5.640\ \text{h} \approx 235\ \text{días}</div><p>Tres aprendizajes de una cuenta tan corta. Primero, la corriente dormida (10 µA) casi no pesa: son 6 de 266 mA·s. Segundo, <b>la radio manda</b>: 240 de 266, el 90 % de la carga, en solo 2 s de cada 600. Tercero, el periodo entre ciclos pesa mucho: la tabla repite la cuenta con otros periodos.</p><div class="tbl"><table><thead><tr><th>Ciclo cada…</th><th>Promedio (mA)</th><th>Vida</th></tr></thead><tbody><tr><td>10 s</td><td>26,01</td><td>4 días</td></tr><tr><td>1 min</td><td>4,343</td><td>24 días</td></tr><tr><td>10 min</td><td>0,443</td><td>235 días</td></tr><tr><td>1 h</td><td>0,082</td><td>1.267 días</td></tr><tr><td>Siempre despierto con Wi-Fi (120 mA)</td><td>120</td><td><b>20,8 horas</b></td></tr></tbody></table></div></div><figure class="fig fig-grafica" id="06-diagrama-6"><div class="lienzo"><svg viewBox="0 0 860 420" style="min-width:760px" role="img" aria-label="Vida de la batería del monitor, en días, contra el periodo entre ciclos, en escala logarítmica en los dos ejes. Con un ciclo cada 10 segundos dura 4 días; cada minuto, 24; cada 10 minutos, 235; cada hora, 1.267, más de 3 años, más de lo que la propia celda aguanta sin usarse. Una línea marca un año. Siempre despierto con Wi-Fi a 120 miliamperios la batería dura solo 20,8 horas." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="f06diagrama6-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="f06diagrama6-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="f06diagrama6-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="f06diagrama6-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="f06diagrama6-i" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker></defs>
+<text x="20" y="24" class="t t-xs t-b t-m" text-anchor="start">LA VIDA DE LA BATERÍA CRECE CASI EN PROPORCIÓN AL TIEMPO ENTRE CICLOS</text>
+<path d="M90 60L90 350L800 350" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1.4;stroke-linejoin:round;"/>
+<path d="M90 329.7L800 329.7" class="ln" style="fill:none;stroke:var(--line);stroke-width:0.8;stroke-linejoin:round;"/>
+<text x="82" y="333.7" class="t t-xs t-m" text-anchor="end">1 día</text>
+<path d="M90 262.3L800 262.3" class="ln" style="fill:none;stroke:var(--line);stroke-width:0.8;stroke-linejoin:round;"/>
+<text x="82" y="266.3" class="t t-xs t-m" text-anchor="end">10</text>
+<path d="M90 194.9L800 194.9" class="ln" style="fill:none;stroke:var(--line);stroke-width:0.8;stroke-linejoin:round;"/>
+<text x="82" y="198.9" class="t t-xs t-m" text-anchor="end">100</text>
+<path d="M90 127.4L800 127.4" class="ln" style="fill:none;stroke:var(--line);stroke-width:0.8;stroke-linejoin:round;"/>
+<text x="82" y="131.4" class="t t-xs t-m" text-anchor="end">1.000</text>
+<path d="M90 60L800 60" class="ln" style="fill:none;stroke:var(--line);stroke-width:0.8;stroke-linejoin:round;"/>
+<text x="82" y="64" class="t t-xs t-m" text-anchor="end">10.000</text>
+<path d="M140.4 350L140.4 355" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1;stroke-linejoin:round;"/>
+<text x="140.4" y="370" class="t t-xs t-m" text-anchor="middle">10 s</text>
+<path d="M270.8 350L270.8 355" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1;stroke-linejoin:round;"/>
+<text x="270.8" y="370" class="t t-xs t-m" text-anchor="middle">1 min</text>
+<path d="M438.4 350L438.4 355" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1;stroke-linejoin:round;"/>
+<text x="438.4" y="370" class="t t-xs t-m" text-anchor="middle">10 min</text>
+<path d="M568.7 350L568.7 355" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1;stroke-linejoin:round;"/>
+<text x="568.7" y="370" class="t t-xs t-m" text-anchor="middle">1 h</text>
+<path d="M699.1 350L699.1 355" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1;stroke-linejoin:round;"/>
+<text x="699.1" y="370" class="t t-xs t-m" text-anchor="middle">6 h</text>
+<path d="M800 350L800 355" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1;stroke-linejoin:round;"/>
+<text x="800" y="370" class="t t-xs t-m" text-anchor="middle">24 h</text>
+<text x="800" y="388" class="t t-xs t-m" text-anchor="end">periodo entre ciclos</text>
+<text x="82" y="50" class="t t-xs t-m" text-anchor="start">días de batería (2.500 mAh)</text>
+<path d="M90 309.4L97.1 306.5L104.2 303.6L111.3 300.8L118.4 297.9L125.5 295.1L132.6 292.2L139.7 289.4L146.8 286.5L153.9 283.7L161 280.8L168.1 277.9L175.2 275.1L182.3 272.2L189.4 269.4L196.5 266.5L203.6 263.7L210.7 260.8L217.8 258L224.9 255.1L232 252.3L239.1 249.4L246.2 246.5L253.3 243.7L260.4 240.8L267.5 238L274.6 235.1L281.7 232.3L288.8 229.4L295.9 226.6L303 223.7L310.1 220.9L317.2 218.1L324.3 215.2L331.4 212.4L338.5 209.5L345.6 206.7L352.7 203.8L359.8 201L366.9 198.2L374 195.3L381.1 192.5L388.2 189.7L395.3 186.9L402.4 184L409.5 181.2L416.6 178.4L423.7 175.6L430.8 172.8L437.9 170L445 167.2L452.1 164.4L459.2 161.7L466.3 158.9L473.4 156.1L480.5 153.4L487.6 150.7L494.7 147.9L501.8 145.2L508.9 142.5L516 139.8L523.1 137.2L530.2 134.5L537.3 131.9L544.4 129.3L551.5 126.7L558.6 124.1L565.7 121.6L572.8 119.1L579.9 116.6L587 114.1L594.1 111.7L601.2 109.4L608.3 107L615.4 104.8L622.5 102.5L629.6 100.3L636.7 98.2L643.8 96.1L650.9 94.1L658 92.1L665.1 90.2L672.2 88.3L679.3 86.6L686.4 84.8L693.5 83.2L700.6 81.6L707.7 80.1L714.8 78.7L721.9 77.3L729 76L736.1 74.8L743.2 73.6L750.3 72.5L757.4 71.5L764.5 70.5L771.6 69.6L778.7 68.7L785.8 67.9L792.9 67.2L800 66.5" class="ln" style="fill:none;stroke:var(--accent);stroke-width:3;stroke-linejoin:round;"/>
+<path d="M90 156.9L800 156.9" class="ln" style="fill:none;stroke:var(--warm);stroke-width:1.6;stroke-dasharray:6 4;stroke-linejoin:round;"/>
+<text x="796" y="150.9" class="t t-xs t-b" text-anchor="end" style="fill:var(--warm);">1 año</text>
+<path d="M90 333.9L800 333.9" class="ln" style="fill:none;stroke:var(--muted);stroke-width:1.2;stroke-dasharray:6 4;stroke-linejoin:round;"/>
+<text x="796" y="327.9" class="t t-xs t-m" text-anchor="end">siempre despierto con Wi-Fi: 20,8 horas</text>
+<circle cx="140.4" cy="289.1" r="6" style="fill:var(--warm);"/>
+<text x="150.4" y="307.1" class="t t-xs t-b" text-anchor="start" style="fill:var(--warm);">4,0 días</text>
+<circle cx="270.8" cy="236.7" r="6" style="fill:var(--warm);"/>
+<text x="280.8" y="254.7" class="t t-xs t-b" text-anchor="start" style="fill:var(--warm);">24,0 días</text>
+<circle cx="438.4" cy="169.8" r="6" style="fill:var(--warm);"/>
+<text x="448.4" y="187.8" class="t t-xs t-b" text-anchor="start" style="fill:var(--warm);">235 días</text>
+<circle cx="568.7" cy="120.5" r="6" style="fill:var(--warm);"/>
+<text x="578.7" y="138.5" class="t t-xs t-b" text-anchor="start" style="fill:var(--warm);">1.267 días</text>
+<text x="558.7" y="86.5" class="t t-xs t-m" text-anchor="end">más allá de unos años manda</text>
+<text x="558.7" y="100.5" class="t t-xs t-m" text-anchor="end">la autodescarga de la celda</text>
+<text x="430" y="410" class="t t-xs t-m" text-anchor="middle">Modelo del curso: 0,5 s a 40 mA, 2,0 s a 120 mA y 10 µA dormido. A periodos largos, la vida deja de depender del modelo y depende de la celda.</text>
+</svg></div><figcaption><b>Días de batería frente al periodo del ciclo</b>, en escala logarítmica en los dos ejes. De 10 s a 10 minutos la vida se multiplica por 59; a periodos largos la curva se aplana contra lo que aguanta la celda.</figcaption></figure><div class="prose"><p>El valor de 1.267 días de la fila de una hora (más de tres años), hay que leerlo con desconfianza: es más de lo que una celda aguanta sin usarse, porque <b>se autodescarga</b> (unos pocos por ciento al mes, según la química y la temperatura) y envejece. A periodos largos el modelo se vuelve una cota superior y manda la batería real.</p></div><div class="lab" id="06-lab-1"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Presupuesto de batería: ajusta cada cuánto mide y transmite el monitor, la potencia de la radio y la capacidad de la batería, y mira cuántos días dura</h3></div><p class="hint">Mueve el periodo del ciclo, el tiempo y la corriente de la conexión Wi-Fi, la capacidad de la celda y el modo de sueño. La lectura da el promedio, los días de vida y cómo se reparte la carga entre medir, transmitir y dormir; la gráfica muestra los días contra el periodo con tu punto marcado. Pruebas guiadas: (1) con los valores iniciales, 235 días; (2) baja el periodo a 10 s: 4 días; (3) deja el periodo en 10 min y cambia el sueño profundo (10 µA) por «placa de desarrollo» (≈ 5 mA): la vida cae a unos 19 días, y el sueño pasa a ser lo que más gasta (más del 90 % de la carga); (4) con 10 µA, reduce la conexión a 1 s: la vida casi se duplica; (5) escoge «siempre despierto»: ya no hay ciclo de trabajo y vive horas.</p><style>
+[id="06-lab-1"] .e61-fig{margin:0;display:grid;gap:4px}
+[id="06-lab-1"] .e61-fig canvas{width:100%;max-width:640px;height:auto;display:block;border-radius:8px;border:1px solid var(--line);background:var(--paper)}
+[id="06-lab-1"] .e61-ley{display:flex;flex-wrap:wrap;gap:4px 14px;font:500 .78rem var(--f-display);color:var(--muted)}
+[id="06-lab-1"] .e61-sw{display:inline-block;width:12px;height:10px;margin-right:5px;vertical-align:-1px}
+</style>
+<div class="ctls">
+  <label class="ctl">Periodo del ciclo <output id="e61-p-o">10 min</output><input id="e61-p" type="range" min="0" max="15" step="1" value="7" aria-label="Periodo del ciclo, escala logarítmica de 5 segundos a 24 horas"></label>
+  <label class="ctl">Corriente del Wi-Fi (mA) <output id="e61-r-o">120</output><input id="e61-r" type="range" min="60" max="240" step="5" value="120" aria-label="Corriente promedio durante la conexión, en miliamperios"></label>
+  <label class="ctl">Tiempo conectado (s) <output id="e61-w-o">2,0</output><input id="e61-w" type="range" min="0.5" max="6" step="0.5" value="2" aria-label="Segundos con el Wi-Fi encendido en cada ciclo"></label>
+  <label class="ctl">Capacidad (mAh) <output id="e61-c-o">2.500</output><input id="e61-c" type="range" min="500" max="10000" step="100" value="2500" aria-label="Capacidad de la batería en miliamperios-hora"></label>
+</div>
+<div class="opciones">
+  <label>Modo de sueño <select id="e61-m" aria-label="Modo de sueño entre ciclos">
+    <option value="0.010">Profundo, chip (10 µA)</option>
+    <option value="0.150">Profundo con ULP (150 µA)</option>
+    <option value="0.8">Ligero (0,8 mA)</option>
+    <option value="5">Placa de desarrollo (≈ 5 mA)</option>
+    <option value="awake">Siempre despierto con Wi-Fi</option>
+  </select></label>
+</div>
+<figure class="e61-fig"><canvas id="e61-c1" width="640" height="250" role="img" aria-label="A la izquierda, los días de batería contra el periodo del ciclo con tu punto marcado. A la derecha, una barra con el reparto de la carga por ciclo entre medir, transmitir y dormir."></canvas>
+  <div class="e61-ley"><span><i class="e61-sw" id="e61-s1"></i>medir (0,5 s a 40 mA)</span><span><i class="e61-sw" id="e61-s2"></i>conectar y publicar</span><span><i class="e61-sw" id="e61-s3"></i>dormir</span></div></figure>
+<div class="readout texto" id="e61-out" aria-live="polite"><span>Cargando…</span></div></div></section>
+<section><h2>Quién consume: CPU, radio, sensores y fugas</h2><div class="prose"><p>Un dispositivo gasta corriente en cuatro lugares, y casi nunca el que uno supone.</p><ul><li><b>La CPU</b> (<i>Central Processing Unit</i>, unidad central de procesamiento). El consumo dinámico de un circuito <b>CMOS</b> (<i>Complementary Metal-Oxide-Semiconductor</i>, semiconductor complementario de metal-óxido, la tecnología de casi todos los chips) crece con la frecuencia y con el cuadrado del voltaje, <span class="math">P \approx \alpha\,C\,V^2 f</span>, donde <span class="math">\alpha</span> es la fracción de transistores que conmutan y <span class="math">C</span> la capacidad de la lógica. Con la CPU despierta y la radio apagada, el ESP32 gasta de 20 a 68 mA según la frecuencia (de 80 a 240 MHz) y la carga.</li><li><b>La radio.</b> Es el consumidor dominante. La hoja de datos da 95 a 100 mA al recibir y de 180 a 240 mA al transmitir en Wi-Fi (240 mA en 802.11b a 19,5 dBm). Por eso el tiempo con el Wi-Fi encendido es la variable que más pesa.</li><li><b>Sensores y periféricos.</b> El sensor de humedad capacitivo consume unos mA mientras está alimentado, una pantalla <b>OLED</b> (<i>Organic Light-Emitting Diode</i>, diodo orgánico emisor de luz) encendida decenas de mA, un LED con una resistencia de 220 Ω, unos 6 mA, y la bobina del relé, unos 70 mA. La táctica es <b>energizar solo cuando se mide</b>: alimentar el sensor desde un <b>GPIO</b> (<i>General-Purpose Input/Output</i>, pin de entrada y salida de propósito general), apagar la pantalla antes de dormir, no dejar el relé activo.</li><li><b>Las fugas.</b> Corrientes pequeñas pero permanentes, que importan porque el sueño ya es de 10 µA. Un divisor de voltaje de 2 × 100 kΩ para medir la batería gasta 3,7 V / 200.000 Ω = 18 µA, <b>más que el chip dormido</b>. Una resistencia de <i>pull-up</i> de 10 kΩ con la línea en bajo, 3,3 V / 10.000 Ω = 0,33 mA. El regulador de voltaje tiene una <b>corriente de reposo</b> propia (<i>quiescent current</i>), y las placas de desarrollo traen además un LED de encendido y un chip <b>USB</b>-serie (<i>Universal Serial Bus</i>, bus serie universal). Resultado típico: <b>una placa de desarrollo en «sueño profundo» consume miliamperios, no los 10 µA del chip</b>. Un LED de encendido de 1 mA con un ciclo de 10 minutos baja la vida de 235 a unos 72 días.</li></ul><p>Regla de oro: lo que no se mide no se optimiza. Un ajuste de 10 mA en una pantalla que se apaga a los 2 segundos importa menos que un microamperio perdido todo el día.</p></div></section>
+<section><h2>Modos de bajo consumo: inactivo, sueño ligero y sueño profundo</h2><div class="analogia"><b>Imagínalo así</b><p>Los modos de sueño son como apagar la casa para salir. <b>Modem-sleep</b>: te vas a otra habitación, la luz del pasillo queda prendida. <b>Sueño ligero</b>: sales con la llave en la puerta y la estufa en mínimo; vuelves en un segundo y todo sigue donde estaba. <b>Sueño profundo</b>: cortas la corriente general y dejas solo el reloj de pared con pilas; al volver hay que prenderlo todo de nuevo, y solo te acuerdas de lo que dejaste anotado en la nevera.</p></div><div class="prose"><p>La hoja de datos del ESP32 (v5.3) define cinco modos de energía:</p><div class="tbl"><table><thead><tr><th>Modo</th><th>Qué queda encendido</th><th>Consumo</th><th>Despierta por</th></tr></thead><tbody><tr><td><b>Activo</b></td><td>CPU y radio</td><td>Wi-Fi: de 95 a 240 mA</td><td>(es el modo normal)</td></tr><tr><td><b>Modem-sleep</b></td><td>CPU; radio apagada</td><td>de 20 a 68 mA</td><td>(la CPU sigue)</td></tr><tr><td><b>Sueño ligero</b> (<i>light sleep</i>)</td><td><b>RTC</b> (<i>Real-Time Clock</i>, reloj de tiempo real) y su memoria; CPU en pausa, <b>sin perder la RAM</b> (<i>Random-Access Memory</i>, memoria de acceso aleatorio)</td><td>0,8 mA</td><td>temporizador, GPIO, <b>UART</b> (<i>Universal Asynchronous Receiver-Transmitter</i>, puerto serie asíncrono), Wi-Fi</td></tr><tr><td><b>Sueño profundo</b> (<i>deep sleep</i>)</td><td>Solo el RTC, su memoria y los periféricos RTC</td><td><b>10 µA</b> (temporizador y memoria RTC); 150 µA con el coprocesador <b>ULP</b> (<i>Ultra-Low-Power coprocessor</i>, coprocesador de ultra bajo consumo)</td><td>temporizador RTC, pines RTC, sensor táctil, ULP</td></tr><tr><td><b>Hibernación</b></td><td>Solo un temporizador RTC lento</td><td>5 µA</td><td>temporizador o pin RTC</td></tr></tbody></table></div></div><figure class="fig fig-comparacion" id="06-diagrama-1"><div class="lienzo"><svg viewBox="0 0 860 440" style="min-width:760px" role="img" aria-label="Corriente del ESP32 en cada modo, en escala logarítmica de 1 microamperio a 1 amperio. Transmitir en Wi-Fi consume hasta 240 miliamperios; recibir, de 95 a 100; con la CPU encendida y la radio apagada (modem-sleep), de 20 a 68; en sueño ligero, 0,8; en sueño profundo con el coprocesador ULP, 150 microamperios; en sueño profundo con temporizador y memoria RTC, 10; en hibernación, 5. Entre el modo más caro y el más barato hay un factor de 48.000. Una línea marca el promedio del monitor de plantas con ciclo de 10 minutos, 0,443 miliamperios." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="f06diagrama1-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="f06diagrama1-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="f06diagrama1-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="f06diagrama1-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="f06diagrama1-i" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker></defs>
+<text x="20" y="24" class="t t-xs t-b t-m" text-anchor="start">DE 240 mA A 5 µA: LOS MODOS DEL ESP32 SUMAN UN FACTOR DE UNAS 48.000 VECES</text>
+<path d="M270 50L270 372" class="ln" style="fill:none;stroke:var(--line);stroke-width:0.8;stroke-linejoin:round;"/>
+<text x="270" y="392" class="t t-xs t-m" text-anchor="middle">1 µA</text>
+<path d="M360 50L360 372" class="ln" style="fill:none;stroke:var(--line);stroke-width:0.8;stroke-linejoin:round;"/>
+<text x="360" y="392" class="t t-xs t-m" text-anchor="middle">10 µA</text>
+<path d="M450 50L450 372" class="ln" style="fill:none;stroke:var(--line);stroke-width:0.8;stroke-linejoin:round;"/>
+<text x="450" y="392" class="t t-xs t-m" text-anchor="middle">100 µA</text>
+<path d="M540 50L540 372" class="ln" style="fill:none;stroke:var(--line);stroke-width:0.8;stroke-linejoin:round;"/>
+<text x="540" y="392" class="t t-xs t-m" text-anchor="middle">1 mA</text>
+<path d="M630 50L630 372" class="ln" style="fill:none;stroke:var(--line);stroke-width:0.8;stroke-linejoin:round;"/>
+<text x="630" y="392" class="t t-xs t-m" text-anchor="middle">10 mA</text>
+<path d="M720 50L720 372" class="ln" style="fill:none;stroke:var(--line);stroke-width:0.8;stroke-linejoin:round;"/>
+<text x="720" y="392" class="t t-xs t-m" text-anchor="middle">100 mA</text>
+<path d="M810 50L810 372" class="ln" style="fill:none;stroke:var(--line);stroke-width:0.8;stroke-linejoin:round;"/>
+<text x="810" y="392" class="t t-xs t-m" text-anchor="middle">1 A</text>
+<text x="260" y="75" class="t t-xs t-b" text-anchor="end">Wi-Fi, transmitir (802.11b, 19,5 dBm)</text>
+<rect x="270" y="58" width="484.2" height="24" rx="0" style="fill:var(--warm);opacity:0.9;"/>
+<text x="762.2" y="75" class="t t-xs t-b" text-anchor="start" style="fill:var(--warm);">240 mA</text>
+<text x="260" y="114" class="t t-xs t-b" text-anchor="end">Wi-Fi, transmitir (802.11n MCS7)</text>
+<rect x="270" y="97" width="473" height="24" rx="0" style="fill:var(--warm);opacity:0.9;"/>
+<text x="751" y="114" class="t t-xs t-b" text-anchor="start" style="fill:var(--warm);">180 mA</text>
+<text x="260" y="153" class="t t-xs t-b" text-anchor="end">Wi-Fi o Bluetooth, recibir</text>
+<rect x="270" y="136" width="448" height="24" rx="0" style="fill:var(--warm);opacity:0.35;"/>
+<rect x="718" y="136" width="2" height="24" rx="0" style="fill:var(--warm);opacity:0.9;"/>
+<text x="728" y="153" class="t t-xs t-b" text-anchor="start" style="fill:var(--warm);">95 a 100 mA</text>
+<text x="260" y="192" class="t t-xs t-b" text-anchor="end">Modem-sleep (CPU encendida, radio apagada)</text>
+<rect x="270" y="175" width="387.1" height="24" rx="0" style="fill:var(--accent);opacity:0.35;"/>
+<rect x="657.1" y="175" width="47.8" height="24" rx="0" style="fill:var(--accent);opacity:0.9;"/>
+<text x="712.9" y="192" class="t t-xs t-b" text-anchor="start" style="fill:var(--accent);">20 a 68 mA</text>
+<text x="260" y="231" class="t t-xs t-b" text-anchor="end">Sueño ligero (CPU en pausa)</text>
+<rect x="270" y="214" width="261.3" height="24" rx="0" style="fill:var(--good);opacity:0.9;"/>
+<text x="539.3" y="231" class="t t-xs t-b" text-anchor="start" style="fill:var(--good);">0,8 mA</text>
+<text x="260" y="270" class="t t-xs t-b" text-anchor="end">Sueño profundo con coprocesador ULP</text>
+<rect x="270" y="253" width="195.8" height="24" rx="0" style="fill:var(--good);opacity:0.9;"/>
+<text x="473.8" y="270" class="t t-xs t-b" text-anchor="start" style="fill:var(--good);">150 µA</text>
+<text x="260" y="309" class="t t-xs t-b" text-anchor="end">Sueño profundo: temporizador + memoria RTC</text>
+<rect x="270" y="292" width="90" height="24" rx="0" style="fill:var(--good);opacity:0.9;"/>
+<text x="368" y="309" class="t t-xs t-b" text-anchor="start" style="fill:var(--good);">10 µA</text>
+<text x="260" y="348" class="t t-xs t-b" text-anchor="end">Hibernación (solo temporizador RTC)</text>
+<rect x="270" y="331" width="62.9" height="24" rx="0" style="fill:var(--good);opacity:0.9;"/>
+<text x="340.9" y="348" class="t t-xs t-b" text-anchor="start" style="fill:var(--good);">5 µA</text>
+<path d="M508.2 44L508.2 372" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1.8;stroke-dasharray:6 4;stroke-linejoin:round;"/>
+<text x="514.2" y="44" class="t t-xs t-b" text-anchor="start">promedio del monitor (ciclo de 10 min): 0,443 mA</text>
+<text x="430" y="425" class="t t-xs t-m" text-anchor="middle">Fuente: hoja de datos del ESP32 (v5.3), tablas de consumo por modos y por modos de radio. Escala logarítmica: cada línea vale diez veces la anterior.</text>
+</svg></div><figcaption><b>Los modos van de cientos de mA a unos µA: un factor de unas 48.000 veces en total.</b> La escala es logarítmica: de 240 mA transmitiendo a 5 µA en hibernación. Entre un modo y el siguiente el salto es de unas 2 a 40 veces, no siempre un orden de magnitud (del sueño profundo a la hibernación, solo 2). La línea punteada vertical es el promedio del monitor de plantas con un ciclo de 10 minutos, 0,443 mA: más bajo que cualquier modo con la CPU encendida.</figcaption></figure><div class="prose"><p>Lo que distingue al sueño ligero del profundo es qué se conserva. En el <b>ligero</b>, la CPU se detiene y la RAM sigue alimentada: al despertar el programa continúa en la línea siguiente. En el <b>profundo</b>, la CPU y la RAM se apagan: al despertar el chip <b>se reinicia</b> y el programa arranca desde <code>setup()</code>. Lo único que sobrevive es la <b>memoria RTC</b> (unos 8 KB lentos en el ESP32), donde se puede guardar un contador o las últimas lecturas con el atributo <code>RTC_DATA_ATTR</code>. Dos consecuencias: el sueño profundo sirve para ciclos largos (minutos), y el código ya no tiene un «bucle principal» sino una secuencia que corre de principio a fin.</p><p>Una trampa común: <code>delay(1000)</code> <b>no ahorra energía</b>. Durante el retardo la CPU sigue encendida (dentro de la tarea ociosa de FreeRTOS) y gasta del orden de decenas de mA. Para ahorrar de verdad hay que entrar a un modo de sueño.</p></div></section>
+<section><h2>Ciclo de trabajo: despertar, medir, transmitir y dormir</h2><div class="prose"><p>El patrón de un dispositivo a batería es un <b>ciclo de trabajo</b> (<i>duty cycle</i>): una ráfaga corta de actividad y un largo sueño. La fracción de tiempo despierto es <span class="math">d = t_{activo}/T</span>; en el monitor, <span class="math">2{,}5/600 = 0{,}42\ \%</span>. La corriente promedio es la mezcla ponderada de las dos corrientes: <span class="math">I_{prom} = d\,I_{activo} + (1-d)\,I_{sueño}</span>.</p></div><figure class="fig fig-flujo" id="06-diagrama-2"><div class="lienzo"><svg viewBox="0 0 860 380" style="min-width:760px" role="img" aria-label="El ciclo de trabajo del monitor con sueño profundo. 1: despertar por el temporizador RTC, que reinicia el programa. 2: arrancar, con setup() corriendo otra vez y la RAM vacía. 3: medir 0,5 segundos a 40 miliamperios. 4: conectar el Wi-Fi y publicar, 2 segundos a 120 miliamperios. 5: dormir 597,5 segundos a 10 microamperios con esp_deep_sleep_start. La memoria RTC guarda el contador de ciclos y lo que se decida conservar; la RAM se pierde en cada sueño." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="f06diagrama2-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="f06diagrama2-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="f06diagrama2-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="f06diagrama2-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="f06diagrama2-i" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker></defs>
+<text x="20" y="24" class="t t-xs t-b t-m" text-anchor="start">DESPERTAR, MEDIR, TRANSMITIR, DORMIR: EL PROGRAMA EMPIEZA DE CERO EN CADA CICLO</text>
+<rect x="20" y="70" width="148" height="76" rx="8" class="caja" style="fill:var(--accent-soft);"/>
+<text x="94" y="100" class="t t-s t-b" text-anchor="middle">1 · Despertar</text>
+<text x="94" y="122" class="t t-xs t-m" text-anchor="middle">temporizador RTC</text>
+<path d="M169 108L190 108" class="ln" style="fill:none;stroke:var(--muted);stroke-width:2;stroke-linejoin:round;" marker-end="url(#f06diagrama2-m)"/>
+<rect x="192" y="70" width="148" height="76" rx="8" class="caja" style="fill:var(--paper);"/>
+<text x="266" y="100" class="t t-s t-b" text-anchor="middle">2 · Arrancar</text>
+<text x="266" y="122" class="t t-xs t-m" text-anchor="middle">setup() otra vez</text>
+<path d="M341 108L362 108" class="ln" style="fill:none;stroke:var(--muted);stroke-width:2;stroke-linejoin:round;" marker-end="url(#f06diagrama2-m)"/>
+<rect x="364" y="70" width="148" height="76" rx="8" class="caja" style="fill:var(--paper);"/>
+<text x="438" y="100" class="t t-s t-b" text-anchor="middle">3 · Medir</text>
+<text x="438" y="122" class="t t-xs t-m" text-anchor="middle">0,5 s · 40 mA</text>
+<path d="M513 108L534 108" class="ln" style="fill:none;stroke:var(--muted);stroke-width:2;stroke-linejoin:round;" marker-end="url(#f06diagrama2-m)"/>
+<rect x="536" y="70" width="148" height="76" rx="8" class="caja" style="fill:var(--paper);"/>
+<text x="610" y="100" class="t t-s t-b" text-anchor="middle">4 · Publicar</text>
+<text x="610" y="122" class="t t-xs t-m" text-anchor="middle">2,0 s · 120 mA</text>
+<path d="M685 108L706 108" class="ln" style="fill:none;stroke:var(--muted);stroke-width:2;stroke-linejoin:round;" marker-end="url(#f06diagrama2-m)"/>
+<rect x="708" y="70" width="148" height="76" rx="8" class="caja" style="fill:var(--accent-soft);"/>
+<text x="782" y="100" class="t t-s t-b" text-anchor="middle">5 · Dormir</text>
+<text x="782" y="122" class="t t-xs t-m" text-anchor="middle">597,5 s · 10 µA</text>
+<path d="M782 148L782 190L94 190L94 150" class="ln" style="fill:none;stroke:var(--muted);stroke-width:2;stroke-linejoin:round;" marker-end="url(#f06diagrama2-m)"/>
+<text x="430" y="184" class="t t-xs t-m" text-anchor="middle">cada 10 minutos</text>
+<rect x="20" y="230" width="400" height="100" rx="8" class="caja" style="fill:var(--accent-soft);stroke:var(--good);stroke-width:1.6;"/>
+<text x="220" y="254" class="t t-s t-b" text-anchor="middle" style="fill:var(--good);">Memoria RTC: sobrevive al sueño</text>
+<text x="36" y="276" class="t t-xs t-m" text-anchor="start">RTC_DATA_ATTR int ciclos;</text>
+<text x="36" y="290" class="t t-xs t-m" text-anchor="start">últimas lecturas, canal y BSSID del Wi-Fi</text>
+<text x="36" y="304" class="t t-xs t-m" text-anchor="start">hasta unos 8 KB en el ESP32</text>
+<rect x="440" y="230" width="400" height="100" rx="8" class="caja" style="fill:var(--paper);stroke:var(--warm);stroke-width:1.6;"/>
+<text x="640" y="254" class="t t-s t-b" text-anchor="middle" style="fill:var(--warm);">RAM y registros: se pierden</text>
+<text x="456" y="276" class="t t-xs t-m" text-anchor="start">variables globales normales y la pila</text>
+<text x="456" y="290" class="t t-xs t-m" text-anchor="start">el estado de los periféricos y del Wi-Fi</text>
+<text x="456" y="304" class="t t-xs t-m" text-anchor="start">el programa arranca desde setup()</text>
+<text x="430" y="362" class="t t-xs t-m" text-anchor="middle">Con el sueño profundo no hay «bucle principal»: cada despertar es un arranque, y lo que importa debe guardarse antes de dormir.</text>
+</svg></div><figcaption><b>El ciclo del monitor con sueño profundo.</b> El temporizador RTC despierta el chip, que se reinicia; el programa mide 0,5 s a 40 mA, conecta el Wi-Fi y publica 2,0 s a 120 mA, y se duerme 597,5 s a 10 µA. La memoria RTC guarda el contador de ciclos; la RAM no.</figcaption></figure><div class="prose"><p>La cantidad que importa es el <b>área bajo la curva de corriente</b>, porque es la carga (mA·s) que sale de la batería. En la figura, 20 mA·s de medir y 240 de transmitir son el 97,8 % del total en el 0,42 % del tiempo.</p></div><figure class="fig fig-comparacion" id="06-diagrama-3"><div class="lienzo"><svg viewBox="0 0 860 440" style="min-width:760px" role="img" aria-label="El perfil de corriente de un ciclo del monitor. A la izquierda, una ampliación de los 2,5 segundos despierto: 0,5 segundos midiendo a 40 miliamperios, 1 segundo conectando el Wi-Fi a unos 100 y 1 segundo publicando a unos 140 (promedio 120 durante los 2 segundos de radio, con picos de 240). El área bajo la curva es la carga: 20 más 240, o sea 260 miliamperios-segundo. A la derecha, dos barras comparan el ciclo completo de 600 segundos: despierto es el 0,42 por ciento del tiempo pero el 97,8 por ciento de la carga; dormido es el 99,58 por ciento del tiempo y el 2,2 por ciento de la carga." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="f06diagrama3-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="f06diagrama3-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="f06diagrama3-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="f06diagrama3-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="f06diagrama3-i" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker></defs>
+<text x="20" y="24" class="t t-xs t-b t-m" text-anchor="start">LA ENERGÍA ES EL ÁREA BAJO LA CURVA: 0,4 % DEL TIEMPO, 97,8 % DE LA CARGA</text>
+<path d="M70 70L70 330L470 330" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1.4;stroke-linejoin:round;"/>
+<path d="M70 330L70 335" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1;stroke-linejoin:round;"/>
+<text x="70" y="347" class="t t-xs t-m" text-anchor="middle">0,0</text>
+<path d="M136.7 330L136.7 335" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1;stroke-linejoin:round;"/>
+<text x="136.7" y="347" class="t t-xs t-m" text-anchor="middle">0,5</text>
+<path d="M203.3 330L203.3 335" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1;stroke-linejoin:round;"/>
+<text x="203.3" y="347" class="t t-xs t-m" text-anchor="middle">1,0</text>
+<path d="M270 330L270 335" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1;stroke-linejoin:round;"/>
+<text x="270" y="347" class="t t-xs t-m" text-anchor="middle">1,5</text>
+<path d="M336.7 330L336.7 335" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1;stroke-linejoin:round;"/>
+<text x="336.7" y="347" class="t t-xs t-m" text-anchor="middle">2,0</text>
+<path d="M403.3 330L403.3 335" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1;stroke-linejoin:round;"/>
+<text x="403.3" y="347" class="t t-xs t-m" text-anchor="middle">2,5</text>
+<path d="M470 330L470 335" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1;stroke-linejoin:round;"/>
+<text x="470" y="347" class="t t-xs t-m" text-anchor="middle">3,0</text>
+<path d="M65 330L70 330" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1;stroke-linejoin:round;"/>
+<text x="62" y="334" class="t t-xs t-m" text-anchor="end">0</text>
+<path d="M65 278L70 278" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1;stroke-linejoin:round;"/>
+<text x="62" y="282" class="t t-xs t-m" text-anchor="end">50</text>
+<path d="M65 226L70 226" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1;stroke-linejoin:round;"/>
+<text x="62" y="230" class="t t-xs t-m" text-anchor="end">100</text>
+<path d="M65 174L70 174" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1;stroke-linejoin:round;"/>
+<text x="62" y="178" class="t t-xs t-m" text-anchor="end">150</text>
+<path d="M65 122L70 122" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1;stroke-linejoin:round;"/>
+<text x="62" y="126" class="t t-xs t-m" text-anchor="end">200</text>
+<path d="M65 70L70 70" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1;stroke-linejoin:round;"/>
+<text x="62" y="74" class="t t-xs t-m" text-anchor="end">250</text>
+<text x="470" y="362" class="t t-xs t-m" text-anchor="end">t (s)</text>
+<text x="40" y="60" class="t t-xs t-m" text-anchor="start">mA</text>
+<text x="70" y="54" class="t t-s t-b" text-anchor="start">Ampliación: el ciclo despierto (2,5 s)</text>
+<rect x="70" y="288.4" width="66.7" height="41.6" rx="0" style="fill:var(--accent);opacity:0.28;"/>
+<path d="M70 288.4L136.7 288.4" class="ln" style="fill:none;stroke:var(--accent);stroke-width:2.6;stroke-linejoin:round;"/>
+<text x="103.3" y="280.4" class="t t-xs t-b" text-anchor="middle" style="fill:var(--accent);">medir</text>
+<text x="103.3" y="296" class="t t-xs" text-anchor="middle">40 mA × 0,5 s</text>
+<text x="103.3" y="310" class="t t-xs t-b" text-anchor="middle">= 20 mA·s</text>
+<rect x="136.7" y="226" width="133.3" height="104" rx="0" style="fill:var(--warm);opacity:0.28;"/>
+<path d="M136.7 226L270 226" class="ln" style="fill:none;stroke:var(--warm);stroke-width:2.6;stroke-linejoin:round;"/>
+<text x="203.3" y="218" class="t t-xs t-b" text-anchor="middle" style="fill:var(--warm);">conectar</text>
+<text x="203.3" y="296" class="t t-xs" text-anchor="middle">≈ 100 mA × 1 s</text>
+<text x="203.3" y="310" class="t t-xs t-b" text-anchor="middle">= 100 mA·s</text>
+<rect x="270" y="184.4" width="133.3" height="145.6" rx="0" style="fill:var(--warm);opacity:0.28;"/>
+<path d="M270 184.4L403.3 184.4" class="ln" style="fill:none;stroke:var(--warm);stroke-width:2.6;stroke-linejoin:round;"/>
+<text x="336.7" y="176.4" class="t t-xs t-b" text-anchor="middle" style="fill:var(--warm);">publicar</text>
+<text x="336.7" y="296" class="t t-xs" text-anchor="middle">≈ 140 mA × 1 s</text>
+<text x="336.7" y="310" class="t t-xs t-b" text-anchor="middle">= 140 mA·s</text>
+<path d="M403.3 184.4L403.3 329L470 329" class="ln" style="fill:none;stroke:var(--good);stroke-width:2.6;stroke-linejoin:round;"/>
+<text x="436.7" y="322" class="t t-xs t-b" text-anchor="middle" style="fill:var(--good);">dormido: 10 µA</text>
+<path d="M143.3 80.4L396.7 80.4" class="ln" style="fill:none;stroke:var(--muted);stroke-width:1.2;stroke-dasharray:6 4;stroke-linejoin:round;"/>
+<text x="270" y="74.4" class="t t-xs t-m" text-anchor="middle">picos de hasta 240 mA al transmitir</text>
+<text x="540" y="54" class="t t-s t-b" text-anchor="start">Ciclo completo de 600 s</text>
+<text x="540" y="92" class="t t-xs t-b" text-anchor="start">Del tiempo</text>
+<rect x="540" y="100" width="290" height="40" rx="0" style="fill:var(--good);opacity:0.35;"/>
+<rect x="540" y="100" width="2" height="40" rx="0" style="fill:var(--warm);"/>
+<text x="548" y="125" class="t t-xs t-b" text-anchor="start" style="fill:var(--warm);">despierto 0,42 %</text>
+<text x="824" y="125" class="t t-xs t-b" text-anchor="end" style="fill:var(--good);">dormido 99,58 %</text>
+<text x="540" y="202" class="t t-xs t-b" text-anchor="start">De la carga (266 mA·s)</text>
+<rect x="540" y="210" width="290" height="40" rx="0" style="fill:var(--good);opacity:0.35;"/>
+<rect x="540" y="210" width="283.6" height="40" rx="0" style="fill:var(--warm);"/>
+<text x="681.8" y="235" class="t t-xs t-b" text-anchor="middle" style="fill:var(--card);">despierto 97,8 %</text>
+<text x="824" y="266" class="t t-xs t-b" text-anchor="end" style="fill:var(--good);">dormido 2,2 %</text>
+<text x="540" y="330" class="t t-xs t-m" text-anchor="start">Cada 600 s: 20 + 240 + 5,975 = 266,0 mA·s</text>
+<text x="540" y="348" class="t t-xs t-m" text-anchor="start">Promedio: 266,0 / 600 = 0,443 mA</text>
+<text x="540" y="366" class="t t-xs t-b" text-anchor="start">2.500 mAh / 0,443 mA = 235 días</text>
+<text x="430" y="425" class="t t-xs t-m" text-anchor="middle">Optimizar el sueño de 10 µA a 1 µA cambia el resultado en un 2 %. Acortar el Wi-Fi a la mitad casi lo duplica.</text>
+</svg></div><figcaption><b>El perfil de corriente y su área.</b> A la izquierda, los 2,5 s despierto ampliados: cada rectángulo es corriente por tiempo, y la suma de áreas (260 mA·s) más el sueño (6 mA·s) es la carga de un ciclo. A la derecha, el ciclo completo de 600 s: casi toda la carga viene de menos del 1 % del tiempo.</figcaption></figure><div class="prose"><p>Con esa estructura se ve <b>qué optimizar</b>. Es preciso hacer la cuenta, porque la intuición falla:</p><div class="tbl"><table><thead><tr><th>Cambio</th><th>Carga por ciclo</th><th>Vida (ciclo de 10 min)</th></tr></thead><tbody><tr><td>Modelo base</td><td>266,0 mA·s</td><td>235 días</td></tr><tr><td>Sueño de 10 µA a 1 µA</td><td>260,6 mA·s</td><td>240 días (+2 %)</td></tr><tr><td>Conexión Wi-Fi de 2 s a 1 s</td><td>146,0 mA·s</td><td>428 días (+82 %)</td></tr><tr><td>Ciclo cada 20 min en vez de 10</td><td>272,0 mA·s</td><td>460 días (+96 %)</td></tr><tr><td>Medir 0,25 s en vez de 0,5 s</td><td>256,0 mA·s</td><td>244 días (+4 %)</td></tr></tbody></table></div><p>Reducir el sueño a una décima casi no cambia nada; acortar el Wi-Fi a la mitad casi duplica la vida. De ahí las técnicas reales: <b>reconectar rápido</b> (guardar el canal y el <b>BSSID</b> (<i>Basic Service Set Identifier</i>, el identificador del punto de acceso concreto, parecido a una dirección MAC) del punto de acceso en la memoria RTC y usar una <b>IP</b> fija (<i>Internet Protocol</i>, la dirección del dispositivo en la red), lo que acorta la conexión de segundos a una fracción de segundo), <b>agrupar envíos</b> (medir cada 10 minutos pero publicar cada hora), <b>transmitir solo si cambió</b> el valor y bajar la potencia de transmisión si el alcance sobra. En el <a href="08-protocolos-de-iot.html">capítulo 8</a> se verá que cambiar de Wi-Fi a <b>BLE</b> (<i>Bluetooth Low Energy</i>, Bluetooth de bajo consumo) o a LoRa (<i>Long Range</i>, radio de largo alcance y bajo consumo) puede cambiar ese 240 por un número mucho menor.</p></div><div class="lab" id="06-lab-2"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Perfil de corriente: la gráfica de un ciclo de trabajo con sus picos al transmitir, y el área que es la energía gastada</h3></div><p class="hint">La gráfica muestra la corriente durante los segundos despierto (arriba) y el ciclo completo en una barra (abajo, con su escala real). El área de cada fase es su carga en mA·s. Activa los picos de transmisión: el perfil se vuelve irregular, con picos de 240 mA, pero el <b>área no cambia</b>; sí cambia lo que debe soportar la batería (la corriente de pico). Cambia el sueño por «despierto sin Wi-Fi» (30 mA) y mira cómo el sueño pasa a dominar. Pruebas guiadas: (1) con los valores iniciales, 97,8 % de la carga en el 0,42 % del tiempo; (2) activa los picos: el área no cambia; (3) sube la conexión a 4 s: la carga de la radio casi se duplica; (4) escoge «despierto sin Wi-Fi»: el sueño gasta más del 98 % de la carga.</p><style>
+[id="06-lab-2"] .e62-fig{margin:0;display:grid;gap:4px}
+[id="06-lab-2"] .e62-fig canvas{width:100%;max-width:640px;height:auto;display:block;border-radius:8px;border:1px solid var(--line);background:var(--paper)}
+[id="06-lab-2"] .e62-ley{display:flex;flex-wrap:wrap;gap:4px 14px;font:500 .78rem var(--f-display);color:var(--muted)}
+[id="06-lab-2"] .e62-sw{display:inline-block;width:12px;height:10px;margin-right:5px;vertical-align:-1px}
+</style>
+<div class="ctls">
+  <label class="ctl">Tiempo conectado (s) <output id="e62-w-o">2,0</output><input id="e62-w" type="range" min="0.5" max="6" step="0.5" value="2" aria-label="Segundos con el Wi-Fi encendido"></label>
+  <label class="ctl">Corriente promedio del Wi-Fi (mA) <output id="e62-r-o">120</output><input id="e62-r" type="range" min="60" max="200" step="5" value="120" aria-label="Corriente promedio durante la conexión, en miliamperios"></label>
+</div>
+<div class="opciones">
+  <label><span><input type="checkbox" id="e62-pk"> Mostrar los picos de 240 mA al transmitir</span></label>
+  <label>Entre ciclos <select id="e62-m" aria-label="Qué hace el dispositivo entre ciclos">
+    <option value="0.010">dormir (10 µA)</option>
+    <option value="30">despierto sin Wi-Fi (30 mA)</option>
+  </select></label>
+</div>
+<figure class="e62-fig"><canvas id="e62-c1" width="640" height="260" role="img" aria-label="Perfil de corriente de un ciclo: 0,5 segundos midiendo a 40 miliamperios, el tiempo conectado con la corriente del Wi-Fi, y el sueño; cada fase pintada con su área."></canvas>
+  <canvas id="e62-c2" width="640" height="60" role="img" aria-label="Reparto del ciclo completo de 600 segundos: franja superior con la fracción del tiempo y franja inferior con la fracción de la carga."></canvas>
+  <div class="e62-ley"><span><i class="e62-sw" id="e62-s1"></i>medir</span><span><i class="e62-sw" id="e62-s2"></i>Wi-Fi</span><span><i class="e62-sw" id="e62-s3"></i>entre ciclos</span></div></figure>
+<div class="readout texto" id="e62-out" aria-live="polite"><span>Cargando…</span></div></div><div class="practica"><div class="practica-title"><span class="tag">En el navegador</span><h3>Sueño profundo en Wokwi: despertar por temporizador cada 10 segundos y variables que sobreviven</h3></div><p>Parte del proyecto de Wokwi del <a href="04-sensores-y-actuadores.html">capítulo 4</a>, que ya trae el potenciómetro <code>humedad</code> en GPIO 34; basta el ESP32 y ese potenciómetro. Si abres uno nuevo (<code>https://wokwi.com/projects/new/esp32</code>), agrega a <code>diagram.json</code> esta pieza en <code>parts</code> y estas tres líneas en <code>connections</code>: <code>{ "type": "wokwi-potentiometer", "id": "humedad", "top": -120, "left": -160, "attrs": {} }</code>; <code>[ "humedad:VCC", "esp:3V3", "red", [] ]</code>, <code>[ "humedad:GND", "esp:GND.1", "black", [] ]</code> y <code>[ "humedad:SIG", "esp:34", "orange", [] ]</code>. (La documentación de Wokwi sobre el ESP32 dice que, en sueño profundo, solo se simulan las resistencias de <i>pull-up</i> y <i>pull-down</i> (las que fijan un pin en alto o en bajo) de los pines RTC, y no trae una guía de sueño profundo: si en tu simulación la placa no despierta, revisa que <code>sketch.ino</code> tenga exactamente lo de abajo y anota qué muestra la consola; esa observación también es parte de la práctica.)</p><ol class="steps"><li><span>Reemplaza <code>sketch.ino</code> por este programa:</span></li></ol><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">// Capítulo 6: sueño profundo con despertar por temporizador</span>
+<span class="ln">#include "esp_sleep.h"</span>
+<span class="ln"></span>
+<span class="ln">const uint64_t SUENO_US = 10ULL * 1000000ULL;   // 10 s en microsegundos</span>
+<span class="ln">RTC_DATA_ATTR int ciclos = 0;                   // vive en la memoria RTC: sobrevive al sueño</span>
+<span class="ln">int ciclos_ram = 0;                             // vive en la RAM: se pierde</span>
+<span class="ln"></span>
+<span class="ln">void setup() {</span>
+<span class="ln">  Serial.begin(115200);</span>
+<span class="ln">  delay(300);</span>
+<span class="ln">  ciclos++;</span>
+<span class="ln">  ciclos_ram++;</span>
+<span class="ln">  esp_sleep_wakeup_cause_t causa = esp_sleep_get_wakeup_cause();</span>
+<span class="ln">  Serial.printf("ciclo %d (RTC), %d (RAM) - causa: %s\n", ciclos, ciclos_ram,</span>
+<span class="ln">                causa == ESP_SLEEP_WAKEUP_TIMER ? "temporizador" : "arranque en frío");</span>
+<span class="ln">  Serial.printf("humedad cruda: %d\n", analogRead(34));</span>
+<span class="ln">  Serial.println("durmiendo 10 s...");</span>
+<span class="ln">  Serial.flush();                                // vacía el puerto antes de apagarse</span>
+<span class="ln">  esp_sleep_enable_timer_wakeup(SUENO_US);</span>
+<span class="ln">  esp_deep_sleep_start();                        // no regresa: al despertar, se reinicia</span>
+<span class="ln">}</span>
+<span class="ln"></span>
+<span class="ln">void loop() {}                                   // nunca se ejecuta</span></code></pre><button type="button" class="ver-todo" aria-expanded="false">Ver las 23 líneas</button><button type="button" class="copiar copiar-todo">Copiar</button></div><ol class="steps" start="2" style="counter-reset:st 1"><li><span>Inicia la simulación y espera unos 40 segundos. Mira la consola serie.</span></li><li><span>Cambia el potenciómetro entre dos ciclos y mira que <code>humedad cruda</code> refleja el cambio en el ciclo siguiente.</span></li><li><span>Cambia <code>ciclos_ram</code> a <code>RTC_DATA_ATTR int ciclos_ram = 0;</code> y reinicia la simulación. Mira qué pasa con el contador.</span></li></ol><p><b>Qué observar:</b> cada 10 segundos la consola vuelve a mostrar el mensaje de arranque del chip (un reinicio, con motivo de reinicio por sueño profundo) y la línea de «ciclo». El contador RTC crece (1, 2, 3, …) y el de la RAM vale siempre 1: la RAM no sobrevivió. La causa pasa de «arranque en frío» en el primer ciclo a «temporizador» en los siguientes. Con el paso 4 los dos contadores crecen: lo que se guarda en la memoria RTC sobrevive. Wokwi no mide corriente: el consumo se calcula con el modelo del capítulo, y en una placa real se mide con un multímetro en serie con la batería o con un perfilador de corriente (como el Power Profiler Kit II de Nordic).</p></div></section>
+<section><h2>Reloj, voltaje y frecuencia: bajar la velocidad para ahorrar</h2><div class="prose"><p>La fórmula <span class="math">P \approx \alpha\,C\,V^2 f</span> sugiere ahorrar bajando la frecuencia <span class="math">f</span> y el voltaje <span class="math">V</span>. En un teléfono o un procesador de servidor eso se hace en caliente (escalado dinámico de voltaje y frecuencia, <b>DVFS</b>, <i>Dynamic Voltage and Frequency Scaling</i>). En un ESP32 se puede escoger la frecuencia de la CPU en 80, 160 o 240 MHz con <code>setCpuFrequencyMhz()</code> en Arduino-ESP32; la documentación indica que con Wi-Fi o Bluetooth no conviene bajar de 80 MHz. El voltaje lo fija el regulador de la placa.</p><p>Pero <b>bajar la frecuencia no siempre ahorra energía</b>, porque la energía es potencia por tiempo y la tarea tarda más. Un modelo simple: la potencia tiene una parte fija (la lógica siempre activa, el regulador, la memoria) y una parte que crece con <span class="math">f</span>; una tarea de <span class="math">N</span> ciclos de reloj dura <span class="math">N/f</span>. La energía por tarea es <span class="math">E = (P_{fija} + k f)\,N/f = P_{fija}\,N/f + kN</span>: el segundo término no depende de <span class="math">f</span> y el primero <b>baja al subir <span class="math">f</span></b>. Mientras la parte fija sea importante, conviene <b>correr rápido y dormir pronto</b> (<i>race to sleep</i>).</p><p>El ejemplo de la figura, con valores ilustrativos tomados a mitad de los rangos de la hoja de datos (80 MHz, unos 25 mA; 240 MHz, unos 50 mA): la misma tarea dura 0,3 s a 80 MHz y 0,1 s a 240 MHz, es decir 7,5 mA·s frente a 5 mA·s. La conclusión depende de <b>dormir después</b>: si el procesador no puede dormir, correr más rápido solo gasta más. Y cuando domina la radio, que es casi siempre, la frecuencia de la CPU casi no importa. Una regla práctica: mide con la frecuencia por omisión (240 MHz en el ESP32) y baja solo si el perfil de corriente demuestra que ayuda.</p></div><figure class="fig fig-comparacion" id="06-diagrama-4"><div class="lienzo"><svg viewBox="0 0 860 360" style="min-width:760px" role="img" aria-label="Energía de una misma tarea a dos frecuencias de reloj, con valores ilustrativos tomados a mitad de los rangos de la hoja de datos. A 80 megahercios la CPU consume unos 25 miliamperios y la tarea dura 0,3 segundos: área de 7,5 miliamperios-segundo. A 240 megahercios consume unos 50 y la tarea dura 0,1 segundos: área de 5. Correr rápido y dormir pronto gasta menos, siempre que después se pueda dormir." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="f06diagrama4-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="f06diagrama4-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="f06diagrama4-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="f06diagrama4-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="f06diagrama4-i" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker></defs>
+<text x="20" y="24" class="t t-xs t-b t-m" text-anchor="start">CORRER RÁPIDO Y DORMIR PRONTO: LA MISMA TAREA A DOS VELOCIDADES</text>
+<text x="70" y="52" class="t t-s t-b" text-anchor="start" style="fill:var(--accent);">80 MHz: ≈ 25 mA durante 0,3 s</text>
+<path d="M70 70L70 150L800 150" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1.4;stroke-linejoin:round;"/>
+<path d="M70 150L70 154" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1;stroke-linejoin:round;"/>
+<text x="70" y="167" class="t t-xs t-m" text-anchor="middle">0,00 s</text>
+<path d="M252.5 150L252.5 154" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1;stroke-linejoin:round;"/>
+<text x="252.5" y="167" class="t t-xs t-m" text-anchor="middle">0,25 s</text>
+<path d="M435 150L435 154" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1;stroke-linejoin:round;"/>
+<text x="435" y="167" class="t t-xs t-m" text-anchor="middle">0,50 s</text>
+<path d="M617.5 150L617.5 154" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1;stroke-linejoin:round;"/>
+<text x="617.5" y="167" class="t t-xs t-m" text-anchor="middle">0,75 s</text>
+<path d="M800 150L800 154" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1;stroke-linejoin:round;"/>
+<text x="800" y="167" class="t t-xs t-m" text-anchor="middle">1,00 s</text>
+<rect x="70" y="116.7" width="219" height="33.3" rx="0" style="fill:var(--accent);opacity:0.3;"/>
+<path d="M70 116.7L289 116.7L289 149L800 149" class="ln" style="fill:none;stroke:var(--accent);stroke-width:2.6;stroke-linejoin:round;"/>
+<text x="299" y="128.7" class="t t-s t-b" text-anchor="start" style="fill:var(--accent);">área: 7,5 mA·s</text>
+<text x="299" y="146.7" class="t t-xs t-m" text-anchor="start">después, dormir a 10 µA</text>
+<text x="70" y="192" class="t t-s t-b" text-anchor="start" style="fill:var(--warm);">240 MHz: ≈ 50 mA durante 0,1 s</text>
+<path d="M70 210L70 290L800 290" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1.4;stroke-linejoin:round;"/>
+<path d="M70 290L70 294" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1;stroke-linejoin:round;"/>
+<text x="70" y="307" class="t t-xs t-m" text-anchor="middle">0,00 s</text>
+<path d="M252.5 290L252.5 294" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1;stroke-linejoin:round;"/>
+<text x="252.5" y="307" class="t t-xs t-m" text-anchor="middle">0,25 s</text>
+<path d="M435 290L435 294" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1;stroke-linejoin:round;"/>
+<text x="435" y="307" class="t t-xs t-m" text-anchor="middle">0,50 s</text>
+<path d="M617.5 290L617.5 294" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1;stroke-linejoin:round;"/>
+<text x="617.5" y="307" class="t t-xs t-m" text-anchor="middle">0,75 s</text>
+<path d="M800 290L800 294" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1;stroke-linejoin:round;"/>
+<text x="800" y="307" class="t t-xs t-m" text-anchor="middle">1,00 s</text>
+<rect x="70" y="223.3" width="73" height="66.7" rx="0" style="fill:var(--warm);opacity:0.3;"/>
+<path d="M70 223.3L143 223.3L143 289L800 289" class="ln" style="fill:none;stroke:var(--warm);stroke-width:2.6;stroke-linejoin:round;"/>
+<text x="153" y="235.3" class="t t-s t-b" text-anchor="start" style="fill:var(--warm);">área: 5,0 mA·s</text>
+<text x="153" y="253.3" class="t t-xs t-m" text-anchor="start">después, dormir a 10 µA</text>
+<text x="430" y="346" class="t t-xs t-m" text-anchor="middle">Valores ilustrativos: puntos medios de los rangos de la hoja de datos (80 MHz: 20 a 31 mA; 240 MHz: 30 a 68 mA). Si no hay sueño después, la ventaja desaparece.</text>
+</svg></div><figcaption><b>Correr rápido y dormir pronto.</b> La misma tarea a 80 MHz (arriba, 0,3 s a 25 mA, área de 7,5 mA·s) y a 240 MHz (abajo, 0,1 s a 50 mA, área de 5 mA·s). Con una parte fija importante en el consumo, terminar antes y dormir gasta menos. Valores ilustrativos.</figcaption></figure><div class="prose"><p>Otras palancas del mismo tipo: elegir un regulador de baja corriente de reposo y, si la batería está cerca del voltaje de salida, <b>uno lineal</b> (<b>LDO</b>, <i>Low-DropOut regulator</i>, regulador lineal de baja caída) pierde poco; con una batería de 4,2 V y una salida de 3,3 V, un regulador lineal desperdicia al menos el 21 % (la eficiencia máxima es <span class="math">3{,}3/4{,}2 = 79\ \%</span>), mientras que uno conmutado puede dar más del 90 % a cambio de más complejidad. Y apagar lo que no se usa: la pantalla, el sensor, el Bluetooth que nadie pidió.</p></div></section>
+<section><h2>Cosecha de energía: paneles solares pequeños y supercondensadores</h2><div class="prose"><p>La <b>cosecha de energía</b> (<i>energy harvesting</i>) toma energía del entorno (luz, calor, vibración, radio) para recargar o reemplazar la batería. El caso más común es un <b>panel solar</b> pequeño. La cuenta es de potencia <b>promedio</b>: el panel no tiene que sostener los 240 mA del transmisor, solo igualar el promedio del día, porque la batería o un <b>supercondensador</b> (<i>supercapacitor</i>) guarda entre ráfagas.</p><p>Los órdenes de magnitud, a manera de guía: el monitor gasta en promedio <span class="math">0{,}443\ \text{mA} \times 3{,}7\ \text{V} \approx 1{,}6</span> mW. A pleno sol llegan unos 1.000 W/m², es decir 100 mW por cm²; un panel de silicio de 15 % de eficiencia entrega unos 15 mW por cm², así que <b>medio centímetro cuadrado</b> bastaría de sobra, y de noche nada. Con luz de oficina la potencia disponible es de decenas de µW por cm², y harían falta decenas de cm² de panel para igualar los 1,6 mW. Moraleja: lo que decide no es el panel sino la <b>luz del sitio</b>, y cada instalación se calcula con la luz medida.</p></div><figure class="fig fig-arquitectura" id="06-diagrama-5"><div class="lienzo"><svg viewBox="0 0 860 380" style="min-width:760px" role="img" aria-label="Cosecha de energía para el monitor. Un panel solar pequeño entrega potencia a un controlador de carga, que alimenta una batería 18650 o un supercondensador; un regulador de 3,3 voltios alimenta el ESP32, que duerme casi todo el tiempo. Debajo, el balance: el monitor gasta en promedio unos 1,6 milivatios, y el panel debe entregar al menos eso en promedio del día, con la luz que haya." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="f06diagrama5-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="f06diagrama5-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="f06diagrama5-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="f06diagrama5-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="f06diagrama5-i" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker></defs>
+<text x="20" y="24" class="t t-xs t-b t-m" text-anchor="start">COSECHAR ENERGÍA: EL PANEL SOLO TIENE QUE IGUALAR EL PROMEDIO, NO EL PICO</text>
+<rect x="20" y="70" width="148" height="84" rx="8" class="caja" style="fill:var(--accent-soft);"/>
+<text x="94" y="98" class="t t-xs t-b" text-anchor="middle">Panel solar</text>
+<text x="94" y="120" class="t t-xs t-m" text-anchor="middle">pequeño, de 1 a 100 cm²</text>
+<path d="M169 112L194 112" class="ln" style="fill:none;stroke:var(--muted);stroke-width:2;stroke-linejoin:round;" marker-end="url(#f06diagrama5-m)"/>
+<rect x="196" y="70" width="148" height="84" rx="8" class="caja" style="fill:var(--paper);"/>
+<text x="270" y="98" class="t t-xs t-b" text-anchor="middle">Controlador de carga</text>
+<text x="270" y="120" class="t t-xs t-m" text-anchor="middle">protege y carga la celda</text>
+<path d="M345 112L370 112" class="ln" style="fill:none;stroke:var(--muted);stroke-width:2;stroke-linejoin:round;" marker-end="url(#f06diagrama5-m)"/>
+<rect x="372" y="70" width="148" height="84" rx="8" class="caja" style="fill:var(--paper);"/>
+<text x="446" y="98" class="t t-xs t-b" text-anchor="middle">Batería o supercondensador</text>
+<text x="446" y="120" class="t t-xs t-m" text-anchor="middle">guarda para la noche y los picos</text>
+<path d="M521 112L546 112" class="ln" style="fill:none;stroke:var(--muted);stroke-width:2;stroke-linejoin:round;" marker-end="url(#f06diagrama5-m)"/>
+<rect x="548" y="70" width="148" height="84" rx="8" class="caja" style="fill:var(--paper);"/>
+<text x="622" y="98" class="t t-xs t-b" text-anchor="middle">Regulador de 3,3 V</text>
+<text x="622" y="120" class="t t-xs t-m" text-anchor="middle">LDO o conmutado</text>
+<path d="M697 112L722 112" class="ln" style="fill:none;stroke:var(--muted);stroke-width:2;stroke-linejoin:round;" marker-end="url(#f06diagrama5-m)"/>
+<rect x="724" y="70" width="148" height="84" rx="8" class="caja" style="fill:var(--accent-soft);"/>
+<text x="798" y="98" class="t t-xs t-b" text-anchor="middle">ESP32 del monitor</text>
+<text x="798" y="120" class="t t-xs t-m" text-anchor="middle">duerme y despierta</text>
+<text x="94" y="60" class="t t-xs t-b" text-anchor="middle" style="fill:var(--warm);">☀ luz</text>
+<rect x="20" y="206" width="800" height="120" rx="0" style="fill:var(--line);opacity:0.25;"/>
+<text x="36" y="230" class="t t-s t-b" text-anchor="start">Balance de energía (órdenes de magnitud)</text>
+<text x="36" y="256" class="t t-xs" text-anchor="start">Consumo medio del monitor: 0,443 mA × 3,7 V ≈ 1,6 mW</text>
+<text x="36" y="273" class="t t-xs" text-anchor="start">A pleno sol (1.000 W/m² = 100 mW/cm²) con un panel de 15 %: unos 15 mW por cm²</text>
+<text x="36" y="290" class="t t-xs" text-anchor="start">Con luz de oficina, del orden de decenas de µW por cm²: harían falta decenas de cm²</text>
+<text x="36" y="307" class="t t-xs" text-anchor="start">Un supercondensador de 1 F entre 3,3 V y 2,2 V guarda ½·1·(3,3² − 2,2²) = 3,0 J; un ciclo gasta ≈ 0,9 J</text>
+<text x="430" y="358" class="t t-xs t-m" text-anchor="middle">Los números dependen mucho de la luz real, del ángulo y de las pérdidas del cargador: se miden en el sitio.</text>
+</svg></div><figcaption><b>La cadena de la cosecha.</b> El panel entrega potencia a un controlador de carga, que alimenta una batería 18650 o un supercondensador; el regulador de 3,3 V alimenta el ESP32, que duerme casi todo el tiempo. La energía de la cosecha solo tiene que igualar el promedio, no el pico.</figcaption></figure><div class="prose"><p>Un <b>supercondensador</b> guarda energía como un condensador (<span class="math">E = \tfrac{1}{2}CV^2</span>), soporta cientos de miles de ciclos de carga y descarga y entrega picos altos sin sufrir, pero guarda poca energía por tamaño y se <b>autodescarga</b> rápido. Uno de 1 F que opera entre 3,3 y 2,2 V guarda <span class="math">\tfrac{1}{2}\cdot 1 \cdot (3{,}3^2 - 2{,}2^2) = 3{,}0</span> J; un ciclo del monitor gasta unos 266 mA·s × 3,3 V <span class="math">\approx</span> 0,9 J. Alcanza para tres ciclos, no para una noche. Por eso la combinación habitual es una batería para guardar y un condensador para suavizar los picos de 240 mA.</p></div></section>
+<section><h2>El monitor de plantas pasa a una batería</h2><div class="prose"><p>Con todo lo anterior, el monitor con batería es un programa que <b>no tiene bucle</b>: despierta, hace lo suyo y se duerme. Es el esqueleto, que cada capítulo siguiente rellena (el <code>publicar</code> real es de los capítulos 8 y 9):</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">RTC_DATA_ATTR int ciclo = 0;                       // memoria RTC</span>
+<span class="ln"></span>
+<span class="ln">void setup() {</span>
+<span class="ln">  ciclo++;</span>
+<span class="ln">  pinMode(PIN_BOMBA, OUTPUT);                      // modo de salida y nivel bajo ANTES de soltar la retención</span>
+<span class="ln">  digitalWrite(PIN_BOMBA, LOW);                    // la bomba, apagada antes de todo</span>
+<span class="ln">  gpio_hold_dis((gpio_num_t)PIN_BOMBA);            // al despertar, libera el pin retenido</span>
+<span class="ln">  gpio_deep_sleep_hold_dis();                      // y la retención global del sueño profundo</span>
+<span class="ln">  Lectura l = leerSensores();                      // 0,5 s a 40 mA (capítulo 4)</span>
+<span class="ln">  conectarWifi();                                  // con canal y BSSID guardados en RTC</span>
+<span class="ln">  publicar(l);                                     // 2,0 s a 120 mA</span>
+<span class="ln">  gpio_hold_en((gpio_num_t)PIN_BOMBA);             // mantiene el pin en bajo durante el sueño</span>
+<span class="ln">  gpio_deep_sleep_hold_en();</span>
+<span class="ln">  esp_sleep_enable_timer_wakeup(600ULL * 1000000ULL);   // cada 10 minutos</span>
+<span class="ln">  esp_deep_sleep_start();</span>
+<span class="ln">}</span>
+<span class="ln">void loop() {}</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Cuatro decisiones de diseño que salen de los capítulos anteriores. <b>Primera:</b> en sueño profundo los pines pierden su estado y quedan flotando; un relé conectado a GPIO 25 podría activarse solo. Por eso la bomba se apaga antes de dormir y el pin se <b>retiene</b> en bajo (<code>gpio_hold_en</code> con <code>gpio_deep_sleep_hold_en</code>). Al despertar la retención sigue activa hasta que el programa la suelta: por eso el esqueleto configura el pin como salida en bajo y recién entonces llama <code>gpio_hold_dis()</code> y <code>gpio_deep_sleep_hold_dis()</code>, como indica la documentación de <b>ESP-IDF</b> (<i>Espressif IoT Development Framework</i>, el entorno oficial de desarrollo de Espressif); si no, el pin cambiaría de nivel o no obedecería a <code>digitalWrite</code>. El riego del <a href="04-sensores-y-actuadores.html">capítulo 4</a> ocurre dentro de la ventana despierta y con su tiempo máximo; si hay que regar varios minutos, la bomba va con su propia fuente y el monitor se queda despierto ese rato. <b>Segunda:</b> el <a href="05-tiempo-real.html">capítulo 5</a> deja de importar entre ciclos: las tres tareas existen solo durante la ventana de 2,5 s, y los plazos de esa ventana son lo que acota el consumo. <b>Tercera:</b> medir la batería con un divisor de resistencias grandes o encenderlo solo al medir (un divisor de 2 × 100 kΩ fuga 18 µA, más que el chip dormido), en un pin <b>ADC1</b> libre (<i>Analog-to-Digital Converter</i>, conversor analógico-digital; el ESP32 tiene dos, y el ADC1 sigue disponible con el Wi-Fi encendido) (por ejemplo GPIO 33; el montaje de Wokwi no lo trae). <b>Cuarta:</b> un dispositivo real mide el consumo; el modelo da el orden de magnitud y la medición da el número.</p><p>Una aclaración de escalas con el capítulo 5: allí <span class="math">C = 1</span> ms es el tiempo de CPU de la tarea «medir» (leer el ADC y calcular), que es lo que importa para los plazos; aquí los 0,5 s a 40 mA son la fase completa de medición en el modelo de energía: alimentar el sensor, esperar a que se estabilice y convertir. Son dos modelos de la misma tarea, con dos preguntas distintas (¿llega a tiempo? y ¿cuánta carga gasta?).</p><p>Las cifras finales del monitor, para que los capítulos siguientes las citen: batería 18650 de 2.500 mAh; ciclo cada 10 minutos, <b>0,443 mA promedio y 235 días</b>; cada minuto, 4,343 mA y 24 días; cada 10 segundos, 4 días; cada hora, 1.267 días (más de lo que dura la autodescarga); siempre despierto con Wi-Fi, <b>20,8 horas</b>.</p></div><div class="caso"><b>Un caso real</b><p><b>El sensor que vivía en un cajón con batería de moneda.</b> Un caso típico en sensores de ambiente que prometen «años con una pila»: el prototipo con una placa de desarrollo duraba días, y el producto, con el mismo chip y una placa propia sin regulador de uso general ni chip USB, años. El cambio no fue el programa sino lo que rodea al microcontrolador: el consumo dormido pasó de miliamperios a microamperios. Después se negociaron los otros 2 s de cada ciclo: reconexión rápida, menos envíos y radios de menor potencia. En esa secuencia (medir, quitar fugas, acortar la radio) está casi todo el trabajo de un diseño de baja energía.</p></div><div class="ml"><b>En la práctica</b><p><b>Dónde vive esto hoy.</b> ESP-IDF ofrece los modos de sueño (<code>esp_light_sleep_start</code>, <code>esp_deep_sleep_start</code>), una API de administración de energía (<code>esp_pm_configure</code>) que ajusta la frecuencia y entra a sueño ligero automático, y el coprocesador ULP para vigilar sensores casi sin despertar la CPU. En Zephyr hay una administración de energía a nivel de sistema y de dispositivos. Los equipos reales de campo se miden con perfiladores de corriente (como el Power Profiler Kit II de Nordic Semiconductor) que dibujan la gráfica de este capítulo sobre el hardware. El <a href="08-protocolos-de-iot.html">capítulo 8</a> compara con qué radios se logran vidas de años, y el <a href="09-de-la-placa-a-la-nube.html">capítulo 9</a> decide qué conviene filtrar en el borde para transmitir menos.</p></div></section>
+<section><h2>La idea clave</h2><div class="prose"><p><b>Un dispositivo a batería pasa casi todo el tiempo dormido: el diseño se mide en energía por medición.</b> La energía es el área bajo la curva de corriente; el promedio, esa área dividida entre el periodo; la vida, la capacidad dividida entre el promedio. En el monitor, una ráfaga de 2,5 s cada 10 minutos (0,42 % del tiempo) gasta el 97,8 % de la carga, y por eso lo que se optimiza es la radio (cuánto tiempo y con qué potencia), no el sueño ni el reloj. El modelo da el orden de magnitud: 0,443 mA y 235 días; la medición sobre la placa real da el número. En el <a href="07-buses-de-la-placa.html">capítulo 7</a> el monitor suma sus sensores y su pantalla por <b>I2C</b> (<i>Inter-Integrated Circuit</i>, circuito inter-integrado, de dos cables) y <b>SPI</b> (<i>Serial Peripheral Interface</i>, interfaz serie para periféricos, de cuatro cables).</p></div></section>
+<section><h2>Pruébate</h2><div class="quiz"><h3>Pruébate</h3><details><summary>Una batería de 1.000 mAh alimenta un dispositivo que gasta 2 mA en promedio. ¿Cuánto dura?</summary><p><span class="math">1.000 / 2 = 500</span> h, es decir 20,8 días.</p></details><details><summary>Un ciclo de 60 s: 1 s despierto a 80 mA y 59 s dormido a 20 µA. ¿Cuál es el promedio y cuánto dura una batería de 2.500 mAh?</summary><p><span class="math">I_{prom} = (80 \cdot 1 + 0{,}020 \cdot 59)/60 = 81{,}18/60 = 1{,}353</span> mA, y <span class="math">2.500/1{,}353 = 1.848</span> h, unos 77 días.</p></details><details><summary>En el monitor (ciclo de 10 min), si se baja la corriente dormida de 10 µA a 1 µA, ¿cuánto sube la vida?</summary><p>Casi nada, un 2 %: la carga por ciclo pasa de 266,0 a 260,6 mA·s. El sueño es solo 6 de los 266 mA·s; lo que pesa es la radio (240).</p></details><details><summary>Si la conexión Wi-Fi baja de 2 s a 1 s, ¿cuánto dura la batería en el ciclo de 10 minutos?</summary><p>La carga pasa a <span class="math">20 + 120 + 0{,}010 \cdot 598{,}5 = 146{,}0</span> mA·s, el promedio es 0,243 mA y la batería dura unos 428 días, casi el doble.</p></details><details><summary>¿Qué variable sobrevive al sueño profundo: <code>int a;</code>, <code>static int b;</code> o <code>RTC_DATA_ATTR int c;</code>?</summary><p>Solo <code>c</code>, que vive en la memoria RTC. La RAM no se conserva en el sueño profundo, y las variables globales o estáticas normales están en la RAM: tras despertar, valen su valor inicial.</p></details><details><summary>¿Por qué una placa de desarrollo en sueño profundo gasta mucho más que los 10 µA de la hoja de datos?</summary><p>Porque la hoja de datos habla del <b>chip</b>; la placa suma el regulador (con su corriente de reposo), el LED de encendido y el chip USB-serie, que consumen miliamperios aunque el ESP32 esté dormido.</p></details></div></section>
+<section><h2>Para investigar</h2><div class="investiga"><h3>Para investigar</h3><p class="hint">Estas preguntas no se responden en el capítulo: búscalas por tu cuenta.</p><ol><li>¿Cómo se programa el coprocesador ULP del ESP32 y qué límites tiene frente a la CPU principal (memoria, periféricos que alcanza, tipo de instrucciones)?<small>Pista: busca «ESP32 ULP programming assembly RISC-V memory limits».</small></li><li>¿Por qué una celda de iones de litio se degrada más rápido si se guarda cargada al 100 % y con calor, y qué nivel de carga se recomienda para un dispositivo que pasará meses sin cargarse?<small>Pista: busca «lithium-ion storage state of charge calendar aging».</small></li><li>¿Cómo mide un perfilador de corriente como el Power Profiler Kit II desde microamperios hasta amperios con buena precisión?<small>Pista: busca «source measure unit shunt resistor ranges profiler».</small></li><li>¿Qué es el seguimiento del punto de máxima potencia (MPPT) de un panel solar y por qué importa más cuando la potencia es muy pequeña?</li><li>¿Qué son los intervalos DTIM y el ahorro de energía del Wi-Fi (<i>Wi-Fi power save</i>), y qué papel tienen en un dispositivo que debe permanecer conectado?</li></ol></div></section>
+<section><h2>Para saber más</h2><div class="vids"><span>Para saber más</span><a class="vid" href="https://www.espressif.com/sites/default/files/documentation/esp32_datasheet_en.pdf" target="_blank" rel="noopener">Hoja de datos del ESP32 <small>las tablas de consumo por modos de energía y por modos de radio, en inglés</small></a><a class="vid" href="https://docs.espressif.com/projects/esp-idf/en/latest/esp32/api-reference/system/sleep_modes.html" target="_blank" rel="noopener">ESP-IDF: modos de sueño <small>el sueño ligero y el profundo, sus fuentes de despertar y la memoria RTC, en inglés</small></a><a class="vid" href="https://docs.espressif.com/projects/esp-idf/en/latest/esp32/api-reference/system/power_management.html" target="_blank" rel="noopener">ESP-IDF: administración de energía <small>el escalado de frecuencia y el sueño ligero automático, en inglés</small></a><a class="vid" href="https://github.com/NordicSemiconductor/pc-nrfconnect-ppk" target="_blank" rel="noopener">Aplicación del Power Profiler Kit II de Nordic (GitHub) <small>el programa del instrumento que mide el perfil de corriente de un dispositivo real, en inglés</small></a><a class="vid" href="https://ptolemy.berkeley.edu/books/leeseshia/" target="_blank" rel="noopener">Lee y Seshia, <i>Introduction to Embedded Systems</i> <small>el libro de referencia, gratis, en inglés</small></a><a class="vid" href="https://en.wikipedia.org/wiki/Dynamic_voltage_scaling" target="_blank" rel="noopener">Escalado dinámico de voltaje y frecuencia (Wikipedia) <small>por qué bajar la frecuencia ahorra potencia, pero no siempre energía, en inglés</small></a><a class="vid" href="https://docs.wokwi.com/guides/esp32" target="_blank" rel="noopener">Wokwi: guía del ESP32 <small>qué periféricos simula Wokwi y cuáles solo en parte, en inglés</small></a></div></section>
+<label class="got"><input type="checkbox" id="got"> Lo tengo claro</label>
+<nav class="pager" id="pager" aria-label="Capítulo anterior y siguiente"></nav>
+</main>
+</div>
+<footer><span>Generado, editado y curado por <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">Alexander A. Ramírez M.</a></span><span>El contenido se comparte bajo la licencia <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.es" target="_blank" rel="noopener">CC BY-SA 4.0, Atribución/Reconocimiento-CompartirIgual 4.0 Internacional</a>.</span><span>© 2002–<span data-anio>2026</span> Alexander A. Ramírez M. · <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">LinkedIn</a> · <a href="https://github.com/aaramirez" target="_blank" rel="noopener">GitHub</a></span><script>document.querySelectorAll('[data-anio]').forEach(function (e) { e.textContent = new Date().getFullYear(); });</script></footer>
+</div>
+<script src="assets/lab.js"></script>
+<script>
+(function(){
+  var raiz=document.querySelector('[id="06-lab-1"]');
+  function $(id){return raiz.querySelector('#e61-'+id);}
+  function nf(n,d){var s=Math.abs(n).toFixed(d).split('.');s[0]=s[0].replace(/\B(?=(\d{3})+(?!\d))/g,'.');return (n<0?'−':'')+s.join(',');}
+  function col(){var g=function(n,d){return getComputedStyle(raiz).getPropertyValue(n).trim()||d;};
+    return{ink:g('--ink','#1b1f2a'),muted:g('--muted','#6b7280'),line:g('--line','#d9dce3'),paper:g('--paper','#f6f5f1'),accent:g('--accent','#2a4fd6'),good:g('--good','#2a8f5b'),warm:g('--warm','#d1633a')};}
+  function vigilar(f){try{matchMedia('(prefers-color-scheme: dark)').addEventListener('change',f);}catch(e){} new MutationObserver(f).observe(document.documentElement,{attributes:true});}
+  var cv=$('c1'),x=cv.getContext('2d');
+  var PMIN=5,PMAX=86400,LISTA=[5,10,20,30,60,120,300,600,1200,1800,3600,7200,10800,21600,43200,86400];
+  function periodo(v){return LISTA[v];}
+  function pcont(i){return PMIN*Math.pow(PMAX/PMIN,i/100);}
+  function fper(p){if(p<60)return nf(p,0)+' s';if(p<3600)return nf(p/60,p%60?1:0)+' min';return nf(p/3600,p%3600?1:0)+' h';}
+  function modelo(p,r,w,sl,cap,aw){
+    if(aw)return{q:null,prom:r,dias:cap/r/24,horas:cap/r,a:0,b:0,c:0};
+    w=Math.min(w,p-0.5);   /* el ciclo cabe en el periodo: medir 0,5 s + conexión + sueño */
+    var a=40*0.5,b=r*w,c=sl*Math.max(0,p-0.5-w),q=a+b+c,prom=q/p;
+    return{q:q,prom:prom,dias:cap/prom/24,horas:cap/prom,a:a,b:b,c:c};
+  }
+  function dibujar(){
+    var c=col(),p=periodo(+$('p').value),r=+$('r').value,w=+$('w').value,cap=+$('c').value,mv=$('m').value,aw=mv==='awake',sl=aw?0:+mv;
+    $('p-o').textContent=fper(p);$('r-o').textContent=r;$('w-o').textContent=nf(w,1);$('c-o').textContent=nf(cap,0);
+    $('s1').style.background=c.accent;$('s2').style.background=c.warm;$('s3').style.background=c.good;
+    var m=modelo(p,r,w,sl,cap,aw);m.lim=!aw&&w>p-0.5;m.wef=Math.min(w,p-0.5);
+    var W=640,H=250;x.clearRect(0,0,W,H);x.fillStyle=c.paper;x.fillRect(0,0,W,H);x.font='11px sans-serif';
+    var l=48,rr=410,t=24,b=44,pw=rr-l,ph=H-t-b;
+    var yl=function(d){return t+ph-(Math.log(Math.max(d,0.05))-Math.log(0.05))/(Math.log(10000)-Math.log(0.05))*ph;};
+    var xl=function(q){return l+(Math.log(q)-Math.log(PMIN))/(Math.log(PMAX)-Math.log(PMIN))*pw;};
+    x.strokeStyle=c.line;x.fillStyle=c.muted;x.lineWidth=1;
+    [0.1,1,10,100,1000,10000].forEach(function(d){x.beginPath();x.moveTo(l,yl(d));x.lineTo(rr,yl(d));x.stroke();x.fillText(nf(d,d<1?1:0),4,yl(d)+4);});
+    [[10,'10 s'],[60,'1 min'],[600,'10 min'],[3600,'1 h'],[86400,'24 h']].forEach(function(e){x.beginPath();x.moveTo(xl(e[0]),t+ph);x.lineTo(xl(e[0]),t+ph+4);x.stroke();x.fillText(e[1],xl(e[0])-14,t+ph+18);});
+    x.fillText('días de batería',4,14);x.fillText('periodo del ciclo',rr-90,H-8);
+    x.strokeStyle=c.muted;x.setLineDash([5,4]);x.beginPath();x.moveTo(l,yl(365));x.lineTo(rr,yl(365));x.stroke();x.setLineDash([]);x.fillText('1 año',l+4,yl(365)-4);
+    if(!aw){x.strokeStyle=c.accent;x.lineWidth=2.4;x.beginPath();
+      for(var i=0;i<=100;i++){var pp=pcont(i),mm=modelo(pp,r,w,sl,cap,false);var X=xl(pp),Y=yl(mm.dias);if(i)x.lineTo(X,Y);else x.moveTo(X,Y);}x.stroke();
+      x.fillStyle=c.warm;x.beginPath();x.arc(xl(p),yl(m.dias),6,0,2*Math.PI);x.fill();}
+    else{x.fillStyle=c.warm;x.fillRect(l,yl(m.dias)-2,pw,4);x.fillStyle=c.muted;x.fillText('siempre despierto: '+nf(m.horas,1)+' h',l+8,yl(m.dias)-8);}
+    /* barra de reparto */
+    var bx=440,bw=170,tot=aw?1:m.q,parts=aw?[[0,c.accent],[1,c.warm],[0,c.good]]:[[m.a,c.accent],[m.b,c.warm],[m.c,c.good]];
+    x.fillStyle=c.muted;x.fillText('Carga por ciclo',bx,t-6);
+    var y=t;
+    parts.forEach(function(e){var h=ph*e[0]/tot;x.fillStyle=e[1];x.fillRect(bx,y,60,h);y+=h;});
+    y=t;parts.forEach(function(e,i){var h=ph*e[0]/tot;if(h>14){x.fillStyle=c.ink;x.fillText(nf(100*e[0]/tot,1)+' %',bx+68,y+h/2+4);}y+=h;});
+    informar(m,p,aw);
+  }
+  function informar(m,p,aw){
+    var t;
+    if(aw)t='Sin ciclo de trabajo la radio gasta siempre: promedio <b>'+nf(m.prom,0)+' mA</b> y la batería dura <b class="warn">'+nf(m.horas,1)+' horas</b>.';
+    else{var d=m.dias;t='Carga por ciclo <b>'+nf(m.q,1)+' mA·s</b> (medir '+nf(m.a,1)+', radio '+nf(m.b,1)+', sueño '+nf(m.c,1)+'). Promedio <b>'+nf(m.prom,3)+' mA</b>; la batería dura <b class="'+(d>=100?'ok':'warn')+'">'+(d>=1?nf(d,d<10?1:0)+' días':nf(m.horas,1)+' horas')+'</b>. ';
+      var mayor=Math.max(m.a,m.b,m.c);t+='Lo que más gasta: <b>'+(mayor===m.b?'la radio':mayor===m.c?'el sueño':'medir')+'</b> ('+nf(100*mayor/m.q,0)+' % de la carga).';
+      if(m.lim)t+=' <b class="warn">Aviso:</b> con un periodo de '+fper(p)+' la conexión no puede durar '+nf(+$('w').value,1)+' s; se limitó a '+nf(m.wef,1)+' s (periodo menos 0,5 s de medida) para que el ciclo quepa en el periodo.';
+      if(d>1000)t+=' Más de unos años manda la autodescarga de la celda, que este modelo no incluye.';}
+    $('out').innerHTML='<span>'+t+'</span>';
+  }
+  ['p','r','w','c'].forEach(function(k){$(k).addEventListener('input',dibujar);});$('m').addEventListener('change',dibujar);
+  vigilar(dibujar);dibujar();
+})();
+</script>
+<script>
+(function(){
+  var raiz=document.querySelector('[id="06-lab-2"]');
+  function $(id){return raiz.querySelector('#e62-'+id);}
+  function nf(n,d){var s=Math.abs(n).toFixed(d).split('.');s[0]=s[0].replace(/\B(?=(\d{3})+(?!\d))/g,'.');return (n<0?'−':'')+s.join(',');}
+  function col(){var g=function(n,d){return getComputedStyle(raiz).getPropertyValue(n).trim()||d;};
+    return{ink:g('--ink','#1b1f2a'),muted:g('--muted','#6b7280'),line:g('--line','#d9dce3'),paper:g('--paper','#f6f5f1'),accent:g('--accent','#2a4fd6'),good:g('--good','#2a8f5b'),warm:g('--warm','#d1633a')};}
+  function vigilar(f){try{matchMedia('(prefers-color-scheme: dark)').addEventListener('change',f);}catch(e){} new MutationObserver(f).observe(document.documentElement,{attributes:true});}
+  var c1=$('c1'),x=c1.getContext('2d'),c2=$('c2'),y=c2.getContext('2d');
+  var T=600;
+  function dibujar(){
+    var c=col(),w=+$('w').value,r=+$('r').value,pk=$('pk').checked,sl=+$('m').value;
+    $('w-o').textContent=nf(w,1);$('r-o').textContent=r;
+    $('s1').style.background=c.accent;$('s2').style.background=c.warm;$('s3').style.background=c.good;
+    var qa=20,qb=r*w,qc=sl*(T-0.5-w),q=qa+qb+qc;
+    /* perfil ampliado: 0 .. 0.5+w+1,5 s */
+    var W=640,H=260,l=44,rr=626,t=18,b=34,pw=rr-l,ph=H-t-b,tm=0.5+w+1.5,IM=250;
+    var X=function(s){return l+pw*s/tm;},Y=function(i){return t+ph-ph*Math.min(i,IM)/IM;};
+    x.clearRect(0,0,W,H);x.fillStyle=c.paper;x.fillRect(0,0,W,H);x.font='11px sans-serif';
+    x.strokeStyle=c.line;x.fillStyle=c.muted;x.lineWidth=1;
+    [0,50,100,150,200,250].forEach(function(i){x.beginPath();x.moveTo(l,Y(i));x.lineTo(rr,Y(i));x.stroke();x.fillText(i,10,Y(i)+4);});
+    for(var s=0;s<=tm;s+=0.5){x.fillText(nf(s,1),X(s)-6,H-16);}
+    x.fillText('mA',10,12);x.fillText('s',rr-8,H-4);
+    function area(a,bb,i,color){x.globalAlpha=.3;x.fillStyle=color;x.fillRect(X(a),Y(i),X(bb)-X(a),Y(0)-Y(i));x.globalAlpha=1;}
+    area(0,0.5,40,c.accent);
+    x.strokeStyle=c.accent;x.lineWidth=2.4;x.beginPath();x.moveTo(X(0),Y(40));x.lineTo(X(0.5),Y(40));x.stroke();
+    var e1=0.5+w;
+    if(!pk){area(0.5,e1,r,c.warm);x.strokeStyle=c.warm;x.beginPath();x.moveTo(X(0.5),Y(r));x.lineTo(X(e1),Y(r));x.stroke();}
+    else{
+      var n=Math.round(w*5),lo=(r-0.2*240)/0.8;x.fillStyle=c.warm;x.globalAlpha=.3;
+      x.strokeStyle=c.warm;x.lineWidth=2;x.beginPath();x.moveTo(X(0.5),Y(lo));
+      for(var k=0;k<n;k++){var a=0.5+w*k/n,m1=a+w/n*0.8,b2=a+w/n;
+        x.lineTo(X(a),Y(lo));x.lineTo(X(m1),Y(lo));x.lineTo(X(m1),Y(240));x.lineTo(X(b2),Y(240));x.lineTo(X(b2),Y(lo));}
+      x.stroke();x.globalAlpha=1;
+      for(var k2=0;k2<n;k2++){var a2=0.5+w*k2/n,m2=a2+w/n*0.8,b3=a2+w/n;area(a2,m2,lo,c.warm);area(m2,b3,240,c.warm);}
+    }
+    var yb=Y(sl);area(e1,tm,sl,c.good);x.strokeStyle=c.good;x.lineWidth=2.4;x.beginPath();x.moveTo(X(e1),yb);x.lineTo(X(tm),yb);x.stroke();
+    x.fillStyle=c.ink;x.fillText('medir '+nf(qa,0)+' mA·s',X(0)+4,Y(40)-6);
+    x.fillText('Wi-Fi '+nf(qb,0)+' mA·s',X(0.5)+6,Y(pk?240:r)-6);
+    x.fillText('entre ciclos: '+(sl<1?nf(sl*1000,0)+' µA':nf(sl,0)+' mA'),X(e1)+6,Math.min(yb-6,Y(0)-22));
+    /* ciclo completo */
+    y.clearRect(0,0,640,60);y.fillStyle=c.paper;y.fillRect(0,0,640,60);y.font='11px sans-serif';
+    function barra(top,f,label){var xx=20,tot=600;y.fillStyle=c.muted;y.fillText(label,xx,top-3);var wd=600,cx=xx;
+      [[f[0],c.accent],[f[1],c.warm],[f[2],c.good]].forEach(function(e){var ww=Math.max(e[0]*wd,e[0]>0?1.5:0);y.fillStyle=e[1];y.fillRect(cx,top,ww,12);cx+=e[0]*wd;});}
+    barra(16,[0.5/T,w/T,(T-0.5-w)/T],'del tiempo ('+nf(100*(0.5+w)/T,2)+' % despierto)');
+    barra(46,[qa/q,qb/q,qc/q],'de la carga ('+nf(100*(qa+qb)/q,1)+' % en la ráfaga)');
+    var prom=q/T;
+    $('out').innerHTML='<span>Carga por ciclo <b>'+nf(q,1)+' mA·s</b> (medir '+nf(qa,0)+', Wi-Fi '+nf(qb,0)+', entre ciclos '+nf(qc,1)+'). Promedio <b>'+nf(prom,3)+' mA</b>; con 2.500 mAh, <b class="'+(sl<1?'ok':'warn')+'">'+nf(2500/prom/24,0)+' días</b>. El despierto es el '+nf(100*(0.5+w)/T,2)+' % del tiempo y el '+nf(100*(qa+qb)/q,1)+' % de la carga. '+(pk?'Los picos cambian la forma, no el área: lo que sube es la corriente que debe entregar la batería.':'')+'</span>';
+  }
+  ['w','r'].forEach(function(k){$(k).addEventListener('input',dibujar);});$('pk').addEventListener('change',dibujar);$('m').addEventListener('change',dibujar);
+  vigilar(dibujar);dibujar();
+})();
+</script>
+</body>
+</html>

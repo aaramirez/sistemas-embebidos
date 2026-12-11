@@ -1,0 +1,975 @@
+<!doctype html>
+<html lang="es">
+<head>
+<!-- Google Tag Manager -->
+<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+})(window,document,'script','dataLayer','GTM-KX76XF8R');</script>
+<!-- End Google Tag Manager -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tiempo real · Sistemas embebidos e IoT · Sistemas embebidos e IoT</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="Computadores pequeños que miden y actúan sobre el mundo: microcontroladores, entradas y salidas, interrupciones, tiempo real, sensores, energía, los buses I2C y SPI, MQTT y LoRa, seguridad y actualizaciones remotas, de la placa a la nube.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;600&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400;1,8..60,600&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous" referrerpolicy="no-referrer">
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<!-- Google Tag Manager (noscript) -->
+<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-KX76XF8R"
+height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+<!-- End Google Tag Manager (noscript) -->
+<div class="wrap" data-page="tiempo-real">
+<header class="topbar"><a class="brand" href="index.html">Sistemas embebidos e <b>IoT</b></a><span class="eyebrow">Curso visual e interactivo · Computación</span><a class="al-sitio" href="https://aaramirez.github.io/">← Todos los cursos</a></header>
+<div class="layout">
+<nav class="toc" id="toc" aria-label="Ruta de aprendizaje"></nav>
+<main>
+<header class="page-head"><span class="num">CAPÍTULO 05 DE 11</span><h1>Sistemas de tiempo real y RTOS</h1><p class="lede">Hasta aquí el monitor hace todo en un solo bucle: mide, muestra y comunica, una cosa después de otra. Basta que comunicar tarde un poco más para que la medición llegue tarde. Este capítulo le agrega lo que le faltaba para decir con seguridad que cada trabajo termina a tiempo: un sistema operativo de tiempo real (tareas con prioridad, colas y semáforos), el modelo de tareas periódicas, la planificación de tasa monotónica con la demostración de la cota de Liu y Layland, EDF con su utilización del 100 %, el análisis de tiempo de respuesta y la inversión de prioridad que reinició a la sonda Mars Pathfinder. Termina con el monitor repartido en tres tareas: medir, mostrar y comunicar.</p></header>
+<p class="aviso-curado" role="note">El material de Computación está en proceso de curado: puede tener errores.</p>
+<section><div class="prose"><p>El hilo del curso: el monitor ya filtra, calibra y decide cuándo regar (<a href="04-sensores-y-actuadores.html">capítulo 4</a>), pero todo vive en un único bucle. Aquí gana una <b>estructura</b>: se parte en tres tareas, <b>medir</b>, <b>mostrar</b> y <b>comunicar</b>, cada una con su periodo y su prioridad, y se demuestra antes de ejecutar que ninguna pierde su plazo. Los sistemas operativos de uso general (planificación, sincronización, semáforos) están en <a href="https://aaramirez.github.io/sistemas-operativos/05-planificacion.html" target="_blank" rel="noopener">Sistemas operativos</a>; aquí solo se usa lo mínimo y se agrega lo propio del tiempo real.</p></div></section>
+<section><h2>Tiempo real no es rápido, es predecible: plazos duros, firmes y blandos</h2><div class="analogia"><b>Imagínalo así</b><p>Piensa en un tren de cercanías. No importa que sea el más veloz de la ciudad: importa que salga a las 7:42 <b>todos</b> los días. Un tren rapidísimo que a veces sale a las 7:42 y a veces a las 7:50 es inútil para quien tiene que tomar la conexión. Un sistema de tiempo real es el tren puntual, no el tren veloz.</p></div><div class="prose"><p>Un <b>sistema de tiempo real</b> (<i>real-time system</i>) es uno donde la corrección depende no solo de <b>qué</b> resultado calcula, sino de <b>cuándo</b> lo entrega. El tiempo que importa es el <b>plazo</b> (<i>deadline</i>): el instante límite para terminar un trabajo. Lo que lo distingue de un sistema rápido es la <b>predecibilidad</b> (<i>predictability</i>): se puede afirmar, antes de ejecutar, cuánto tarda <b>en el peor caso</b>. Un procesador con memoria caché, interrupciones y un recolector de basura puede ser muy rápido en promedio y muy impredecible en el peor caso; el tiempo real se diseña mirando el peor caso, no el promedio.</p><p>Según qué pasa cuando un plazo se vence, se distinguen tres clases (Buttazzo las define así):</p><ul><li><b>Plazo duro</b> (<i>hard deadline</i>): un solo plazo perdido es una falla grave del sistema. Para el monitor, apagar la bomba antes de que la maceta rebose.</li><li><b>Plazo firme</b> (<i>firm deadline</i>): un resultado tardío no sirve y se descarta, pero no hay daño. Publicar la lectura de la humedad cuando ya hay una lectura más nueva.</li><li><b>Plazo blando</b> (<i>soft deadline</i>): un resultado tardío todavía vale algo, menos cuanto más tarde. Refrescar la pantalla <b>OLED</b> (<i>Organic Light-Emitting Diode</i>, diodo orgánico emisor de luz).</li></ul></div><figure class="fig fig-comparacion" id="05-diagrama-1"><div class="lienzo"><svg viewBox="0 0 860 360" style="min-width:760px" role="img" aria-label="Tres clases de plazo, cada una con una curva del valor del resultado contra el momento de entrega. En el plazo duro, entregar tarde no solo vale cero: causa un daño grave, como desbordar la maceta. En el plazo firme, el resultado entregado tarde vale cero y se descarta, pero no pasa nada grave, como publicar una lectura cuando ya hay otra más nueva. En el plazo blando, el valor decae poco a poco, como refrescar la pantalla OLED." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="f05diagrama1-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="f05diagrama1-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="f05diagrama1-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="f05diagrama1-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="f05diagrama1-i" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker></defs>
+<text x="20" y="24" class="t t-xs t-b t-m" text-anchor="start">EL PLAZO NO ES LA VELOCIDAD: ES LO QUE PASA SI SE VENCE</text>
+<text x="40" y="54" class="t t-s t-b" text-anchor="start" style="fill:var(--warm);">Duro</text>
+<text x="40" y="70" class="t t-xs t-m" text-anchor="start">Entregar tarde es una falla grave</text>
+<path d="M40 100L40 250" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1.4;stroke-linejoin:round;"/>
+<path d="M40 190L270 190" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1.4;stroke-linejoin:round;"/>
+<text x="48" y="108" class="t t-xs t-m" text-anchor="start">valor</text>
+<text x="270" y="206" class="t t-xs t-m" text-anchor="end">cuándo se entrega</text>
+<text x="34" y="194" class="t t-xs t-m" text-anchor="end">0</text>
+<path d="M170 100L170 250" class="ln" style="fill:none;stroke:var(--muted);stroke-width:1.2;stroke-dasharray:6 4;stroke-linejoin:round;"/>
+<text x="170" y="266" class="t t-xs t-m" text-anchor="middle">plazo</text>
+<path d="M40 120L170 120L170 245L270 245" class="ln" style="fill:none;stroke:var(--warm);stroke-width:3;stroke-linejoin:round;"/>
+<text x="266" y="240" class="t t-xs t-b" text-anchor="end" style="fill:var(--warm);">daño</text>
+<text x="40" y="292" class="t t-xs t-m" text-anchor="start">Apagar la bomba antes de que</text>
+<text x="40" y="307" class="t t-xs t-m" text-anchor="start">la maceta rebose.</text>
+<text x="40" y="322" class="t t-xs t-m" text-anchor="start">Un solo plazo perdido es un</text>
+<text x="40" y="337" class="t t-xs t-m" text-anchor="start">defecto del sistema.</text>
+<text x="320" y="54" class="t t-s t-b" text-anchor="start" style="fill:var(--accent);">Firme</text>
+<text x="320" y="70" class="t t-xs t-m" text-anchor="start">Entregar tarde no sirve, pero no daña</text>
+<path d="M320 100L320 250" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1.4;stroke-linejoin:round;"/>
+<path d="M320 190L550 190" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1.4;stroke-linejoin:round;"/>
+<text x="328" y="108" class="t t-xs t-m" text-anchor="start">valor</text>
+<text x="550" y="206" class="t t-xs t-m" text-anchor="end">cuándo se entrega</text>
+<text x="314" y="194" class="t t-xs t-m" text-anchor="end">0</text>
+<path d="M450 100L450 250" class="ln" style="fill:none;stroke:var(--muted);stroke-width:1.2;stroke-dasharray:6 4;stroke-linejoin:round;"/>
+<text x="450" y="266" class="t t-xs t-m" text-anchor="middle">plazo</text>
+<path d="M320 120L450 120L450 190L550 190" class="ln" style="fill:none;stroke:var(--accent);stroke-width:3;stroke-linejoin:round;"/>
+<text x="320" y="292" class="t t-xs t-m" text-anchor="start">Publicar la lectura antes de</text>
+<text x="320" y="307" class="t t-xs t-m" text-anchor="start">que llegue la siguiente.</text>
+<text x="320" y="322" class="t t-xs t-m" text-anchor="start">Se descarta; se tolera perder</text>
+<text x="320" y="337" class="t t-xs t-m" text-anchor="start">alguna de vez en cuando.</text>
+<text x="600" y="54" class="t t-s t-b" text-anchor="start" style="fill:var(--good);">Blando</text>
+<text x="600" y="70" class="t t-xs t-m" text-anchor="start">Entregar tarde vale menos</text>
+<path d="M600 100L600 250" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1.4;stroke-linejoin:round;"/>
+<path d="M600 190L830 190" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1.4;stroke-linejoin:round;"/>
+<text x="608" y="108" class="t t-xs t-m" text-anchor="start">valor</text>
+<text x="830" y="206" class="t t-xs t-m" text-anchor="end">cuándo se entrega</text>
+<text x="594" y="194" class="t t-xs t-m" text-anchor="end">0</text>
+<path d="M730 100L730 250" class="ln" style="fill:none;stroke:var(--muted);stroke-width:1.2;stroke-dasharray:6 4;stroke-linejoin:round;"/>
+<text x="730" y="266" class="t t-xs t-m" text-anchor="middle">plazo</text>
+<path d="M600 120L730 120L735 130.7L740 139.8L745 147.5L750 154.1L755 159.6L760 164.2L765 168.2L770 171.5L775 174.4L780 176.8L785 178.8L790 180.5L795 182L800 183.2L805 184.3L810 185.1L815 185.9L820 186.5L825 187L830 187.5" class="ln" style="fill:none;stroke:var(--good);stroke-width:3;stroke-linejoin:round;"/>
+<text x="600" y="292" class="t t-xs t-m" text-anchor="start">Refrescar la pantalla OLED.</text>
+<text x="600" y="307" class="t t-xs t-m" text-anchor="start">Un retraso se nota, y se pierde</text>
+<text x="600" y="322" class="t t-xs t-m" text-anchor="start">calidad poco a poco.</text>
+<text x="600" y="337" class="t t-xs t-m" text-anchor="start"></text>
+</svg></div><figcaption><b>Tres clases de plazo.</b> El eje vertical es el valor del resultado y el horizontal, cuándo se entrega. En el plazo duro, pasar la línea punteada cuesta un daño; en el firme, el valor cae a cero; en el blando, decae poco a poco.</figcaption></figure><div class="prose"><p>Lo duro, lo firme y lo blando no son propiedades del sistema entero, sino de cada <b>tarea</b>: en el mismo monitor conviven las tres. Por eso el diseño empieza por escribir, para cada trabajo, su periodo, su plazo y qué pasa si se pierde.</p></div></section>
+<section><h2>Un sistema operativo de tiempo real: tareas, colas, semáforos y <i>ticks</i></h2><div class="prose"><p>En el <i>superloop</i> del <a href="01-que-es-un-sistema-embebido.html">capítulo 1</a> todo corre en un bucle: si la comunicación tarda 300 ms, la medición espera 300 ms. Un <b>sistema operativo de tiempo real</b> (<i>Real-Time Operating System</i>, RTOS) cambia el modelo: cada trabajo es una <b>tarea</b> (<i>task</i>) con su propia pila y su <b>prioridad</b> (<i>priority</i>), y un <b>núcleo</b> (<i>kernel</i>) pequeño decide en cada momento cuál corre. Un microcontrolador casi nunca tiene memoria virtual, así que una tarea es como un hilo de un sistema operativo de escritorio, sin los procesos. La diferencia de fondo está en lo que se optimiza: un sistema de escritorio busca equidad y buen rendimiento promedio; un RTOS busca que el <b>peor caso</b> sea acotado.</p><p>El planificador típico es <b>expropiativo y de prioridad fija</b> (<i>preemptive fixed-priority</i>): corre siempre la tarea <b>lista</b> (<i>ready</i>) de mayor prioridad, y si una de mayor prioridad se vuelve lista, desaloja a la que corre en ese instante. Una tarea que espera un dato, un tiempo o un cerrojo no usa la <b>CPU</b> (<i>Central Processing Unit</i>, unidad central de procesamiento): está <b>bloqueada</b> (<i>blocked</i>). Las piezas de un RTOS son pocas:</p><ul><li><b>Tareas</b> con estados (lista, en ejecución, bloqueada, suspendida) y una prioridad.</li><li>El <b><i>tick</b></i>: un temporizador del sistema (un periodo fijo, de 1 ms en Arduino-ESP32 y de 10 ms por omisión en <b>ESP-IDF</b>, <i>Espressif IoT Development Framework</i>, el entorno oficial de desarrollo de Espressif, donde se configura) que revisa cada vez si hay que cambiar de tarea. Las esperas con <code>vTaskDelay</code> se cuentan en ticks.</li><li><b>Colas</b> (<i>queues</i>): una tarea o una <b>ISR</b> (<i>Interrupt Service Routine</i>, rutina de servicio de interrupción) deja un dato, otra lo toma. Reemplazan las variables compartidas con <code>volatile</code> del <a href="03-interrupciones-y-temporizadores.html">capítulo 3</a>: el núcleo se ocupa de la exclusión.</li><li><b>Semáforos</b> (<i>semaphores</i>): un binario sirve de aviso («ya hay dato»), uno de conteo cuenta eventos, y un <b>mutex</b> (<i>mutual exclusion</i>) protege un recurso compartido, de modo que solo una tarea lo use a la vez. El mutex es el que sabe de prioridades, y la sección «Inversión de prioridad, herencia y techo de prioridad» explica por qué eso es vital.</li></ul></div><figure class="fig fig-flujo" id="05-diagrama-2"><div class="lienzo"><svg viewBox="0 0 860 400" style="min-width:760px" role="img" aria-label="Los estados de una tarea en FreeRTOS. Lista: puede correr y espera la CPU. En ejecución: es la que usa la CPU, y siempre es la lista de mayor prioridad. Bloqueada: espera un tiempo (vTaskDelay), un dato en una cola o un semáforo. Suspendida: detenida a mano hasta que alguien la reanude. De lista a en ejecución la elige el planificador; de en ejecución a lista la desaloja una tarea de mayor prioridad; de en ejecución a bloqueada pasa por una espera; de bloqueada a lista pasa cuando vence el tiempo o llega el evento." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="f05diagrama2-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="f05diagrama2-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="f05diagrama2-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="f05diagrama2-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="f05diagrama2-i" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker></defs>
+<text x="20" y="24" class="t t-xs t-b t-m" text-anchor="start">LA VIDA DE UNA TAREA EN UN RTOS (FreeRTOS)</text>
+<rect x="60" y="150" width="200" height="70" rx="8" class="caja" style="fill:var(--accent-soft);"/>
+<text x="160" y="182" class="t t-s t-b" text-anchor="middle">Lista</text>
+<text x="160" y="200" class="t t-xs t-m" text-anchor="middle">(Ready)</text>
+<rect x="600" y="150" width="200" height="70" rx="8" class="caja" style="fill:var(--card);stroke:var(--good);stroke-width:2.4;"/>
+<text x="700" y="182" class="t t-s t-b" text-anchor="middle">En ejecución</text>
+<text x="700" y="200" class="t t-xs t-m" text-anchor="middle">(Running)</text>
+<rect x="330" y="300" width="200" height="70" rx="8" class="caja" style="fill:var(--paper);"/>
+<text x="430" y="332" class="t t-s t-b" text-anchor="middle">Bloqueada</text>
+<text x="430" y="350" class="t t-xs t-m" text-anchor="middle">(Blocked)</text>
+<rect x="330" y="50" width="200" height="70" rx="8" class="caja" style="fill:var(--paper);"/>
+<text x="430" y="82" class="t t-s t-b" text-anchor="middle">Suspendida</text>
+<text x="430" y="100" class="t t-xs t-m" text-anchor="middle">(Suspended)</text>
+<path d="M262 170L598 170" class="ln" style="fill:none;stroke:var(--good);stroke-width:2.2;stroke-linejoin:round;" marker-end="url(#f05diagrama2-g)"/>
+<text x="430" y="160" class="t t-xs t-b" text-anchor="middle" style="fill:var(--good);">el planificador la elige (la de mayor prioridad)</text>
+<path d="M598 200L262 200" class="ln" style="fill:none;stroke:var(--warm);stroke-width:2.2;stroke-linejoin:round;" marker-end="url(#f05diagrama2-w)"/>
+<text x="430" y="218" class="t t-xs t-b" text-anchor="middle" style="fill:var(--warm);">otra de mayor prioridad se vuelve lista (expropiación)</text>
+<text x="430" y="233" class="t t-xs t-m" text-anchor="middle">o se acaba su turno entre iguales (cada tick)</text>
+<path d="M700 220L700 335L532 335" class="ln" style="fill:none;stroke:var(--accent);stroke-width:2.2;stroke-linejoin:round;" marker-end="url(#f05diagrama2-a)"/>
+<text x="712" y="290" class="t t-xs t-b" text-anchor="start" style="fill:var(--accent);">vTaskDelay(), espera una</text>
+<text x="712" y="305" class="t t-xs t-b" text-anchor="start" style="fill:var(--accent);">cola o un semáforo</text>
+<path d="M330 335L160 335L160 222" class="ln" style="fill:none;stroke:var(--accent);stroke-width:2.2;stroke-linejoin:round;" marker-end="url(#f05diagrama2-a)"/>
+<text x="150" y="290" class="t t-xs t-b" text-anchor="end" style="fill:var(--accent);">venció el tiempo,</text>
+<text x="150" y="305" class="t t-xs t-b" text-anchor="end" style="fill:var(--accent);">llegó el dato o se liberó</text>
+<text x="150" y="320" class="t t-xs t-b" text-anchor="end" style="fill:var(--accent);">el cerrojo</text>
+<path d="M160 148L160 85L326 85" class="ln" style="fill:none;stroke:var(--muted);stroke-width:1.6;stroke-dasharray:6 4;stroke-linejoin:round;" marker-end="url(#f05diagrama2-m)"/>
+<text x="110" y="118" class="t t-xs t-m" text-anchor="middle">vTaskSuspend()</text>
+<path d="M530 85L700 85L700 148" class="ln" style="fill:none;stroke:var(--muted);stroke-width:1.6;stroke-dasharray:6 4;stroke-linejoin:round;" marker-end="url(#f05diagrama2-m)"/>
+<text x="740" y="118" class="t t-xs t-m" text-anchor="middle">vTaskResume()</text>
+<text x="430" y="385" class="t t-xs t-m" text-anchor="middle">El tick (1 ms en Arduino-ESP32, 10 ms en ESP-IDF por omisión) es el reloj con que el planificador revisa quién debe correr.</text>
+</svg></div><figcaption><b>Los estados de una tarea.</b> La que corre siempre es la lista de mayor prioridad. De lista a ejecución la elige el planificador; de ejecución a lista la desaloja una de mayor prioridad; de ejecución a bloqueada pasa cuando espera un tiempo, un dato o un cerrojo, y de bloqueada a lista cuando eso ocurre.</figcaption></figure><div class="prose"><p>Una ISR, como se vio, debe ser corta; con un RTOS lo habitual es que la ISR solo <b>avise</b> a una tarea con una función <code>...FromISR()</code> (<code>xQueueSendFromISR</code>, <code>xSemaphoreGiveFromISR</code>) y que la tarea haga el trabajo largo. La planificación y la sincronización en general están en <a href="https://aaramirez.github.io/sistemas-operativos/06-sincronizacion.html" target="_blank" rel="noopener">Sistemas operativos</a>; el <a href="https://aaramirez.github.io/sistemas-operativos/07-semaforos-y-monitores.html" target="_blank" rel="noopener">capítulo de semáforos y monitores</a> cubre la teoría de los semáforos. Aquí interesa lo que viene a continuación: <b>cuánto</b> tarda cada tarea y cuándo la interrumpe otra.</p></div></section>
+<section><h2>FreeRTOS y Zephyr</h2><div class="prose"><p>Los dos RTOS más usados en microcontroladores abiertos son estos.</p><p><b>FreeRTOS</b> lo creó Richard Barry en 2003; Amazon lo adoptó en 2017 y lo mantiene como proyecto de código abierto con licencia MIT. Es un núcleo muy pequeño (tareas, colas, semáforos, temporizadores por software) y por eso cabe en casi cualquier microcontrolador. En el ESP32 viene <b>dentro</b> de ESP-IDF, que es la base de Arduino-ESP32: el <code>setup()</code> y el <code>loop()</code> del curso corren en una tarea de FreeRTOS llamada <code>loopTask</code>, de prioridad 1 y fijada al núcleo 1, mientras la pila Wi-Fi corre en el núcleo 0. En FreeRTOS <b>un número mayor es una prioridad mayor</b> (la tarea ociosa tiene 0).</p><p><b>Zephyr</b> es un RTOS de la Linux Foundation, que lo lanzó en 2016. Es más grande: trae una descripción del <i>hardware</i> con árboles de dispositivos (<i>devicetree</i>), configuración por <b>Kconfig</b> (el sistema de menús de opciones de compilación que Zephyr heredó del núcleo de Linux) y una pila de red y de Bluetooth. En Zephyr un <b>número menor es una prioridad mayor</b>, y los números negativos son hilos <b>cooperativos</b> que nunca son desalojados por otro hilo. Sus mutex tienen herencia de prioridad, y su planificador admite EDF entre hilos de igual prioridad como opción de configuración.</p><div class="tbl"><table><thead><tr><th></th><th>FreeRTOS</th><th>Zephyr</th></tr></thead><tbody><tr><td>Origen</td><td>Richard Barry (2003); Amazon (2017)</td><td>Linux Foundation (2016)</td></tr><tr><td>Prioridad mayor</td><td>número mayor</td><td>número menor</td></tr><tr><td>Crear una tarea</td><td><code>xTaskCreate...()</code></td><td><code>K_THREAD_DEFINE</code> o <code>k_thread_create()</code></td></tr><tr><td>Comunicar</td><td>cola: <code>xQueueSend</code>, <code>xQueueReceive</code></td><td>cola de mensajes: <code>k_msgq_put</code>, <code>k_msgq_get</code></td></tr><tr><td>Exclusión mutua</td><td><code>xSemaphoreCreateMutex()</code> (con herencia)</td><td><code>k_mutex</code> (con herencia)</td></tr><tr><td>Tamaño y alcance</td><td>núcleo mínimo</td><td>sistema completo con red y Bluetooth</td></tr></tbody></table></div><p>Una advertencia que sirve para el ESP32: <b>tiene dos núcleos</b>, y la teoría de este capítulo es de <b>un</b> procesador. Para que el análisis valga, las tres tareas del monitor se fijan al mismo núcleo (con <code>xTaskCreatePinnedToCore</code>). El análisis con varios procesadores es otro tema (hay una pregunta al final).</p></div><div class="practica"><div class="practica-title"><span class="tag">En el navegador</span><h3>Dos tareas de FreeRTOS con prioridades distintas: una cede la CPU y la otra no</h3></div><p>Abre un proyecto nuevo en Wokwi (<code>https://wokwi.com/projects/new/esp32</code>) o parte del proyecto del <a href="04-sensores-y-actuadores.html">capítulo 4</a>, que ya trae el LED. Wokwi simula FreeRTOS del ESP32 sin nada especial; solo hace falta el LED del pin <b>GPIO</b> 2 (<i>General-Purpose Input/Output</i>, entrada y salida de propósito general) del montaje del curso. Un proyecto nuevo no lo trae: pega este <code>diagram.json</code> en su pestaña (el ESP32, el LED verde y su resistencia de 220 Ω, con los pines del curso):</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">{</span>
+<span class="ln">  "version": 1,</span>
+<span class="ln">  "author": "Curso Sistemas embebidos e IoT",</span>
+<span class="ln">  "editor": "wokwi",</span>
+<span class="ln">  "parts": [</span>
+<span class="ln">    { "type": "board-esp32-devkit-c-v4", "id": "esp", "top": 0, "left": 0, "attrs": {} },</span>
+<span class="ln">    { "type": "wokwi-led", "id": "led1", "top": -60, "left": 160, "attrs": { "color": "green" } },</span>
+<span class="ln">    { "type": "wokwi-resistor", "id": "r1", "top": 20, "left": 150, "rotate": 90, "attrs": { "value": "220" } }</span>
+<span class="ln">  ],</span>
+<span class="ln">  "connections": [</span>
+<span class="ln">    [ "esp:TX", "$serialMonitor:RX", "", [] ],</span>
+<span class="ln">    [ "esp:RX", "$serialMonitor:TX", "", [] ],</span>
+<span class="ln">    [ "esp:2", "r1:1", "green", [] ],</span>
+<span class="ln">    [ "r1:2", "led1:A", "green", [] ],</span>
+<span class="ln">    [ "led1:C", "esp:GND.1", "black", [] ]</span>
+<span class="ln">  ],</span>
+<span class="ln">  "dependencies": {}</span>
+<span class="ln">}</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><ol class="steps"><li><span>Reemplaza <code>sketch.ino</code> por este programa:</span></li></ol><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">// Capítulo 5: dos tareas con distinta prioridad, en el mismo núcleo</span>
+<span class="ln">const int PIN_LED = 2;</span>
+<span class="ln">#define ALTA_CEDE 1     // 1: la tarea alta se duerme; 0: la tarea alta nunca cede</span>
+<span class="ln"></span>
+<span class="ln">void tareaAlta(void *p) {</span>
+<span class="ln">  for (;;) {</span>
+<span class="ln">    Serial.println("ALTA  trabaja");</span>
+<span class="ln">    unsigned long t0 = millis();</span>
+<span class="ln">    while (millis() - t0 &lt; 100) { }          // 100 ms de trabajo (espera activa)</span>
+<span class="ln">#if ALTA_CEDE</span>
+<span class="ln">    vTaskDelay(pdMS_TO_TICKS(400));          // se bloquea: la CPU queda libre</span>
+<span class="ln">#endif</span>
+<span class="ln">  }</span>
+<span class="ln">}</span>
+<span class="ln"></span>
+<span class="ln">void tareaBaja(void *p) {</span>
+<span class="ln">  for (;;) {</span>
+<span class="ln">    Serial.println("baja  trabaja");</span>
+<span class="ln">    digitalWrite(PIN_LED, !digitalRead(PIN_LED));</span>
+<span class="ln">    unsigned long t0 = millis();</span>
+<span class="ln">    while (millis() - t0 &lt; 100) { }</span>
+<span class="ln">    vTaskDelay(pdMS_TO_TICKS(100));</span>
+<span class="ln">  }</span>
+<span class="ln">}</span>
+<span class="ln"></span>
+<span class="ln">void setup() {</span>
+<span class="ln">  Serial.begin(115200);</span>
+<span class="ln">  pinMode(PIN_LED, OUTPUT);</span>
+<span class="ln">  xTaskCreatePinnedToCore(tareaBaja, "baja", 4096, NULL, 1, NULL, 1);   // prioridad 1, núcleo 1</span>
+<span class="ln">  xTaskCreatePinnedToCore(tareaAlta, "alta", 4096, NULL, 2, NULL, 1);   // prioridad 2, núcleo 1</span>
+<span class="ln">}</span>
+<span class="ln"></span>
+<span class="ln">void loop() { vTaskDelay(portMAX_DELAY); }   // loopTask no tiene nada que hacer</span></code></pre><button type="button" class="ver-todo" aria-expanded="false">Ver las 33 líneas</button><button type="button" class="copiar copiar-todo">Copiar</button></div><ol class="steps" start="2" style="counter-reset:st 1"><li><span>Inicia la simulación y lee unas 15 líneas de la consola serie. Fíjate en el orden y en el LED verde.</span></li><li><span>Cambia <code>#define ALTA_CEDE 1</code> por <code>0</code> y reinicia la simulación. Mira la consola unos segundos.</span></li><li><span>Con <code>ALTA_CEDE</code> en 0, cambia la prioridad de la tarea alta de 2 a 1 (iguales) y reinicia.</span></li></ol><p><b>Qué observar:</b> con <code>ALTA_CEDE 1</code> el patrón se repite cada 500 ms: una línea «ALTA» y dos «baja» (la alta trabaja 100 ms, se duerme 400 ms y en ese hueco corre la baja), y el LED cambia de estado al ritmo de la baja. Con <code>ALTA_CEDE 0</code> la consola muestra solo «ALTA trabaja»: la baja <b>nunca</b> corre y el LED queda quieto, porque una tarea de mayor prioridad que no se bloquea deja sin CPU a todas las de menor prioridad (inanición, <i>starvation</i>). En Arduino-ESP32 no suele aparecer un aviso del perro guardián de tareas, porque su configuración no vigila la tarea ociosa del núcleo 1. Con prioridades iguales las dos avanzan otra vez: FreeRTOS reparte el tiempo entre tareas de igual prioridad en cada tick (<i>time slicing</i>). Moraleja: en un RTOS la tarea de mayor prioridad <b>debe</b> bloquearse; el plazo se cumple porque cada tarea hace lo suyo y se duerme.</p></div></section>
+<section><h2>Tareas periódicas: periodo, tiempo de ejecución en el peor caso y plazo</h2><div class="prose"><p>El modelo que se usa para demostrar plazos es muy pequeño. Una <b>tarea periódica</b> (<i>periodic task</i>) <span class="math">\tau_i</span> se libera cada <span class="math">T_i</span> y cada liberación es un <b>trabajo</b> (<i>job</i>) que necesita <span class="math">C_i</span> de CPU y debe terminar antes de su <b>plazo</b> (<i>deadline</i>) <span class="math">D_i</span> contado desde que se liberó. En el curso el plazo es igual al periodo, <span class="math">D_i = T_i</span> (el trabajo debe terminar antes de que llegue el siguiente). Tres números por tarea, entonces: <span class="math">(C_i, T_i)</span> y la prioridad.</p><p>El número delicado es <span class="math">C_i</span>: el <b>tiempo de ejecución en el peor caso</b> (<i>Worst-Case Execution Time</i>, WCET). No es el promedio. Se obtiene midiendo muchas ejecuciones con las peores entradas y sumando margen, o con herramientas de análisis estático que modelan el procesador; en un ESP32, la caché de la <i>flash</i>, las interrupciones del Wi-Fi y la velocidad del bus <b>I2C</b> (<i>Inter-Integrated Circuit</i>, circuito inter-integrado, de dos cables) hacen que el peor caso quede lejos del típico. La <b>utilización</b> (<i>utilization</i>) de una tarea es la fracción de la CPU que consume, <span class="math">U_i = C_i/T_i</span>, y la del conjunto es <span class="math">U = \sum_i C_i/T_i</span>. Si <span class="math">U &gt; 1</span> ningún planificador del mundo puede cumplir todo: el trabajo pedido supera la CPU disponible.</p><p>El <b>hiperperiodo</b> (<i>hyperperiod</i>) es el mínimo común múltiplo de los periodos: pasado ese tiempo, el patrón de liberaciones se repite exacto. Y el <b>instante crítico</b> (<i>critical instant</i>) es el momento en que todas las tareas se liberan a la vez, que es el peor caso para prioridades fijas: si todas cumplen su plazo con esa coincidencia, lo cumplen siempre (Liu y Layland, 1973).</p><p>El monitor del curso tiene estas tres tareas, en milisegundos (cifras de modelo para poder hacer las cuentas a mano):</p><div class="tbl"><table><thead><tr><th>Tarea</th><th>Qué hace</th><th><span class="math">C</span> (ms)</th><th><span class="math">T = D</span> (ms)</th><th><span class="math">U = C/T</span></th></tr></thead><tbody><tr><td>medir</td><td>Lee el <b>ADC</b> (<i>Analog-to-Digital Converter</i>, conversor analógico-digital) y la temperatura</td><td>1</td><td>4</td><td>0,25</td></tr><tr><td>mostrar</td><td>Refresca la pantalla</td><td>2</td><td>10</td><td>0,20</td></tr><tr><td>comunicar</td><td>Arma y publica el mensaje</td><td>4</td><td>20</td><td>0,20</td></tr><tr><td><b>Total</b></td><td></td><td></td><td></td><td><b>0,65</b></td></tr></tbody></table></div><p>Una advertencia de honestidad: son cifras redondas del curso, no mediciones. Refrescar una pantalla OLED completa de 128 × 64 por I2C a 100 kHz son unos 1.024 bytes de datos y tarda del orden de 100 ms, mucho más que 2 ms; en un diseño real se actualiza solo lo que cambió o se sube la velocidad del bus. Aquí importa el método, y el método funciona igual con las cifras reales.</p></div></section>
+<section><h2>Planificación de tasa monotónica y la cota de Liu y Layland, con su demostración</h2><div class="prose"><p>La <b>planificación de tasa monotónica</b> (<i>Rate-Monotonic Scheduling</i>, RM) es la regla más simple para asignar prioridades fijas: <b>a menor periodo, mayor prioridad</b>. Medir (periodo 4) tendrá la prioridad más alta; comunicar (periodo 20), la más baja. En 1973 Liu y Layland demostraron dos cosas. La primera, que <b>RM es óptima entre las asignaciones de prioridad fija</b> cuando el plazo es el periodo: si algún orden fijo cumple todos los plazos, RM también. La segunda, una prueba muy barata: un conjunto de <span class="math">n</span> tareas cumple todos sus plazos con RM si</p><div class="math-display">U \le n\left(2^{1/n} - 1\right)</div><p>Es la <b>cota de Liu y Layland</b> (<i>Liu and Layland bound</i>). Vale 1 para una tarea, 0,8284 para dos, 0,7798 para tres y baja hasta <span class="math">\ln 2 \approx 0{,}693</span> cuando <span class="math">n</span> crece. Para el monitor, <span class="math">U = 0{,}65 \le 0{,}7798</span>: <b>garantizado</b>, sin simular nada.</p></div><figure class="fig fig-flujo" id="05-diagrama-3"><div class="lienzo"><svg viewBox="0 0 860 360" style="min-width:760px" role="img" aria-label="Planificación de tasa monotónica (RM) de las tres tareas del monitor, en milisegundos y durante un hiperperiodo de 20 ms. Medir (C = 1, T = 4) tiene la mayor prioridad, mostrar (C = 2, T = 10) la intermedia y comunicar (C = 4, T = 20) la menor. Las flechas marcan cuándo se liberan los trabajos. En el peor caso, los tres arrancan juntos en t = 0: medir termina en 1 ms, mostrar en 3 ms y comunicar en 8 ms, todos antes de su plazo. La utilización es 0,65, bajo la cota de 0,7798." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="f05diagrama3-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="f05diagrama3-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="f05diagrama3-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="f05diagrama3-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="f05diagrama3-i" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker></defs>
+<text x="20" y="24" class="t t-xs t-b t-m" text-anchor="start">RM CON LAS TRES TAREAS DEL MONITOR: TODOS TERMINAN ANTES DE SU PLAZO</text>
+<text x="120" y="91" class="t t-xs t-b" text-anchor="end">medir (C=1, T=4)</text>
+<rect x="130" y="70" width="680" height="34" rx="0" style="fill:var(--line);opacity:0.35;"/>
+<rect x="130.5" y="70.5" width="33" height="33" rx="0" style="fill:var(--accent);"/>
+<rect x="266.5" y="70.5" width="33" height="33" rx="0" style="fill:var(--accent);"/>
+<rect x="402.5" y="70.5" width="33" height="33" rx="0" style="fill:var(--accent);"/>
+<rect x="538.5" y="70.5" width="33" height="33" rx="0" style="fill:var(--accent);"/>
+<rect x="674.5" y="70.5" width="33" height="33" rx="0" style="fill:var(--accent);"/>
+<path d="M130 112L130 64" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1.3;stroke-linejoin:round;" marker-end="url(#f05diagrama3-i)"/>
+<path d="M266 112L266 64" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1.3;stroke-linejoin:round;" marker-end="url(#f05diagrama3-i)"/>
+<path d="M402 112L402 64" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1.3;stroke-linejoin:round;" marker-end="url(#f05diagrama3-i)"/>
+<path d="M538 112L538 64" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1.3;stroke-linejoin:round;" marker-end="url(#f05diagrama3-i)"/>
+<path d="M674 112L674 64" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1.3;stroke-linejoin:round;" marker-end="url(#f05diagrama3-i)"/>
+<path d="M266 64L266 110" class="ln" style="fill:none;stroke:var(--muted);stroke-width:1.2;stroke-dasharray:6 4;stroke-linejoin:round;"/>
+<path d="M402 64L402 110" class="ln" style="fill:none;stroke:var(--muted);stroke-width:1.2;stroke-dasharray:6 4;stroke-linejoin:round;"/>
+<path d="M538 64L538 110" class="ln" style="fill:none;stroke:var(--muted);stroke-width:1.2;stroke-dasharray:6 4;stroke-linejoin:round;"/>
+<path d="M674 64L674 110" class="ln" style="fill:none;stroke:var(--muted);stroke-width:1.2;stroke-dasharray:6 4;stroke-linejoin:round;"/>
+<path d="M810 64L810 110" class="ln" style="fill:none;stroke:var(--muted);stroke-width:1.2;stroke-dasharray:6 4;stroke-linejoin:round;"/>
+<text x="120" y="135" class="t t-xs t-b" text-anchor="end">mostrar (C=2, T=10)</text>
+<rect x="130" y="114" width="680" height="34" rx="0" style="fill:var(--line);opacity:0.35;"/>
+<rect x="164.5" y="114.5" width="33" height="33" rx="0" style="fill:var(--warm);"/>
+<rect x="198.5" y="114.5" width="33" height="33" rx="0" style="fill:var(--warm);"/>
+<rect x="470.5" y="114.5" width="33" height="33" rx="0" style="fill:var(--warm);"/>
+<rect x="504.5" y="114.5" width="33" height="33" rx="0" style="fill:var(--warm);"/>
+<path d="M130 156L130 108" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1.3;stroke-linejoin:round;" marker-end="url(#f05diagrama3-i)"/>
+<path d="M470 156L470 108" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1.3;stroke-linejoin:round;" marker-end="url(#f05diagrama3-i)"/>
+<path d="M470 108L470 154" class="ln" style="fill:none;stroke:var(--muted);stroke-width:1.2;stroke-dasharray:6 4;stroke-linejoin:round;"/>
+<path d="M810 108L810 154" class="ln" style="fill:none;stroke:var(--muted);stroke-width:1.2;stroke-dasharray:6 4;stroke-linejoin:round;"/>
+<text x="120" y="179" class="t t-xs t-b" text-anchor="end">comunicar (C=4, T=20)</text>
+<rect x="130" y="158" width="680" height="34" rx="0" style="fill:var(--line);opacity:0.35;"/>
+<rect x="232.5" y="158.5" width="33" height="33" rx="0" style="fill:var(--good);"/>
+<rect x="300.5" y="158.5" width="33" height="33" rx="0" style="fill:var(--good);"/>
+<rect x="334.5" y="158.5" width="33" height="33" rx="0" style="fill:var(--good);"/>
+<rect x="368.5" y="158.5" width="33" height="33" rx="0" style="fill:var(--good);"/>
+<path d="M130 200L130 152" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1.3;stroke-linejoin:round;" marker-end="url(#f05diagrama3-i)"/>
+<path d="M810 152L810 198" class="ln" style="fill:none;stroke:var(--muted);stroke-width:1.2;stroke-dasharray:6 4;stroke-linejoin:round;"/>
+<text x="130" y="214" class="t t-xs t-m" text-anchor="middle">0</text>
+<text x="164" y="214" class="t t-xs t-m" text-anchor="middle">1</text>
+<text x="198" y="214" class="t t-xs t-m" text-anchor="middle">2</text>
+<text x="232" y="214" class="t t-xs t-m" text-anchor="middle">3</text>
+<text x="266" y="214" class="t t-xs t-m" text-anchor="middle">4</text>
+<text x="300" y="214" class="t t-xs t-m" text-anchor="middle">5</text>
+<text x="334" y="214" class="t t-xs t-m" text-anchor="middle">6</text>
+<text x="368" y="214" class="t t-xs t-m" text-anchor="middle">7</text>
+<text x="402" y="214" class="t t-xs t-m" text-anchor="middle">8</text>
+<text x="436" y="214" class="t t-xs t-m" text-anchor="middle">9</text>
+<text x="470" y="214" class="t t-xs t-m" text-anchor="middle">10</text>
+<text x="504" y="214" class="t t-xs t-m" text-anchor="middle">11</text>
+<text x="538" y="214" class="t t-xs t-m" text-anchor="middle">12</text>
+<text x="572" y="214" class="t t-xs t-m" text-anchor="middle">13</text>
+<text x="606" y="214" class="t t-xs t-m" text-anchor="middle">14</text>
+<text x="640" y="214" class="t t-xs t-m" text-anchor="middle">15</text>
+<text x="674" y="214" class="t t-xs t-m" text-anchor="middle">16</text>
+<text x="708" y="214" class="t t-xs t-m" text-anchor="middle">17</text>
+<text x="742" y="214" class="t t-xs t-m" text-anchor="middle">18</text>
+<text x="776" y="214" class="t t-xs t-m" text-anchor="middle">19</text>
+<text x="810" y="214" class="t t-xs t-m" text-anchor="middle">20</text>
+<text x="810" y="232" class="t t-xs t-m" text-anchor="end">t (ms)</text>
+<text x="172" y="92" class="t t-xs t-b" text-anchor="start" style="fill:var(--accent);">R = 1 ms</text>
+<text x="240" y="136" class="t t-xs t-b" text-anchor="start" style="fill:var(--warm);">R = 3 ms</text>
+<text x="410" y="180" class="t t-xs t-b" text-anchor="start" style="fill:var(--good);">R = 8 ms</text>
+<text x="20" y="280" class="t t-s" text-anchor="start">Con la peor coincidencia (los tres se liberan en t = 0) los tiempos de respuesta son 1, 3 y 8 ms.</text>
+<text x="20" y="302" class="t t-s" text-anchor="start">Utilización: 1/4 + 2/10 + 4/20 = 0,25 + 0,20 + 0,20 = 0,65  ≤  0,7798 (cota de Liu y Layland para 3 tareas).</text>
+<text x="20" y="324" class="t t-xs t-m" text-anchor="start">↑ liberación de un trabajo      ┆ plazo (= siguiente liberación)</text>
+</svg></div><figcaption><b>RM con las tres tareas del monitor.</b> En el instante crítico (t = 0) las tres se liberan: medir corre primero y termina en 1 ms; mostrar en 3 ms; comunicar, la de menor prioridad, es interrumpida por las liberaciones de medir (t = 4) y termina en 8 ms. Todo cumple su plazo con holgura.</figcaption></figure><div class="lab" id="05-lab-1"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Planificador de tiempo real: define tareas con periodo y costo, elige tasa monotónica o EDF, y mira en el Gantt qué plazos se cumplen</h3></div><p class="hint">Edita el costo <span class="math">C</span> y el periodo <span class="math">T</span> de hasta tres tareas (un costo de 0 desactiva la fila) y escoge la regla (tasa monotónica o EDF; EDF se explica en la sección siguiente, y conviene volver a probarla aquí). El diagrama de Gantt muestra una columna por milisegundo hasta el hiperperiodo (máximo 120 ms), con las liberaciones (flechas) y los plazos (rayitas); una cruz roja marca cada plazo perdido. La lectura da la utilización, la cota de Liu y Layland, el análisis de tiempo de respuesta y los plazos perdidos. Pruebas guiadas: (1) «El monitor» con RM: <span class="math">U</span> = 0,65, respuestas 1, 3 y 8; (2) «Comunicar con C = 8»: <span class="math">U</span> = 0,85, sobre la cota, y aun así cumple; (3) «A y B»: RM pierde el plazo de B en t = 7 y EDF cumple; (4) sube <span class="math">C</span> de comunicar hasta que <span class="math">U</span> &gt; 1: ninguna regla cumple.</p><style>
+[id="05-lab-1"] .e51-fig{margin:0;display:grid;gap:4px}
+[id="05-lab-1"] .e51-fig canvas{width:100%;max-width:640px;height:auto;display:block;border-radius:8px;border:1px solid var(--line);background:var(--paper)}
+[id="05-lab-1"] .e51-ley{display:flex;flex-wrap:wrap;gap:4px 14px;font:500 .78rem var(--f-display);color:var(--muted)}
+[id="05-lab-1"] .e51-sw{display:inline-block;width:12px;height:10px;margin-right:5px;vertical-align:-1px}
+[id="05-lab-1"] .e51-tbl{border-collapse:collapse;font:500 .86rem var(--f-display);width:100%;max-width:640px}
+[id="05-lab-1"] .e51-tbl th,[id="05-lab-1"] .e51-tbl td{padding:4px 8px;border-bottom:1px solid var(--line);text-align:left}
+[id="05-lab-1"] .e51-tbl input{width:4.2em;font:500 .9rem var(--f-mono);padding:3px 5px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink)}
+</style>
+<div class="opciones">
+  <label>Conjunto de tareas
+    <select id="e51-pre" aria-label="Conjunto de tareas de ejemplo">
+      <option value="monitor">El monitor (3 tareas)</option>
+      <option value="sobre">Comunicar con C = 8</option>
+      <option value="ab">A y B (RM falla)</option>
+      <option value="perso">Personalizado</option>
+    </select>
+  </label>
+  <label>Regla de planificación
+    <select id="e51-pol" aria-label="Regla de planificación">
+      <option value="RM">Tasa monotónica (RM): prioridad fija por periodo</option>
+      <option value="EDF">EDF: el plazo más cercano primero</option>
+    </select>
+  </label>
+</div>
+<div class="tbl"><table class="e51-tbl"><thead><tr><th>Tarea</th><th>Costo C (ms)</th><th>Periodo T = plazo (ms)</th></tr></thead><tbody>
+  <tr><td id="e51-n0">medir</td><td><input type="number" id="e51-c0" min="0" max="40" step="1" value="1" aria-label="Costo de la primera tarea, en milisegundos"></td><td><input type="number" id="e51-t0" min="1" max="60" step="1" value="4" aria-label="Periodo de la primera tarea, en milisegundos"></td></tr>
+  <tr><td id="e51-n1">mostrar</td><td><input type="number" id="e51-c1" min="0" max="40" step="1" value="2" aria-label="Costo de la segunda tarea, en milisegundos"></td><td><input type="number" id="e51-t1" min="1" max="60" step="1" value="10" aria-label="Periodo de la segunda tarea, en milisegundos"></td></tr>
+  <tr><td id="e51-n2">comunicar</td><td><input type="number" id="e51-c2" min="0" max="40" step="1" value="4" aria-label="Costo de la tercera tarea, en milisegundos"></td><td><input type="number" id="e51-t2" min="1" max="60" step="1" value="20" aria-label="Periodo de la tercera tarea, en milisegundos"></td></tr>
+</tbody></table></div>
+<figure class="e51-fig"><canvas id="e51-c" width="640" height="260" role="img" aria-label="Diagrama de Gantt: una fila por tarea y una columna por milisegundo hasta el hiperperiodo; los cuadros coloreados son los milisegundos en que la tarea corre, las flechas son liberaciones, las rayitas son plazos y una cruz marca un plazo perdido."></canvas>
+  <div class="e51-ley"><span><i class="e51-sw" id="e51-s0"></i>corre</span><span>↑ liberación</span><span>┆ plazo</span><span><i class="e51-sw" id="e51-sx" style="border-radius:50%"></i>✕ plazo perdido</span></div></figure>
+<div class="readout texto" id="e51-out" aria-live="polite"><span>Cargando…</span></div></div><div class="prose"><p><b>La demostración para dos tareas.</b> Sean <span class="math">T_1 &lt; T_2 &lt; 2T_1</span> y prioridad mayor para <span class="math">\tau_1</span> (periodo menor). Con el instante crítico en <span class="math">t = 0</span>, durante el primer periodo de <span class="math">\tau_2</span> la tarea <span class="math">\tau_1</span> se libera dos veces (en 0 y en <span class="math">T_1</span>). Se busca, para cada <span class="math">C_1</span>, el <b>mayor</b> <span class="math">C_2</span> que todavía cumple el plazo, y se calcula la utilización de ese conjunto «saturado» (cualquier aumento de <span class="math">C_2</span> lo hace fallar). Hay dos casos:</p><ul><li><b>Caso 1:</b> <span class="math">C_1 \le T_2 - T_1</span>. La segunda ejecución de <span class="math">\tau_1</span> cabe entera antes de <span class="math">T_2</span>, y a <span class="math">\tau_2</span> le queda <span class="math">C_2 = T_2 - 2C_1</span>. Entonces <span class="math">U = \dfrac{C_1}{T_1} + 1 - \dfrac{2C_1}{T_2} = 1 + C_1\,\dfrac{T_2 - 2T_1}{T_1T_2}</span>. Como <span class="math">T_2 &lt; 2T_1</span>, el coeficiente es negativo: <span class="math">U</span> <b>baja</b> al subir <span class="math">C_1</span>, y su mínimo está en <span class="math">C_1 = T_2 - T_1</span>.</li><li><b>Caso 2:</b> <span class="math">C_1 &gt; T_2 - T_1</span>. La segunda ejecución de <span class="math">\tau_1</span> se prolonga más allá de <span class="math">T_2</span>, y a <span class="math">\tau_2</span> solo le queda el hueco del primer periodo: <span class="math">C_2 = T_1 - C_1</span>. Entonces <span class="math">U = \dfrac{C_1}{T_1} + \dfrac{T_1 - C_1}{T_2} = \dfrac{T_1}{T_2} + C_1\left(\dfrac{1}{T_1} - \dfrac{1}{T_2}\right)</span>, creciente en <span class="math">C_1</span>: su mínimo también está en <span class="math">C_1 = T_2 - T_1</span>.</li></ul><p>En ambos casos el mínimo se alcanza en <span class="math">C_1 = T_2 - T_1</span>. Con la razón <span class="math">r = T_2/T_1</span> resulta <span class="math">U = (r - 1) + \dfrac{2 - r}{r} = r - 2 + \dfrac{2}{r}</span>. Se minimiza derivando: <span class="math">1 - 2/r^2 = 0</span>, es decir <span class="math">r = \sqrt{2}</span>, y de ahí</p><div class="math-display">U_{min} = \sqrt{2} - 2 + \frac{2}{\sqrt{2}} = 2(\sqrt{2} - 1) = 0{,}8284</div><p>Cualquier par de tareas con <span class="math">U</span> por debajo de ese mínimo es planificable, porque el mínimo es la menor utilización de un conjunto saturado. (Cuando <span class="math">T_2 \ge 2T_1</span> el mismo razonamiento da cotas mayores; el caso de la figura es el peor.) Para <span class="math">n</span> tareas Liu y Layland repiten el argumento con periodos que crecen en razón <span class="math">2^{1/n}</span> y llegan a <span class="math">n(2^{1/n} - 1)</span>. Que el límite sea <span class="math">\ln 2</span> sale de que <span class="math">n(2^{1/n} - 1) = \dfrac{2^{x} - 1}{x}</span> con <span class="math">x = 1/n \to 0</span>, y esa fracción tiende a la derivada de <span class="math">2^x</span> en 0, que es <span class="math">\ln 2</span>.</p></div><figure class="fig fig-comparacion" id="05-diagrama-4"><div class="lienzo"><svg viewBox="0 0 860 400" style="min-width:760px" role="img" aria-label="La cota de Liu y Layland. A la izquierda, para dos tareas con T1 menor que T2 menor que 2 T1, la utilización del conjunto saturado de tareas, el que llena el procesador justo hasta que cualquier aumento de C lo hace fallar, tiene un mínimo de 0,8284 cuando la razón de periodos vale la raíz de 2; con otras razones es más alta. A la derecha, la cota n por la raíz n-ésima de 2 menos 1, que baja de 1 para una tarea a 0,8284 para dos, 0,7798 para tres, 0,7568 para cuatro y tiende a ln 2, unos 0,693." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="f05diagrama4-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="f05diagrama4-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="f05diagrama4-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="f05diagrama4-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="f05diagrama4-i" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker></defs>
+<text x="20" y="24" class="t t-xs t-b t-m" text-anchor="start">DE LA DERIVACIÓN PARA DOS TAREAS A LA COTA PARA n TAREAS</text>
+<text x="70" y="52" class="t t-s t-b" text-anchor="start">Dos tareas: peor utilización según T2/T1</text>
+<path d="M70 70L70 320L400 320" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1.4;stroke-linejoin:round;"/>
+<path d="M70 320L70 325" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1;stroke-linejoin:round;"/>
+<text x="70" y="337" class="t t-xs t-m" text-anchor="middle">1,00</text>
+<path d="M152.5 320L152.5 325" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1;stroke-linejoin:round;"/>
+<text x="152.5" y="337" class="t t-xs t-m" text-anchor="middle">1,25</text>
+<path d="M235 320L235 325" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1;stroke-linejoin:round;"/>
+<text x="235" y="337" class="t t-xs t-m" text-anchor="middle">1,50</text>
+<path d="M317.5 320L317.5 325" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1;stroke-linejoin:round;"/>
+<text x="317.5" y="337" class="t t-xs t-m" text-anchor="middle">1,75</text>
+<path d="M400 320L400 325" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1;stroke-linejoin:round;"/>
+<text x="400" y="337" class="t t-xs t-m" text-anchor="middle">2,00</text>
+<path d="M65 320L70 320" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1;stroke-linejoin:round;"/>
+<text x="62" y="324" class="t t-xs t-m" text-anchor="end">0,80</text>
+<path d="M65 263.2L70 263.2" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1;stroke-linejoin:round;"/>
+<text x="62" y="267.2" class="t t-xs t-m" text-anchor="end">0,85</text>
+<path d="M65 206.4L70 206.4" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1;stroke-linejoin:round;"/>
+<text x="62" y="210.4" class="t t-xs t-m" text-anchor="end">0,90</text>
+<path d="M65 149.5L70 149.5" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1;stroke-linejoin:round;"/>
+<text x="62" y="153.5" class="t t-xs t-m" text-anchor="end">0,95</text>
+<path d="M65 92.7L70 92.7" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1;stroke-linejoin:round;"/>
+<text x="62" y="96.7" class="t t-xs t-m" text-anchor="end">1,00</text>
+<text x="400" y="352" class="t t-xs t-m" text-anchor="end">T2/T1</text>
+<path d="M70 92.7L73.3 103.9L76.6 114.6L79.9 124.8L83.2 134.7L86.5 144.1L89.8 153.2L93.1 161.9L96.4 170.2L99.7 178.1L103 185.7L106.3 193L109.6 199.9L112.9 206.5L116.2 212.7L119.5 218.7L122.8 224.4L126.1 229.8L129.4 234.9L132.7 239.7L136 244.2L139.3 248.5L142.6 252.6L145.9 256.3L149.2 259.9L152.5 263.2L155.8 266.2L159.1 269.1L162.4 271.7L165.7 274.1L169 276.3L172.3 278.3L175.6 280.1L178.9 281.6L182.2 283L185.5 284.2L188.8 285.2L192.1 286.1L195.4 286.7L198.7 287.2L202 287.5L205.3 287.7L208.6 287.7L211.9 287.5L215.2 287.2L218.5 286.7L221.8 286.1L225.1 285.3L228.4 284.4L231.7 283.3L235 282.1L238.3 280.8L241.6 279.3L244.9 277.7L248.2 276L251.5 274.2L254.8 272.2L258.1 270.1L261.4 267.9L264.7 265.6L268 263.2L271.3 260.6L274.6 258L277.9 255.2L281.2 252.4L284.5 249.4L287.8 246.3L291.1 243.2L294.4 239.9L297.7 236.6L301 233.1L304.3 229.6L307.6 225.9L310.9 222.2L314.2 218.4L317.5 214.5L320.8 210.5L324.1 206.4L327.4 202.3L330.7 198L334 193.7L337.3 189.3L340.6 184.9L343.9 180.3L347.2 175.7L350.5 171L353.8 166.3L357.1 161.5L360.4 156.6L363.7 151.6L367 146.6L370.3 141.5L373.6 136.3L376.9 131.1L380.2 125.8L383.5 120.4L386.8 115L390.1 109.5L393.4 104L396.7 98.4L400 92.7" class="ln" style="fill:none;stroke:var(--accent);stroke-width:3;stroke-linejoin:round;"/>
+<path d="M70 287.7L400 287.7" class="ln" style="fill:none;stroke:var(--good);stroke-width:1.4;stroke-dasharray:6 4;stroke-linejoin:round;"/>
+<circle cx="206.7" cy="287.7" r="6" style="fill:var(--warm);"/>
+<text x="206.7" y="313.7" class="t t-xs t-b" text-anchor="middle" style="fill:var(--warm);">mínimo en T2/T1 = √2 ≈ 1,414</text>
+<text x="206.7" y="328.7" class="t t-xs t-b" text-anchor="middle" style="fill:var(--warm);">U = 2(√2 − 1) = 0,8284</text>
+<text x="396" y="281.7" class="t t-xs t-b" text-anchor="end" style="fill:var(--good);">0,8284</text>
+<text x="76" y="56" class="t t-xs t-m" text-anchor="start">U(r) = r − 2 + 2/r</text>
+<text x="500" y="52" class="t t-s t-b" text-anchor="start">Cota n(2^(1/n) − 1) según el número de tareas</text>
+<path d="M500 70L500 320L830 320" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1.4;stroke-linejoin:round;"/>
+<path d="M500 320L500 325" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1;stroke-linejoin:round;"/>
+<text x="500" y="337" class="t t-xs t-m" text-anchor="middle">1</text>
+<path d="M536.7 320L536.7 325" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1;stroke-linejoin:round;"/>
+<text x="536.7" y="337" class="t t-xs t-m" text-anchor="middle">2</text>
+<path d="M573.3 320L573.3 325" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1;stroke-linejoin:round;"/>
+<text x="573.3" y="337" class="t t-xs t-m" text-anchor="middle">3</text>
+<path d="M610 320L610 325" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1;stroke-linejoin:round;"/>
+<text x="610" y="337" class="t t-xs t-m" text-anchor="middle">4</text>
+<path d="M646.7 320L646.7 325" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1;stroke-linejoin:round;"/>
+<text x="646.7" y="337" class="t t-xs t-m" text-anchor="middle">5</text>
+<path d="M683.3 320L683.3 325" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1;stroke-linejoin:round;"/>
+<text x="683.3" y="337" class="t t-xs t-m" text-anchor="middle">6</text>
+<path d="M720 320L720 325" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1;stroke-linejoin:round;"/>
+<text x="720" y="337" class="t t-xs t-m" text-anchor="middle">7</text>
+<path d="M756.7 320L756.7 325" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1;stroke-linejoin:round;"/>
+<text x="756.7" y="337" class="t t-xs t-m" text-anchor="middle">8</text>
+<path d="M793.3 320L793.3 325" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1;stroke-linejoin:round;"/>
+<text x="793.3" y="337" class="t t-xs t-m" text-anchor="middle">9</text>
+<path d="M830 320L830 325" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1;stroke-linejoin:round;"/>
+<text x="830" y="337" class="t t-xs t-m" text-anchor="middle">10</text>
+<path d="M495 286.2L500 286.2" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1;stroke-linejoin:round;"/>
+<text x="492" y="290.2" class="t t-xs t-m" text-anchor="end">0,7</text>
+<path d="M495 218.6L500 218.6" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1;stroke-linejoin:round;"/>
+<text x="492" y="222.6" class="t t-xs t-m" text-anchor="end">0,8</text>
+<path d="M495 151.1L500 151.1" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1;stroke-linejoin:round;"/>
+<text x="492" y="155.1" class="t t-xs t-m" text-anchor="end">0,9</text>
+<path d="M495 83.5L500 83.5" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1;stroke-linejoin:round;"/>
+<text x="492" y="87.5" class="t t-xs t-m" text-anchor="end">1,0</text>
+<text x="830" y="352" class="t t-xs t-m" text-anchor="end">n (tareas)</text>
+<path d="M500 290.8L830 290.8" class="ln" style="fill:none;stroke:var(--muted);stroke-width:1.2;stroke-dasharray:6 4;stroke-linejoin:round;"/>
+<text x="828" y="304.8" class="t t-xs t-m" text-anchor="end">ln 2 ≈ 0,693</text>
+<path d="M500 83.5L536.7 199.4L573.3 232.3L610 247.8L646.7 256.8L683.3 262.7L720 266.9L756.7 270L793.3 272.3L830 274.2" class="ln" style="fill:none;stroke:var(--accent);stroke-width:2.6;stroke-linejoin:round;"/>
+<circle cx="500" cy="83.5" r="4.2" style="fill:var(--accent);"/>
+<circle cx="536.7" cy="199.4" r="4.2" style="fill:var(--accent);"/>
+<circle cx="573.3" cy="232.3" r="4.2" style="fill:var(--accent);"/>
+<circle cx="610" cy="247.8" r="4.2" style="fill:var(--accent);"/>
+<circle cx="646.7" cy="256.8" r="4.2" style="fill:var(--accent);"/>
+<circle cx="683.3" cy="262.7" r="4.2" style="fill:var(--accent);"/>
+<circle cx="720" cy="266.9" r="4.2" style="fill:var(--accent);"/>
+<circle cx="756.7" cy="270" r="4.2" style="fill:var(--accent);"/>
+<circle cx="793.3" cy="272.3" r="4.2" style="fill:var(--accent);"/>
+<circle cx="830" cy="274.2" r="4.2" style="fill:var(--accent);"/>
+<text x="508" y="73.5" class="t t-xs t-b" text-anchor="start" style="fill:var(--accent);">1,0000</text>
+<text x="542.7" y="189.4" class="t t-xs t-b" text-anchor="start" style="fill:var(--accent);">0,8284</text>
+<text x="579.3" y="222.3" class="t t-xs t-b" text-anchor="start" style="fill:var(--accent);">0,7798</text>
+<text x="616" y="237.8" class="t t-xs t-b" text-anchor="start" style="fill:var(--accent);">0,7568</text>
+<text x="430" y="385" class="t t-xs t-m" text-anchor="middle">Si U está bajo la cota, todos los plazos se cumplen. Sobre la cota no hay garantía, pero tampoco hay falla segura.</text>
+</svg></div><figcaption><b>La cota, de dos a <span class="math">n</span> tareas.</b> A la izquierda, la utilización del conjunto saturado de dos tareas según la razón de periodos <span class="math">r</span>; su mínimo, 0,8284, es la cota. A la derecha, la cota para <span class="math">n</span> tareas, que baja de 1 y se acerca a <span class="math">\ln 2 \approx 0{,}693</span>.</figcaption></figure><div class="prose"><p><b>La cota es suficiente, no necesaria.</b> Si <span class="math">U \le</span> cota, todo cumple. Si <span class="math">U &gt;</span> cota, <b>no hay garantía</b>, pero tampoco falla seguro. Los conjuntos de periodos armónicos (cada periodo múltiplo del anterior) son planificables con RM hasta <span class="math">U = 1</span>. Y el propio monitor lo muestra: si comunicar sube a <span class="math">C = 8</span> ms, <span class="math">U = 0{,}85</span>, sobre 0,7798, y sin embargo el análisis de la sección «Análisis de tiempo de respuesta» demuestra que cumple (tiempos de respuesta de 1, 3 y 16 ms).</p></div><div class="lab" id="05-lab-2"><div class="lab-title"><span class="tag">Laboratorio</span><h3>La cota de Liu y Layland: sube la utilización y mira dónde la tasa monotónica deja de garantizar los plazos</h3></div><p class="hint">Elige el número de tareas <span class="math">n</span> y la utilización total <span class="math">U</span>. El conjunto «peor caso» es el que construyó la demostración (periodos en razón <span class="math">2^{1/n}</span>, con las <span class="math">C</span> ajustadas para que, con <span class="math">U</span> igual a la cota, la última tarea termine justo en su plazo); el «armónico» tiene periodos 100, 200, 400… con la misma carga en cada tarea. La gráfica de la izquierda sitúa el punto <span class="math">(n, U)</span> frente a la curva de la cota; las barras de la derecha comparan el tiempo de respuesta de cada tarea con su plazo. Pruebas guiadas: (1) <span class="math">n</span> = 3, peor caso, <span class="math">U</span> = 0,77: garantizado; (2) sube <span class="math">U</span> a 0,80: la última tarea pierde su plazo; (3) cambia a armónico con la misma <span class="math">U</span> = 0,80: cumple; (4) arrastra <span class="math">U</span> del conjunto armónico hasta 1,00 (cumple) y 1,02 (falla); (5) con el peor caso, sube <span class="math">n</span> a 8 y mira que la cota baja a 0,7241.</p><style>
+[id="05-lab-2"] .e52-fig{margin:0;display:grid;gap:4px}
+[id="05-lab-2"] .e52-fig canvas{width:100%;max-width:640px;height:auto;display:block;border-radius:8px;border:1px solid var(--line);background:var(--paper)}
+[id="05-lab-2"] .e52-ley{display:flex;flex-wrap:wrap;gap:4px 14px;font:500 .78rem var(--f-display);color:var(--muted)}
+[id="05-lab-2"] .e52-sw{display:inline-block;width:12px;height:10px;margin-right:5px;vertical-align:-1px}
+</style>
+<div class="opciones">
+  <label>Conjunto de tareas
+    <select id="e52-tipo" aria-label="Tipo de conjunto de tareas">
+      <option value="peor">Peor caso de la demostración (periodos en razón 2^(1/n))</option>
+      <option value="armonico">Periodos armónicos (100, 200, 400…)</option>
+    </select>
+  </label>
+</div>
+<div class="ctls">
+  <label class="ctl">Número de tareas n <output id="e52-n-o">3</output><input id="e52-n" type="range" min="2" max="8" step="1" value="3" aria-label="Número de tareas"></label>
+  <label class="ctl">Utilización total U <output id="e52-u-o">0,77</output><input id="e52-u" type="range" min="0.5" max="1.1" step="0.005" value="0.77" aria-label="Utilización total del conjunto"></label>
+</div>
+<figure class="e52-fig"><canvas id="e52-c" width="640" height="300" role="img" aria-label="A la izquierda, la curva de la cota de Liu y Layland contra el número de tareas, con el punto del conjunto elegido; a la derecha, barras con el tiempo de respuesta de cada tarea comparado con su plazo."></canvas>
+  <div class="e52-ley"><span><i class="e52-sw" id="e52-s1"></i>cumple todos los plazos</span><span><i class="e52-sw" id="e52-s2"></i>pierde algún plazo</span><span>línea punteada: ln 2 ≈ 0,693</span></div></figure>
+<div class="readout texto" id="e52-out" aria-live="polite"><span>Cargando…</span></div></div></section>
+<section><h2><i>Earliest Deadline First</i> y la utilización del 100 %</h2><div class="prose"><p>La planificación <b>primero el plazo más cercano</b> (<i>Earliest Deadline First</i>, EDF) usa prioridades <b>dinámicas</b>: en cada instante corre el trabajo listo cuyo <b>plazo absoluto</b> está más cerca. Liu y Layland demostraron también que, para tareas periódicas con plazo igual al periodo en un solo procesador, EDF es <b>óptima</b> y cumple todos los plazos si y solo si</p><div class="math-display">U \le 1</div><p>La idea de la prueba es una cuenta de demanda: en cualquier intervalo de largo <span class="math">L</span>, los trabajos que deben <b>empezar y terminar dentro</b> de él piden en total <span class="math">\sum_i \lfloor L/T_i \rfloor C_i \le L \sum_i C_i/T_i = U\,L</span> unidades de CPU. Si <span class="math">U \le 1</span> esa demanda cabe en <span class="math">L</span>, y EDF, al no desperdiciar nunca la CPU mientras haya trabajo pendiente, los atiende todos a tiempo.</p><p>El caso clásico donde RM falla y EDF no es el de dos tareas <b>A</b> (<span class="math">C = 2</span>, <span class="math">T = 5</span>) y <b>B</b> (<span class="math">C = 4</span>, <span class="math">T = 7</span>). <span class="math">U = 2/5 + 4/7 = 0{,}971</span>, sobre la cota de 0,8284, así que RM no da garantía. Con RM, A tiene siempre prioridad (periodo menor). En <span class="math">t = 0</span> corre A (0 a 2) y luego B (2 a 5, tres de sus cuatro unidades). En <span class="math">t = 5</span> A se libera otra vez y desaloja a B, que no reanuda hasta <span class="math">t = 7</span> y termina en <span class="math">t = 8</span>: <b>un milisegundo después de su plazo en <span class="math">t = 7</span></b>. Con EDF, en <span class="math">t = 5</span> el plazo de B (7) está más cerca que el de la nueva A (10), así que B sigue, termina en <span class="math">t = 6</span> y todo cumple durante el hiperperiodo de 35 ms. Compruébalo en el planificador del laboratorio de la sección anterior: elige «A y B» y cambia de RM a EDF.</p></div><figure class="fig fig-comparacion" id="05-diagrama-5"><div class="lienzo"><svg viewBox="0 0 860 470" style="min-width:760px" role="img" aria-label="El caso donde la tasa monotónica falla y EDF no. Dos tareas, A con C = 2 y T = 5, y B con C = 4 y T = 7: utilización 0,971. Arriba, con tasa monotónica, A tiene prioridad fija sobre B y B termina en t = 8, un milisegundo después de su plazo en t = 7: pierde el plazo. Abajo, con EDF, en t = 5 la tarea B (plazo 7) sigue por delante de la nueva A (plazo 10), y todas las tareas cumplen sus plazos durante todo el hiperperiodo de 35 ms." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="f05diagrama5-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="f05diagrama5-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="f05diagrama5-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="f05diagrama5-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="f05diagrama5-i" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker></defs>
+<text x="20" y="24" class="t t-xs t-b t-m" text-anchor="start">U = 0,971: LA TASA MONOTÓNICA PIERDE UN PLAZO Y EDF NO</text>
+<text x="20" y="56" class="t t-s t-b" text-anchor="start">Tasa monotónica (RM): A tiene siempre mayor prioridad que B</text>
+<text x="80" y="89" class="t t-xs t-b" text-anchor="end">A (2, 5)</text>
+<rect x="90" y="70" width="700" height="30" rx="0" style="fill:var(--line);opacity:0.35;"/>
+<rect x="90.5" y="70.5" width="19" height="29" rx="0" style="fill:var(--accent);"/>
+<rect x="110.5" y="70.5" width="19" height="29" rx="0" style="fill:var(--accent);"/>
+<rect x="190.5" y="70.5" width="19" height="29" rx="0" style="fill:var(--accent);"/>
+<rect x="210.5" y="70.5" width="19" height="29" rx="0" style="fill:var(--accent);"/>
+<rect x="290.5" y="70.5" width="19" height="29" rx="0" style="fill:var(--accent);"/>
+<rect x="310.5" y="70.5" width="19" height="29" rx="0" style="fill:var(--accent);"/>
+<rect x="390.5" y="70.5" width="19" height="29" rx="0" style="fill:var(--accent);"/>
+<rect x="410.5" y="70.5" width="19" height="29" rx="0" style="fill:var(--accent);"/>
+<rect x="490.5" y="70.5" width="19" height="29" rx="0" style="fill:var(--accent);"/>
+<rect x="510.5" y="70.5" width="19" height="29" rx="0" style="fill:var(--accent);"/>
+<rect x="590.5" y="70.5" width="19" height="29" rx="0" style="fill:var(--accent);"/>
+<rect x="610.5" y="70.5" width="19" height="29" rx="0" style="fill:var(--accent);"/>
+<rect x="690.5" y="70.5" width="19" height="29" rx="0" style="fill:var(--accent);"/>
+<rect x="710.5" y="70.5" width="19" height="29" rx="0" style="fill:var(--accent);"/>
+<path d="M90 108L90 64" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1.3;stroke-linejoin:round;" marker-end="url(#f05diagrama5-i)"/>
+<path d="M190 108L190 64" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1.3;stroke-linejoin:round;" marker-end="url(#f05diagrama5-i)"/>
+<path d="M290 108L290 64" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1.3;stroke-linejoin:round;" marker-end="url(#f05diagrama5-i)"/>
+<path d="M390 108L390 64" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1.3;stroke-linejoin:round;" marker-end="url(#f05diagrama5-i)"/>
+<path d="M490 108L490 64" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1.3;stroke-linejoin:round;" marker-end="url(#f05diagrama5-i)"/>
+<path d="M590 108L590 64" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1.3;stroke-linejoin:round;" marker-end="url(#f05diagrama5-i)"/>
+<path d="M690 108L690 64" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1.3;stroke-linejoin:round;" marker-end="url(#f05diagrama5-i)"/>
+<path d="M190 64L190 106" class="ln" style="fill:none;stroke:var(--muted);stroke-width:1.2;stroke-dasharray:6 4;stroke-linejoin:round;"/>
+<path d="M290 64L290 106" class="ln" style="fill:none;stroke:var(--muted);stroke-width:1.2;stroke-dasharray:6 4;stroke-linejoin:round;"/>
+<path d="M390 64L390 106" class="ln" style="fill:none;stroke:var(--muted);stroke-width:1.2;stroke-dasharray:6 4;stroke-linejoin:round;"/>
+<path d="M490 64L490 106" class="ln" style="fill:none;stroke:var(--muted);stroke-width:1.2;stroke-dasharray:6 4;stroke-linejoin:round;"/>
+<path d="M590 64L590 106" class="ln" style="fill:none;stroke:var(--muted);stroke-width:1.2;stroke-dasharray:6 4;stroke-linejoin:round;"/>
+<path d="M690 64L690 106" class="ln" style="fill:none;stroke:var(--muted);stroke-width:1.2;stroke-dasharray:6 4;stroke-linejoin:round;"/>
+<path d="M790 64L790 106" class="ln" style="fill:none;stroke:var(--muted);stroke-width:1.2;stroke-dasharray:6 4;stroke-linejoin:round;"/>
+<text x="80" y="129" class="t t-xs t-b" text-anchor="end">B (4, 7)</text>
+<rect x="90" y="110" width="700" height="30" rx="0" style="fill:var(--line);opacity:0.35;"/>
+<rect x="130.5" y="110.5" width="19" height="29" rx="0" style="fill:var(--warm);"/>
+<rect x="150.5" y="110.5" width="19" height="29" rx="0" style="fill:var(--warm);"/>
+<rect x="170.5" y="110.5" width="19" height="29" rx="0" style="fill:var(--warm);"/>
+<rect x="230.5" y="110.5" width="19" height="29" rx="0" style="fill:var(--warm);"/>
+<rect x="250.5" y="110.5" width="19" height="29" rx="0" style="fill:var(--warm);"/>
+<rect x="270.5" y="110.5" width="19" height="29" rx="0" style="fill:var(--warm);"/>
+<rect x="330.5" y="110.5" width="19" height="29" rx="0" style="fill:var(--warm);"/>
+<rect x="350.5" y="110.5" width="19" height="29" rx="0" style="fill:var(--warm);"/>
+<rect x="370.5" y="110.5" width="19" height="29" rx="0" style="fill:var(--warm);"/>
+<rect x="430.5" y="110.5" width="19" height="29" rx="0" style="fill:var(--warm);"/>
+<rect x="450.5" y="110.5" width="19" height="29" rx="0" style="fill:var(--warm);"/>
+<rect x="470.5" y="110.5" width="19" height="29" rx="0" style="fill:var(--warm);"/>
+<rect x="530.5" y="110.5" width="19" height="29" rx="0" style="fill:var(--warm);"/>
+<rect x="550.5" y="110.5" width="19" height="29" rx="0" style="fill:var(--warm);"/>
+<rect x="570.5" y="110.5" width="19" height="29" rx="0" style="fill:var(--warm);"/>
+<rect x="630.5" y="110.5" width="19" height="29" rx="0" style="fill:var(--warm);"/>
+<rect x="650.5" y="110.5" width="19" height="29" rx="0" style="fill:var(--warm);"/>
+<rect x="670.5" y="110.5" width="19" height="29" rx="0" style="fill:var(--warm);"/>
+<rect x="730.5" y="110.5" width="19" height="29" rx="0" style="fill:var(--warm);"/>
+<rect x="750.5" y="110.5" width="19" height="29" rx="0" style="fill:var(--warm);"/>
+<path d="M90 148L90 104" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1.3;stroke-linejoin:round;" marker-end="url(#f05diagrama5-i)"/>
+<path d="M230 148L230 104" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1.3;stroke-linejoin:round;" marker-end="url(#f05diagrama5-i)"/>
+<path d="M370 148L370 104" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1.3;stroke-linejoin:round;" marker-end="url(#f05diagrama5-i)"/>
+<path d="M510 148L510 104" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1.3;stroke-linejoin:round;" marker-end="url(#f05diagrama5-i)"/>
+<path d="M650 148L650 104" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1.3;stroke-linejoin:round;" marker-end="url(#f05diagrama5-i)"/>
+<path d="M230 104L230 146" class="ln" style="fill:none;stroke:var(--muted);stroke-width:1.2;stroke-dasharray:6 4;stroke-linejoin:round;"/>
+<path d="M370 104L370 146" class="ln" style="fill:none;stroke:var(--muted);stroke-width:1.2;stroke-dasharray:6 4;stroke-linejoin:round;"/>
+<path d="M510 104L510 146" class="ln" style="fill:none;stroke:var(--muted);stroke-width:1.2;stroke-dasharray:6 4;stroke-linejoin:round;"/>
+<path d="M650 104L650 146" class="ln" style="fill:none;stroke:var(--muted);stroke-width:1.2;stroke-dasharray:6 4;stroke-linejoin:round;"/>
+<path d="M790 104L790 146" class="ln" style="fill:none;stroke:var(--muted);stroke-width:1.2;stroke-dasharray:6 4;stroke-linejoin:round;"/>
+<text x="90" y="162" class="t t-xs t-m" text-anchor="middle">0</text>
+<text x="190" y="162" class="t t-xs t-m" text-anchor="middle">5</text>
+<text x="290" y="162" class="t t-xs t-m" text-anchor="middle">10</text>
+<text x="390" y="162" class="t t-xs t-m" text-anchor="middle">15</text>
+<text x="490" y="162" class="t t-xs t-m" text-anchor="middle">20</text>
+<text x="590" y="162" class="t t-xs t-m" text-anchor="middle">25</text>
+<text x="690" y="162" class="t t-xs t-m" text-anchor="middle">30</text>
+<text x="790" y="162" class="t t-xs t-m" text-anchor="middle">35</text>
+<path d="M222 114L238 136" class="ln" style="fill:none;stroke:var(--warm);stroke-width:3;stroke-linejoin:round;"/>
+<path d="M222 136L238 114" class="ln" style="fill:none;stroke:var(--warm);stroke-width:3;stroke-linejoin:round;"/>
+<text x="90" y="188" class="t t-xs t-b" text-anchor="start" style="fill:var(--warm);">✕ B termina en t = 8 y pierde su plazo en t = 7</text>
+<text x="20" y="236" class="t t-s t-b" text-anchor="start">Earliest Deadline First (EDF): corre la que tiene el plazo más cercano</text>
+<text x="80" y="269" class="t t-xs t-b" text-anchor="end">A (2, 5)</text>
+<rect x="90" y="250" width="700" height="30" rx="0" style="fill:var(--line);opacity:0.35;"/>
+<rect x="90.5" y="250.5" width="19" height="29" rx="0" style="fill:var(--accent);"/>
+<rect x="110.5" y="250.5" width="19" height="29" rx="0" style="fill:var(--accent);"/>
+<rect x="210.5" y="250.5" width="19" height="29" rx="0" style="fill:var(--accent);"/>
+<rect x="230.5" y="250.5" width="19" height="29" rx="0" style="fill:var(--accent);"/>
+<rect x="330.5" y="250.5" width="19" height="29" rx="0" style="fill:var(--accent);"/>
+<rect x="350.5" y="250.5" width="19" height="29" rx="0" style="fill:var(--accent);"/>
+<rect x="390.5" y="250.5" width="19" height="29" rx="0" style="fill:var(--accent);"/>
+<rect x="410.5" y="250.5" width="19" height="29" rx="0" style="fill:var(--accent);"/>
+<rect x="490.5" y="250.5" width="19" height="29" rx="0" style="fill:var(--accent);"/>
+<rect x="510.5" y="250.5" width="19" height="29" rx="0" style="fill:var(--accent);"/>
+<rect x="610.5" y="250.5" width="19" height="29" rx="0" style="fill:var(--accent);"/>
+<rect x="630.5" y="250.5" width="19" height="29" rx="0" style="fill:var(--accent);"/>
+<rect x="730.5" y="250.5" width="19" height="29" rx="0" style="fill:var(--accent);"/>
+<rect x="750.5" y="250.5" width="19" height="29" rx="0" style="fill:var(--accent);"/>
+<path d="M90 288L90 244" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1.3;stroke-linejoin:round;" marker-end="url(#f05diagrama5-i)"/>
+<path d="M190 288L190 244" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1.3;stroke-linejoin:round;" marker-end="url(#f05diagrama5-i)"/>
+<path d="M290 288L290 244" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1.3;stroke-linejoin:round;" marker-end="url(#f05diagrama5-i)"/>
+<path d="M390 288L390 244" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1.3;stroke-linejoin:round;" marker-end="url(#f05diagrama5-i)"/>
+<path d="M490 288L490 244" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1.3;stroke-linejoin:round;" marker-end="url(#f05diagrama5-i)"/>
+<path d="M590 288L590 244" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1.3;stroke-linejoin:round;" marker-end="url(#f05diagrama5-i)"/>
+<path d="M690 288L690 244" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1.3;stroke-linejoin:round;" marker-end="url(#f05diagrama5-i)"/>
+<path d="M190 244L190 286" class="ln" style="fill:none;stroke:var(--muted);stroke-width:1.2;stroke-dasharray:6 4;stroke-linejoin:round;"/>
+<path d="M290 244L290 286" class="ln" style="fill:none;stroke:var(--muted);stroke-width:1.2;stroke-dasharray:6 4;stroke-linejoin:round;"/>
+<path d="M390 244L390 286" class="ln" style="fill:none;stroke:var(--muted);stroke-width:1.2;stroke-dasharray:6 4;stroke-linejoin:round;"/>
+<path d="M490 244L490 286" class="ln" style="fill:none;stroke:var(--muted);stroke-width:1.2;stroke-dasharray:6 4;stroke-linejoin:round;"/>
+<path d="M590 244L590 286" class="ln" style="fill:none;stroke:var(--muted);stroke-width:1.2;stroke-dasharray:6 4;stroke-linejoin:round;"/>
+<path d="M690 244L690 286" class="ln" style="fill:none;stroke:var(--muted);stroke-width:1.2;stroke-dasharray:6 4;stroke-linejoin:round;"/>
+<path d="M790 244L790 286" class="ln" style="fill:none;stroke:var(--muted);stroke-width:1.2;stroke-dasharray:6 4;stroke-linejoin:round;"/>
+<text x="80" y="309" class="t t-xs t-b" text-anchor="end">B (4, 7)</text>
+<rect x="90" y="290" width="700" height="30" rx="0" style="fill:var(--line);opacity:0.35;"/>
+<rect x="130.5" y="290.5" width="19" height="29" rx="0" style="fill:var(--warm);"/>
+<rect x="150.5" y="290.5" width="19" height="29" rx="0" style="fill:var(--warm);"/>
+<rect x="170.5" y="290.5" width="19" height="29" rx="0" style="fill:var(--warm);"/>
+<rect x="190.5" y="290.5" width="19" height="29" rx="0" style="fill:var(--warm);"/>
+<rect x="250.5" y="290.5" width="19" height="29" rx="0" style="fill:var(--warm);"/>
+<rect x="270.5" y="290.5" width="19" height="29" rx="0" style="fill:var(--warm);"/>
+<rect x="290.5" y="290.5" width="19" height="29" rx="0" style="fill:var(--warm);"/>
+<rect x="310.5" y="290.5" width="19" height="29" rx="0" style="fill:var(--warm);"/>
+<rect x="370.5" y="290.5" width="19" height="29" rx="0" style="fill:var(--warm);"/>
+<rect x="430.5" y="290.5" width="19" height="29" rx="0" style="fill:var(--warm);"/>
+<rect x="450.5" y="290.5" width="19" height="29" rx="0" style="fill:var(--warm);"/>
+<rect x="470.5" y="290.5" width="19" height="29" rx="0" style="fill:var(--warm);"/>
+<rect x="530.5" y="290.5" width="19" height="29" rx="0" style="fill:var(--warm);"/>
+<rect x="550.5" y="290.5" width="19" height="29" rx="0" style="fill:var(--warm);"/>
+<rect x="570.5" y="290.5" width="19" height="29" rx="0" style="fill:var(--warm);"/>
+<rect x="590.5" y="290.5" width="19" height="29" rx="0" style="fill:var(--warm);"/>
+<rect x="650.5" y="290.5" width="19" height="29" rx="0" style="fill:var(--warm);"/>
+<rect x="670.5" y="290.5" width="19" height="29" rx="0" style="fill:var(--warm);"/>
+<rect x="690.5" y="290.5" width="19" height="29" rx="0" style="fill:var(--warm);"/>
+<rect x="710.5" y="290.5" width="19" height="29" rx="0" style="fill:var(--warm);"/>
+<path d="M90 328L90 284" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1.3;stroke-linejoin:round;" marker-end="url(#f05diagrama5-i)"/>
+<path d="M230 328L230 284" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1.3;stroke-linejoin:round;" marker-end="url(#f05diagrama5-i)"/>
+<path d="M370 328L370 284" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1.3;stroke-linejoin:round;" marker-end="url(#f05diagrama5-i)"/>
+<path d="M510 328L510 284" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1.3;stroke-linejoin:round;" marker-end="url(#f05diagrama5-i)"/>
+<path d="M650 328L650 284" class="ln" style="fill:none;stroke:var(--ink);stroke-width:1.3;stroke-linejoin:round;" marker-end="url(#f05diagrama5-i)"/>
+<path d="M230 284L230 326" class="ln" style="fill:none;stroke:var(--muted);stroke-width:1.2;stroke-dasharray:6 4;stroke-linejoin:round;"/>
+<path d="M370 284L370 326" class="ln" style="fill:none;stroke:var(--muted);stroke-width:1.2;stroke-dasharray:6 4;stroke-linejoin:round;"/>
+<path d="M510 284L510 326" class="ln" style="fill:none;stroke:var(--muted);stroke-width:1.2;stroke-dasharray:6 4;stroke-linejoin:round;"/>
+<path d="M650 284L650 326" class="ln" style="fill:none;stroke:var(--muted);stroke-width:1.2;stroke-dasharray:6 4;stroke-linejoin:round;"/>
+<path d="M790 284L790 326" class="ln" style="fill:none;stroke:var(--muted);stroke-width:1.2;stroke-dasharray:6 4;stroke-linejoin:round;"/>
+<text x="90" y="342" class="t t-xs t-m" text-anchor="middle">0</text>
+<text x="190" y="342" class="t t-xs t-m" text-anchor="middle">5</text>
+<text x="290" y="342" class="t t-xs t-m" text-anchor="middle">10</text>
+<text x="390" y="342" class="t t-xs t-m" text-anchor="middle">15</text>
+<text x="490" y="342" class="t t-xs t-m" text-anchor="middle">20</text>
+<text x="590" y="342" class="t t-xs t-m" text-anchor="middle">25</text>
+<text x="690" y="342" class="t t-xs t-m" text-anchor="middle">30</text>
+<text x="790" y="342" class="t t-xs t-m" text-anchor="middle">35</text>
+<text x="790" y="358" class="t t-xs t-m" text-anchor="end">t (ms)</text>
+<text x="90" y="420" class="t t-xs t-m" text-anchor="start">Hiperperiodo: mcm(5, 7) = 35 ms. En t = 5, EDF deja seguir a B (plazo 7) porque la nueva A vence en 10.</text>
+<text x="90" y="438" class="t t-xs t-m" text-anchor="start">La tasa monotónica no mira plazos: solo periodos. Por eso A, con el periodo más corto, desaloja a B.</text>
+<text x="90" y="456" class="t t-xs t-m" text-anchor="start">↑ liberación      ┆ plazo</text>
+</svg></div><figcaption><b>RM frente a EDF con A (2, 5) y B (4, 7).</b> Arriba, con tasa monotónica B termina en t = 8 y pierde su plazo en t = 7. Abajo, con EDF todos los plazos se cumplen. La diferencia es qué mira cada regla: el periodo (fijo) o el plazo (cambiante).</figcaption></figure><div class="prose"><p>¿Por qué entonces no se usa siempre EDF? Porque cuesta más: debe recalcular prioridades en cada liberación; su comportamiento en <b>sobrecarga</b> es peor (un plazo perdido puede arrastrar a otros, el «efecto dominó»), mientras con RM fallan primero las tareas de menor prioridad y las importantes siguen; y el análisis con cerrojos es menos directo. FreeRTOS no trae EDF; Zephyr lo ofrece entre hilos de igual prioridad, y Linux lo tiene como política <code>SCHED_DEADLINE</code>. En microcontroladores, la prioridad fija con RM es lo usual, y EDF es una herramienta de cuando se necesita la última fracción de utilización.</p></div></section>
+<section><h2>Análisis de tiempo de respuesta</h2><div class="prose"><p>La cota es rápida pero conservadora. Cuando <span class="math">U</span> la rebasa, hay un análisis <b>exacto</b> para prioridades fijas: el <b>análisis de tiempo de respuesta</b> (<i>response-time analysis</i>, Joseph y Pandya, 1986). El <b>tiempo de respuesta</b> <span class="math">R_i</span> de una tarea es lo que tarda en terminar, contado desde su liberación en el peor caso (el instante crítico). Es su propio costo <span class="math">C_i</span> más todo lo que le roban las tareas de mayor prioridad <span class="math">j</span> mientras no ha terminado, que son <span class="math">\lceil R_i/T_j\rceil</span> liberaciones de cada una, cada una de costo <span class="math">C_j</span>:</p><div class="math-display">R_i = C_i + \sum_{j &lt; i} \left\lceil \frac{R_i}{T_j} \right\rceil C_j</div><p>La ecuación tiene <span class="math">R_i</span> a los dos lados, y se resuelve <b>iterando</b>: se parte de <span class="math">R_i^{(0)} = C_i</span>, se evalúa el lado derecho para obtener <span class="math">R_i^{(1)}</span>, y así hasta que no cambie. La sucesión crece y se detiene, o supera <span class="math">T_i</span> (y entonces la tarea pierde su plazo). La tarea cumple si <span class="math">R_i \le T_i</span>.</p><p>Para el monitor (medir, mostrar, comunicar en orden de prioridad):</p><ul><li><b>medir:</b> <span class="math">R = 1</span> (nadie la interrumpe).</li><li><b>mostrar:</b> <span class="math">R^{(0)} = 2</span>; <span class="math">R^{(1)} = 2 + \lceil 2/4 \rceil \cdot 1 = 3</span>; <span class="math">R^{(2)} = 2 + \lceil 3/4 \rceil \cdot 1 = 3</span>. Se detiene: <b>3</b> <span class="math">\le 10</span>.</li><li><b>comunicar:</b> <span class="math">R^{(0)} = 4</span>; <span class="math">R^{(1)} = 4 + \lceil 4/4 \rceil \cdot 1 + \lceil 4/10 \rceil \cdot 2 = 7</span>; <span class="math">R^{(2)} = 4 + \lceil 7/4 \rceil \cdot 1 + \lceil 7/10 \rceil \cdot 2 = 4 + 2 + 2 = 8</span>; <span class="math">R^{(3)} = 4 + \lceil 8/4 \rceil + \lceil 8/10 \rceil \cdot 2 = 8</span>. Se detiene: <b>8</b> <span class="math">\le 20</span>, que es lo que muestra el Gantt.</li></ul><p>Y el caso sobre la cota, con comunicar en <span class="math">C = 8</span> ms (<span class="math">U = 0{,}85</span>): <span class="math">R^{(0)} = 8</span>; <span class="math">R^{(1)} = 8 + 2 \cdot 1 + 1 \cdot 2 = 12</span>; <span class="math">R^{(2)} = 8 + 3 + 2 \cdot 2 = 15</span>; <span class="math">R^{(3)} = 8 + 4 + 2 \cdot 2 = 16</span>; <span class="math">R^{(4)} = 8 + 4 + 2 \cdot 2 = 16</span>. <b>16 <span class="math">\le</span> 20</b>: cumple, aunque la cota no lo garantizaba. Con la pareja A y B, <span class="math">R_B = 4 + \lceil R_B/5 \rceil \cdot 2</span> da 4, 6, 8, 8: <b>8 &gt; 7</b>, y no cumple, como mostró el Gantt.</p><p>El análisis se amplía para lo que ocurre en un sistema real: un <b>término de bloqueo</b> <span class="math">B_i</span> (el tiempo que una tarea de menor prioridad puede retenerla con un cerrojo, que es lo que trata la sección siguiente), la <b>fluctuación</b> (<i>jitter</i>) de las liberaciones o el costo del cambio de contexto. La forma es la misma: <span class="math">R_i = C_i + B_i + \sum_{j&lt;i}\lceil (R_i + J_j)/T_j \rceil C_j</span>.</p></div></section>
+<section><h2>Inversión de prioridad, herencia y techo de prioridad: el caso de la Mars Pathfinder</h2><div class="analogia"><b>Imagínalo así</b><p>Eres el director y tienes una reunión urgente; la sala solo se abre con <b>una llave</b> que tiene un practicante, que salió a hacer un trámite largo. Mientras tanto, cualquier visitante aparece, lo atiende el practicante y se queda charlando horas. Tú, el más importante, esperas porque un trámite de menos importancia retiene la llave y otros menos importantes aún le quitan el tiempo al practicante. Eso es una inversión de prioridad: <b>el orden de importancia se ha invertido</b>.</p></div><div class="prose"><p>La <b>inversión de prioridad</b> (<i>priority inversion</i>) ocurre cuando una tarea de alta prioridad espera un cerrojo que tiene una de baja prioridad, y una de <b>prioridad media</b>, que no necesita el cerrojo, desaloja a la de baja. Mientras la media corre, la baja no avanza, no suelta el cerrojo y la alta no puede continuar. El peor aspecto es que el <b>bloqueo no tiene cota</b>: depende de cuánto trabaje la media, algo que ni la alta ni la baja controlan.</p><p>Fue exactamente lo que ocurrió en la <b>Mars Pathfinder</b>, la sonda de la NASA que aterrizó en Marte el <b>4 de julio de 1997</b> y operaba con el sistema operativo de tiempo real <b>VxWorks</b> (un sistema operativo de tiempo real comercial). Glenn Reeves, quien dirigió el equipo de <i>software</i> de la misión en el JPL (<i>Jet Propulsion Laboratory</i>), lo contó él mismo en un mensaje público en diciembre de 1997. Los hechos:</p><ul><li>Una sola CPU controlaba la nave y un bus <b>MIL-STD-1553</b> (norma militar estadounidense de bus de datos para aviónica y naves) con ciclo de 8 Hz. Dos tareas lo manejaban: <code>bc_sched</code>, la de mayor prioridad del sistema (salvo la del propio VxWorks), que preparaba cada ciclo, y <code>bc_dist</code>, de prioridad alta, que recogía los datos. Otras tareas de ciencia, entre ellas la meteorológica <code>ASI/MET</code>, tenían prioridad baja, y varias de <b>prioridad media</b> corrían entre ambas.</li><li><code>ASI/MET</code> y <code>bc_dist</code> intercambiaban datos por una tubería (<code>pipe</code>) de VxWorks, cuyo manejo de <code>select()</code> usaba un <b>mutex</b> interno. <code>ASI/MET</code>, de baja prioridad, tomó el mutex y fue desalojada por tareas de prioridad media. <code>bc_dist</code> intentó escribir en la tubería y <b>se bloqueó</b> esperando ese mutex.</li><li>Cuando <code>bc_sched</code> se activó, notó que <code>bc_dist</code> no había terminado su ciclo, un plazo duro del sistema, y <b>reinició el computador</b>. Los datos ya recogidos se conservaban y el sistema se recuperaba, pero la actividad del día se perdía.</li><li>El equipo reprodujo el fallo en el laboratorio en menos de 18 horas con la herramienta de traza que dejaron activa en el <i>software</i> de vuelo. La corrección fue encender la opción de <b>herencia de prioridad</b> del mutex (en VxWorks, una opción al crear el semáforo), con un parche enviado a la nave. No se había detectado antes del lanzamiento porque solo aparecía con mucha carga de datos y tareas medias muy ocupadas, que resultó mayor en Marte que la imaginada. Reeves señala que no fue una decisión consciente dejarla apagada: «simplemente se nos pasó».</li></ul></div><figure class="fig fig-flujo" id="05-diagrama-6"><div class="lienzo"><svg viewBox="0 0 860 520" style="min-width:760px" role="img" aria-label="La inversión de prioridad con tres tareas y un cerrojo. La tarea baja toma el cerrojo en t = 0. La alta se libera en t = 2, corre una unidad y pide el cerrojo en t = 3: queda bloqueada. La media se libera en t = 3. Arriba, sin herencia, la media desaloja a la baja y corre diez unidades mientras la alta espera: la alta termina en t = 17 con un tiempo de respuesta de 15. Abajo, con herencia de prioridad, la baja hereda la prioridad de la alta, termina su sección crítica en t = 5 y la alta termina en t = 7, con respuesta de 5." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="f05diagrama6-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="f05diagrama6-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="f05diagrama6-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="f05diagrama6-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="f05diagrama6-i" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker></defs>
+<text x="20" y="24" class="t t-xs t-b t-m" text-anchor="start">INVERSIÓN DE PRIORIDAD: LA MEDIA ATRASA A LA ALTA SIN SABERLO</text>
+<text x="20" y="76" class="t t-s t-b" text-anchor="start">Sin herencia de prioridad</text>
+<text x="110" y="108" class="t t-xs t-b" text-anchor="end">alta (3)</text>
+<rect x="120" y="90" width="600" height="30" rx="0" style="fill:var(--line);opacity:0.35;"/>
+<rect x="180.5" y="90.5" width="29" height="29" rx="0" style="fill:var(--warm);"/>
+<rect x="210.5" y="90.5" width="29" height="29" rx="0" style="fill:var(--warm);opacity:0.18;"/>
+<text x="225" y="110" class="t t-xs t-m" text-anchor="middle">…</text>
+<rect x="240.5" y="90.5" width="29" height="29" rx="0" style="fill:var(--warm);opacity:0.18;"/>
+<text x="255" y="110" class="t t-xs t-m" text-anchor="middle">…</text>
+<rect x="270.5" y="90.5" width="29" height="29" rx="0" style="fill:var(--warm);opacity:0.18;"/>
+<text x="285" y="110" class="t t-xs t-m" text-anchor="middle">…</text>
+<rect x="300.5" y="90.5" width="29" height="29" rx="0" style="fill:var(--warm);opacity:0.18;"/>
+<text x="315" y="110" class="t t-xs t-m" text-anchor="middle">…</text>
+<rect x="330.5" y="90.5" width="29" height="29" rx="0" style="fill:var(--warm);opacity:0.18;"/>
+<text x="345" y="110" class="t t-xs t-m" text-anchor="middle">…</text>
+<rect x="360.5" y="90.5" width="29" height="29" rx="0" style="fill:var(--warm);opacity:0.18;"/>
+<text x="375" y="110" class="t t-xs t-m" text-anchor="middle">…</text>
+<rect x="390.5" y="90.5" width="29" height="29" rx="0" style="fill:var(--warm);opacity:0.18;"/>
+<text x="405" y="110" class="t t-xs t-m" text-anchor="middle">…</text>
+<rect x="420.5" y="90.5" width="29" height="29" rx="0" style="fill:var(--warm);opacity:0.18;"/>
+<text x="435" y="110" class="t t-xs t-m" text-anchor="middle">…</text>
+<rect x="450.5" y="90.5" width="29" height="29" rx="0" style="fill:var(--warm);opacity:0.18;"/>
+<text x="465" y="110" class="t t-xs t-m" text-anchor="middle">…</text>
+<rect x="480.5" y="90.5" width="29" height="29" rx="0" style="fill:var(--warm);opacity:0.18;"/>
+<text x="495" y="110" class="t t-xs t-m" text-anchor="middle">…</text>
+<rect x="510.5" y="90.5" width="29" height="29" rx="0" style="fill:var(--warm);opacity:0.18;"/>
+<text x="525" y="110" class="t t-xs t-m" text-anchor="middle">…</text>
+<rect x="540.5" y="90.5" width="29" height="29" rx="0" style="fill:var(--warm);opacity:0.18;"/>
+<text x="555" y="110" class="t t-xs t-m" text-anchor="middle">…</text>
+<rect x="570.5" y="90.5" width="29" height="29" rx="0" style="fill:var(--warm);"/>
+<path d="M573 93L597 93L597 117L573 117z" class="ln" style="fill:none;stroke:var(--ink);stroke-width:2;stroke-linejoin:round;"/>
+<rect x="600.5" y="90.5" width="29" height="29" rx="0" style="fill:var(--warm);"/>
+<path d="M603 93L627 93L627 117L603 117z" class="ln" style="fill:none;stroke:var(--ink);stroke-width:2;stroke-linejoin:round;"/>
+<text x="110" y="148" class="t t-xs t-b" text-anchor="end">media (2)</text>
+<rect x="120" y="130" width="600" height="30" rx="0" style="fill:var(--line);opacity:0.35;"/>
+<rect x="210.5" y="130.5" width="29" height="29" rx="0" style="fill:var(--accent);"/>
+<rect x="240.5" y="130.5" width="29" height="29" rx="0" style="fill:var(--accent);"/>
+<rect x="270.5" y="130.5" width="29" height="29" rx="0" style="fill:var(--accent);"/>
+<rect x="300.5" y="130.5" width="29" height="29" rx="0" style="fill:var(--accent);"/>
+<rect x="330.5" y="130.5" width="29" height="29" rx="0" style="fill:var(--accent);"/>
+<rect x="360.5" y="130.5" width="29" height="29" rx="0" style="fill:var(--accent);"/>
+<rect x="390.5" y="130.5" width="29" height="29" rx="0" style="fill:var(--accent);"/>
+<rect x="420.5" y="130.5" width="29" height="29" rx="0" style="fill:var(--accent);"/>
+<rect x="450.5" y="130.5" width="29" height="29" rx="0" style="fill:var(--accent);"/>
+<rect x="480.5" y="130.5" width="29" height="29" rx="0" style="fill:var(--accent);"/>
+<text x="110" y="188" class="t t-xs t-b" text-anchor="end">baja (1)</text>
+<rect x="120" y="170" width="600" height="30" rx="0" style="fill:var(--line);opacity:0.35;"/>
+<rect x="120.5" y="170.5" width="29" height="29" rx="0" style="fill:var(--good);"/>
+<path d="M123 173L147 173L147 197L123 197z" class="ln" style="fill:none;stroke:var(--ink);stroke-width:2;stroke-linejoin:round;"/>
+<rect x="150.5" y="170.5" width="29" height="29" rx="0" style="fill:var(--good);"/>
+<path d="M153 173L177 173L177 197L153 197z" class="ln" style="fill:none;stroke:var(--ink);stroke-width:2;stroke-linejoin:round;"/>
+<rect x="510.5" y="170.5" width="29" height="29" rx="0" style="fill:var(--good);"/>
+<path d="M513 173L537 173L537 197L513 197z" class="ln" style="fill:none;stroke:var(--ink);stroke-width:2;stroke-linejoin:round;"/>
+<rect x="540.5" y="170.5" width="29" height="29" rx="0" style="fill:var(--good);"/>
+<path d="M543 173L567 173L567 197L543 197z" class="ln" style="fill:none;stroke:var(--ink);stroke-width:2;stroke-linejoin:round;"/>
+<rect x="630.5" y="170.5" width="29" height="29" rx="0" style="fill:var(--good);"/>
+<rect x="660.5" y="170.5" width="29" height="29" rx="0" style="fill:var(--good);"/>
+<text x="120" y="220" class="t t-xs t-m" text-anchor="middle">0</text>
+<text x="180" y="220" class="t t-xs t-m" text-anchor="middle">2</text>
+<text x="240" y="220" class="t t-xs t-m" text-anchor="middle">4</text>
+<text x="300" y="220" class="t t-xs t-m" text-anchor="middle">6</text>
+<text x="360" y="220" class="t t-xs t-m" text-anchor="middle">8</text>
+<text x="420" y="220" class="t t-xs t-m" text-anchor="middle">10</text>
+<text x="480" y="220" class="t t-xs t-m" text-anchor="middle">12</text>
+<text x="540" y="220" class="t t-xs t-m" text-anchor="middle">14</text>
+<text x="600" y="220" class="t t-xs t-m" text-anchor="middle">16</text>
+<text x="660" y="220" class="t t-xs t-m" text-anchor="middle">18</text>
+<text x="720" y="220" class="t t-xs t-m" text-anchor="middle">20</text>
+<text x="570" y="222" class="t t-xs t-b" text-anchor="start"></text>
+<path d="M420 86L420 123" class="ln" style="fill:none;stroke:var(--warm);stroke-width:1.6;stroke-dasharray:6 4;stroke-linejoin:round;"/>
+<text x="420" y="82" class="t t-xs t-b" text-anchor="middle" style="fill:var(--warm);">plazo de la alta</text>
+<text x="636" y="110" class="t t-xs t-b" text-anchor="start" style="fill:var(--warm);">termina en 17</text>
+<text x="636" y="124" class="t t-xs t-b" text-anchor="start" style="fill:var(--warm);">(respuesta 15)</text>
+<text x="20" y="286" class="t t-s t-b" text-anchor="start">Con herencia de prioridad</text>
+<text x="110" y="318" class="t t-xs t-b" text-anchor="end">alta (3)</text>
+<rect x="120" y="300" width="600" height="30" rx="0" style="fill:var(--line);opacity:0.35;"/>
+<rect x="180.5" y="300.5" width="29" height="29" rx="0" style="fill:var(--warm);"/>
+<rect x="210.5" y="300.5" width="29" height="29" rx="0" style="fill:var(--warm);opacity:0.18;"/>
+<text x="225" y="320" class="t t-xs t-m" text-anchor="middle">…</text>
+<rect x="240.5" y="300.5" width="29" height="29" rx="0" style="fill:var(--warm);opacity:0.18;"/>
+<text x="255" y="320" class="t t-xs t-m" text-anchor="middle">…</text>
+<rect x="270.5" y="300.5" width="29" height="29" rx="0" style="fill:var(--warm);"/>
+<path d="M273 303L297 303L297 327L273 327z" class="ln" style="fill:none;stroke:var(--ink);stroke-width:2;stroke-linejoin:round;"/>
+<rect x="300.5" y="300.5" width="29" height="29" rx="0" style="fill:var(--warm);"/>
+<path d="M303 303L327 303L327 327L303 327z" class="ln" style="fill:none;stroke:var(--ink);stroke-width:2;stroke-linejoin:round;"/>
+<text x="110" y="358" class="t t-xs t-b" text-anchor="end">media (2)</text>
+<rect x="120" y="340" width="600" height="30" rx="0" style="fill:var(--line);opacity:0.35;"/>
+<rect x="330.5" y="340.5" width="29" height="29" rx="0" style="fill:var(--accent);"/>
+<rect x="360.5" y="340.5" width="29" height="29" rx="0" style="fill:var(--accent);"/>
+<rect x="390.5" y="340.5" width="29" height="29" rx="0" style="fill:var(--accent);"/>
+<rect x="420.5" y="340.5" width="29" height="29" rx="0" style="fill:var(--accent);"/>
+<rect x="450.5" y="340.5" width="29" height="29" rx="0" style="fill:var(--accent);"/>
+<rect x="480.5" y="340.5" width="29" height="29" rx="0" style="fill:var(--accent);"/>
+<rect x="510.5" y="340.5" width="29" height="29" rx="0" style="fill:var(--accent);"/>
+<rect x="540.5" y="340.5" width="29" height="29" rx="0" style="fill:var(--accent);"/>
+<rect x="570.5" y="340.5" width="29" height="29" rx="0" style="fill:var(--accent);"/>
+<rect x="600.5" y="340.5" width="29" height="29" rx="0" style="fill:var(--accent);"/>
+<text x="110" y="398" class="t t-xs t-b" text-anchor="end">baja (1)</text>
+<rect x="120" y="380" width="600" height="30" rx="0" style="fill:var(--line);opacity:0.35;"/>
+<rect x="120.5" y="380.5" width="29" height="29" rx="0" style="fill:var(--good);"/>
+<path d="M123 383L147 383L147 407L123 407z" class="ln" style="fill:none;stroke:var(--ink);stroke-width:2;stroke-linejoin:round;"/>
+<rect x="150.5" y="380.5" width="29" height="29" rx="0" style="fill:var(--good);"/>
+<path d="M153 383L177 383L177 407L153 407z" class="ln" style="fill:none;stroke:var(--ink);stroke-width:2;stroke-linejoin:round;"/>
+<rect x="210.5" y="380.5" width="29" height="29" rx="0" style="fill:var(--good);"/>
+<path d="M213 383L237 383L237 407L213 407z" class="ln" style="fill:none;stroke:var(--ink);stroke-width:2;stroke-linejoin:round;"/>
+<rect x="240.5" y="380.5" width="29" height="29" rx="0" style="fill:var(--good);"/>
+<path d="M243 383L267 383L267 407L243 407z" class="ln" style="fill:none;stroke:var(--ink);stroke-width:2;stroke-linejoin:round;"/>
+<rect x="630.5" y="380.5" width="29" height="29" rx="0" style="fill:var(--good);"/>
+<rect x="660.5" y="380.5" width="29" height="29" rx="0" style="fill:var(--good);"/>
+<text x="120" y="430" class="t t-xs t-m" text-anchor="middle">0</text>
+<text x="180" y="430" class="t t-xs t-m" text-anchor="middle">2</text>
+<text x="240" y="430" class="t t-xs t-m" text-anchor="middle">4</text>
+<text x="300" y="430" class="t t-xs t-m" text-anchor="middle">6</text>
+<text x="360" y="430" class="t t-xs t-m" text-anchor="middle">8</text>
+<text x="420" y="430" class="t t-xs t-m" text-anchor="middle">10</text>
+<text x="480" y="430" class="t t-xs t-m" text-anchor="middle">12</text>
+<text x="540" y="430" class="t t-xs t-m" text-anchor="middle">14</text>
+<text x="600" y="430" class="t t-xs t-m" text-anchor="middle">16</text>
+<text x="660" y="430" class="t t-xs t-m" text-anchor="middle">18</text>
+<text x="720" y="430" class="t t-xs t-m" text-anchor="middle">20</text>
+<text x="570" y="432" class="t t-xs t-b" text-anchor="start"></text>
+<path d="M420 296L420 333" class="ln" style="fill:none;stroke:var(--warm);stroke-width:1.6;stroke-dasharray:6 4;stroke-linejoin:round;"/>
+<text x="420" y="292" class="t t-xs t-b" text-anchor="middle" style="fill:var(--warm);">plazo de la alta</text>
+<text x="336" y="320" class="t t-xs t-b" text-anchor="start" style="fill:var(--warm);">termina en 7</text>
+<text x="336" y="334" class="t t-xs t-b" text-anchor="start" style="fill:var(--warm);">(respuesta 5)</text>
+<rect x="20" y="468" width="22" height="14" rx="0" style="fill:var(--ink);opacity:0.12;"/>
+<path d="M23 471L39 471L39 479L23 479z" class="ln" style="fill:none;stroke:var(--ink);stroke-width:2;stroke-linejoin:round;"/>
+<text x="48" y="480" class="t t-xs t-m" text-anchor="start">cuadro con borde: corre dentro de la sección crítica (tiene el cerrojo)</text>
+<rect x="520" y="468" width="22" height="14" rx="0" style="fill:var(--warm);opacity:0.18;"/>
+<text x="548" y="480" class="t t-xs t-m" text-anchor="start">… bloqueada esperando el cerrojo</text>
+<text x="20" y="505" class="t t-xs t-m" text-anchor="start">Unidades de tiempo del modelo. Un cuadro sin color y sin punto es una tarea lista, sin la CPU.</text>
+</svg></div><figcaption><b>La inversión de prioridad con tres tareas y un cerrojo.</b> La baja toma el cerrojo; la alta llega y se bloquea; la media llega y desaloja a la baja. Arriba, sin herencia, la alta espera todo el trabajo de la media y termina en t = 17, con respuesta de 15. Abajo, con herencia, la baja corre con la prioridad de la alta hasta soltar el cerrojo y la alta termina en t = 7.</figcaption></figure><div class="prose"><p>Hay dos protocolos clásicos para acotar el bloqueo (Sha, Rajkumar y Lehoczky, 1990):</p><ul><li><b>Herencia de prioridad</b> (<i>priority inheritance</i>): mientras una tarea de alta prioridad espera un cerrojo, la tarea que lo tiene <b>hereda</b> su prioridad y ya nadie de prioridad intermedia puede desalojarla. Al soltar el cerrojo, recupera la suya. El bloqueo de la alta queda acotado por lo que le queda de <b>sección crítica</b> a la baja. Es lo que hacen los mutex de FreeRTOS y de Zephyr, y lo que le faltaba al de la Pathfinder.</li><li><b>Techo de prioridad</b> (<i>priority ceiling</i>): cada cerrojo tiene un <b>techo</b>, la mayor prioridad de las tareas que alguna vez lo usan. En la variante inmediata (la que usan <b>OSEK</b> (<i>Offene Systeme und deren Schnittstellen für die Elektronik in Kraftfahrzeugen</i>, sistemas abiertos para la electrónica del automóvil), <b>AUTOSAR</b> (<i>AUTomotive Open System ARchitecture</i>, arquitectura abierta de software para automóviles) y <b>POSIX</b> (<i>Portable Operating System Interface</i>, interfaz portátil de sistemas operativos) con <code>PTHREAD_PRIO_PROTECT</code>), apenas una tarea toma el cerrojo sube a ese techo. Así una tarea nunca puede quedar bloqueada <b>más de una vez</b> por una sección crítica y, de paso, el protocolo evita los interbloqueos entre cerrojos.</li></ul><p>En el laboratorio, la baja arranca con el cerrojo, la alta llega en <span class="math">t = 2</span> y la media en <span class="math">t = 3</span>; con herencia o techo, la alta termina en 5 unidades de tiempo desde que llegó, sin importar cuánto trabaje la media.</p></div><div class="lab" id="05-lab-3"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Inversión de prioridad: tres tareas y un cerrojo, con y sin herencia de prioridad, como en la Mars Pathfinder</h3></div><p class="hint">Un modelo en unidades de tiempo: la tarea baja toma el cerrojo en <span class="math">t = 0</span> y lo mantiene 4 unidades; la alta (se libera en <span class="math">t = 2</span>) corre una unidad, pide el cerrojo y trabaja 2 más con él; la media (se libera en <span class="math">t = 3</span>) no usa el cerrojo. Elige la política, el trabajo de la media y el plazo de la alta, y mira el Gantt. Pruebas guiadas: (1) sin herencia y media de 10: la alta responde en 15 y pierde su plazo de 8; (2) con herencia: responde en 5, sin importar la media; (3) con techo: también 5; (4) sin herencia y media de 2: <b>no se nota nada</b>, el defecto solo aparece con la carga adecuada, como en Marte; (5) sube la media a 14 y mira cómo crece el retraso.</p><style>
+[id="05-lab-3"] .e53-fig{margin:0;display:grid;gap:4px}
+[id="05-lab-3"] .e53-fig canvas{width:100%;max-width:640px;height:auto;display:block;border-radius:8px;border:1px solid var(--line);background:var(--paper)}
+[id="05-lab-3"] .e53-ley{display:flex;flex-wrap:wrap;gap:4px 14px;font:500 .78rem var(--f-display);color:var(--muted)}
+[id="05-lab-3"] .e53-sw{display:inline-block;width:12px;height:10px;margin-right:5px;vertical-align:-1px}
+</style>
+<div class="opciones">
+  <label>Protocolo del cerrojo
+    <select id="e53-pol" aria-label="Protocolo del cerrojo">
+      <option value="ninguna">Sin herencia (la Pathfinder)</option>
+      <option value="herencia">Con herencia de prioridad</option>
+      <option value="techo">Con techo de prioridad (inmediato)</option>
+    </select>
+  </label>
+</div>
+<div class="ctls">
+  <label class="ctl">Trabajo de la tarea media (unidades) <output id="e53-w-o">10</output><input id="e53-w" type="range" min="1" max="16" step="1" value="10" aria-label="Trabajo de la tarea de prioridad media, en unidades de tiempo"></label>
+  <label class="ctl">Plazo de la tarea alta (unidades) <output id="e53-d-o">8</output><input id="e53-d" type="range" min="3" max="20" step="1" value="8" aria-label="Plazo de la tarea alta, contado desde que se libera"></label>
+</div>
+<figure class="e53-fig"><canvas id="e53-c" width="640" height="250" role="img" aria-label="Diagrama de Gantt de tres tareas y un cerrojo: la alta, la media y la baja. Los cuadros coloreados son las unidades en que cada una corre, el borde grueso marca que corre dentro de la sección crítica y los cuadros claros con puntos suspensivos son las unidades en que la alta está bloqueada esperando el cerrojo."></canvas>
+  <div class="e53-ley"><span><i class="e53-sw" id="e53-s1"></i>corre</span><span><i class="e53-sw" id="e53-s2" style="outline:2px solid currentColor;outline-offset:-2px"></i>corre con el cerrojo</span><span><i class="e53-sw" id="e53-s3"></i>… la alta, bloqueada</span><span>↑ liberación  ┆ plazo de la alta</span></div></figure>
+<div class="readout texto" id="e53-out" aria-live="polite"><span>Cargando…</span></div></div><div class="prose"><p>Reglas prácticas que salen de este caso: protege los datos compartidos con un <b>mutex</b> y nunca con un semáforo binario (en FreeRTOS solo el mutex hereda prioridad); haz las secciones críticas <b>cortas</b> y sin bloquear dentro de ellas (nada de <code>delay</code> ni de escritura a la red con el cerrojo tomado); prefiere pasar datos por <b>colas</b> en vez de compartir memoria; y si una tarea de alta prioridad usa un servicio que bloquea internamente, averigua qué cerrojos toma ese servicio.</p></div></section>
+<section><h2>El monitor de plantas pasa a tres tareas: medir, mostrar y comunicar</h2><div class="prose"><p>Con la tabla de la sección «Tareas periódicas», las prioridades salen de RM: medir (<span class="math">T = 4</span>) la mayor, mostrar (<span class="math">T = 10</span>) la intermedia, comunicar (<span class="math">T = 20</span>) la menor. La tarea que mide <b>no</b> entrega por una variable global, sino por una <b>cola de largo 1</b> que siempre guarda el último valor, y las otras dos la leen sin quitarlo. Es el esqueleto del monitor con las tres tareas fijas al núcleo 1, cada una periódica con <code>vTaskDelayUntil</code> (que cuenta el periodo desde la liberación anterior, sin acumular el retraso de la ejecución, a diferencia de <code>vTaskDelay</code>):</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">struct Lectura { float humedad, temp; int luz; };</span>
+<span class="ln">QueueHandle_t colaLectura;               // largo 1: siempre el último valor</span>
+<span class="ln"></span>
+<span class="ln">void tareaMedir(void *p) {                // prioridad 3, T = 4 ms en el modelo</span>
+<span class="ln">  TickType_t t = xTaskGetTickCount();</span>
+<span class="ln">  for (;;) {</span>
+<span class="ln">    Lectura l = leerSensores();           // ADC, calibración, filtro (capítulo 4)</span>
+<span class="ln">    xQueueOverwrite(colaLectura, &amp;l);     // sobrescribe: nunca bloquea</span>
+<span class="ln">    vTaskDelayUntil(&amp;t, pdMS_TO_TICKS(4));</span>
+<span class="ln">  }</span>
+<span class="ln">}</span>
+<span class="ln">void tareaMostrar(void *p) {              // prioridad 2, T = 10 ms</span>
+<span class="ln">  TickType_t t = xTaskGetTickCount();</span>
+<span class="ln">  for (;;) {</span>
+<span class="ln">    Lectura l;</span>
+<span class="ln">    if (xQueuePeek(colaLectura, &amp;l, 0)) dibujarEnOled(l);   // copia sin quitar</span>
+<span class="ln">    vTaskDelayUntil(&amp;t, pdMS_TO_TICKS(10));</span>
+<span class="ln">  }</span>
+<span class="ln">}</span>
+<span class="ln">void tareaComunicar(void *p) {            // prioridad 1, T = 20 ms</span>
+<span class="ln">  TickType_t t = xTaskGetTickCount();</span>
+<span class="ln">  for (;;) {</span>
+<span class="ln">    Lectura l;</span>
+<span class="ln">    if (xQueuePeek(colaLectura, &amp;l, 0)) publicar(l);</span>
+<span class="ln">    vTaskDelayUntil(&amp;t, pdMS_TO_TICKS(20));</span>
+<span class="ln">  }</span>
+<span class="ln">}</span>
+<span class="ln">void setup() {</span>
+<span class="ln">  colaLectura = xQueueCreate(1, sizeof(Lectura));</span>
+<span class="ln">  xTaskCreatePinnedToCore(tareaMedir, "medir", 4096, NULL, 3, NULL, 1);</span>
+<span class="ln">  xTaskCreatePinnedToCore(tareaMostrar, "mostrar", 4096, NULL, 2, NULL, 1);</span>
+<span class="ln">  xTaskCreatePinnedToCore(tareaComunicar, "comunicar", 4096, NULL, 1, NULL, 1);</span>
+<span class="ln">}</span>
+<span class="ln">void loop() { vTaskDelay(portMAX_DELAY); }</span></code></pre><button type="button" class="ver-todo" aria-expanded="false">Ver las 34 líneas</button><button type="button" class="copiar copiar-todo">Copiar</button></div><p>(<code>leerSensores</code>, <code>dibujarEnOled</code> y <code>publicar</code> son las funciones de los capítulos anteriores y de los siguientes; la sintaxis de FreeRTOS es la del ESP-IDF.) La sincronización queda resuelta sin cerrojos compartidos entre tareas de distinta prioridad: la cola lo hace el núcleo y <code>xQueueOverwrite</code> no bloquea nunca, así que el diseño evita de entrada la inversión de prioridad. Los números reales los pone el <a href="06-consumo-de-energia.html">capítulo 6</a>, que duerme el monitor entre ciclos, y el <a href="09-de-la-placa-a-la-nube.html">capítulo 9</a>, donde <code>comunicar</code> habla con la nube y deja de ser una tarea de 4 ms.</p></div><div class="caso"><b>Un caso real</b><p><b>Un reinicio que solo ocurría en el campo.</b> Un caso típico en un fabricante de medidores inteligentes: unidades que se reiniciaban una vez cada pocos días, nunca en el laboratorio. El perro guardián dejaba el motivo, «la tarea de lectura no se activó a tiempo», pero la tarea de lectura no hacía nada raro. La causa era un cerrojo, creado como semáforo binario, que compartían la tarea de comunicaciones (baja) y la de lectura (alta); cuando una tarea media, de registro a memoria, se cruzaba en un mal momento, la lectura esperaba más que su plazo. Se arregló en un día, cambiando el semáforo binario por un mutex con herencia. Lo que tomó semanas fue encontrar el escenario: ocurre justo lo que enseña la Pathfinder, la inversión solo se manifiesta con la combinación de carga adecuada.</p></div><div class="ml"><b>En la práctica</b><p><b>Dónde vive esto hoy.</b> FreeRTOS está dentro de ESP-IDF y, por tanto, de todo programa de Arduino-ESP32; Zephyr es la base de muchos productos con Nordic, NXP y STMicroelectronics, y ambos traen mutex con herencia de prioridad. En el automóvil, AUTOSAR y OSEK usan un techo de prioridad inmediato y análisis de tiempo de respuesta para certificar que cada tarea cumple su plazo; Linux ofrece <code>SCHED_FIFO</code>, <code>SCHED_RR</code> y <code>SCHED_DEADLINE</code>, y el proyecto <code>PREEMPT_RT</code> vuelve expropiable casi todo su núcleo. Las herramientas de análisis de planificabilidad hacen las cuentas de este capítulo a escala, con cientos de tareas.</p></div></section>
+<section><h2>La idea clave</h2><div class="prose"><p><b>En tiempo real se demuestra, antes de ejecutar, que cada tarea cumple su plazo en el peor caso.</b> Para ello se modela cada tarea con su periodo y su tiempo de ejecución en el peor caso; se asignan prioridades por tasa monotónica; se verifica con la cota <span class="math">n(2^{1/n}-1)</span> (que es suficiente, no necesaria) o, mejor, con el análisis de tiempo de respuesta, que es exacto; y se acotan los bloqueos con herencia o techo de prioridad para que un cerrojo no invierta el orden de importancia, como pasó en la Mars Pathfinder. EDF llega al 100 % de utilización a cambio de prioridades dinámicas. Con el monitor ya estructurado en tareas, el <a href="06-consumo-de-energia.html">capítulo 6</a> le agrega la restricción que decide cuánto vive en el campo: la energía.</p></div></section>
+<section><h2>Pruébate</h2><div class="quiz"><h3>Pruébate</h3><details><summary>Tres tareas <span class="math">(C, T)</span> en ms: <span class="math">(1, 5)</span>, <span class="math">(2, 8)</span> y <span class="math">(3, 20)</span>. ¿Cuánto vale <span class="math">U</span> y garantiza la cota de Liu y Layland que RM cumple?</summary><p><span class="math">U = 0{,}2 + 0{,}25 + 0{,}15 = 0{,}6</span>, y la cota para <span class="math">n = 3</span> es 0,7798: <span class="math">0{,}6 \le 0{,}7798</span>, así que RM cumple todos los plazos sin más análisis.</p></details><details><summary>Dos tareas, <span class="math">(2, 4)</span> y <span class="math">(3, 8)</span>: <span class="math">U = 0{,}875</span> pasa la cota de 0,8284. ¿Significa que fallan?</summary><p>No. La cota es suficiente, no necesaria. Con el análisis de tiempo de respuesta, la segunda tiene <span class="math">R = 3 + \lceil R/4 \rceil \cdot 2</span>: 3, 5, 7, 7, y <span class="math">7 \le 8</span>: cumple. Son periodos armónicos (8 es múltiplo de 4), por eso RM llega hasta <span class="math">U = 1</span>.</p></details><details><summary>¿Cuál es el hiperperiodo de tareas con periodos 4, 10 y 20 ms, y por qué se usa?</summary><p>mcm(4, 10, 20) = 20 ms. Pasado ese tiempo el patrón de liberaciones se repite exacto, así que basta mirar un hiperperiodo para ver todo el comportamiento.</p></details><details><summary>Con <span class="math">U = 0{,}98</span> y plazo igual al periodo, ¿cumple EDF? ¿Y RM?</summary><p>EDF cumple, porque <span class="math">U \le 1</span>. RM no tiene garantía por la cota (0,98 está sobre 0,7798 o 0,8284) y depende del conjunto: puede cumplir con periodos armónicos o fallar.</p></details><details><summary>¿Por qué una tarea de prioridad media puede retrasar a una de prioridad alta sin tocar su cerrojo?</summary><p>Porque desaloja a la tarea baja que tiene el cerrojo; mientras la media corre, la baja no avanza ni lo suelta, y la alta espera. Sin herencia, ese retraso no tiene cota.</p></details><details><summary>Una tarea de FreeRTOS que protege una variable con un semáforo binario sufre inversión de prioridad. ¿Qué cambias y por qué ayuda?</summary><p>Cambias el semáforo binario por un mutex (<code>xSemaphoreCreateMutex</code>): el mutex implementa herencia de prioridad, así que la tarea baja que lo tiene corre con la prioridad de la alta que espera y la media no la desaloja.</p></details></div></section>
+<section><h2>Para investigar</h2><div class="investiga"><h3>Para investigar</h3><p class="hint">Estas preguntas no se responden en el capítulo: búscalas por tu cuenta.</p><ol><li>¿Qué es el efecto o anomalía de Dhall y por qué la tasa monotónica deja de ser óptima, o de tener una cota decente, cuando hay varios procesadores?<small>Pista: busca «Dhall effect global rate monotonic multiprocessor».</small></li><li>¿Qué es el análisis probabilístico del tiempo de ejecución (pWCET) y qué ventaja tiene sobre medir el peor caso a mano cuando el procesador es complejo?<small>Pista: busca «measurement-based probabilistic timing analysis pWCET».</small></li><li>¿Cómo se atienden tareas <b>aperiódicas</b> (un botón, un mensaje que llega cuando quiere) sin romper los plazos de las periódicas?<small>Pista: busca «polling server deferrable server real-time».</small></li><li>¿Qué cambia en el análisis cuando el plazo es menor que el periodo? ¿Qué es la planificación <i>Deadline Monotonic</i>?</li><li>¿En qué se diferencia correr tareas de tiempo real con <code>PREEMPT_RT</code> de hacerlo con un hipervisor de particiones o con Xenomai (un núcleo de tiempo real que corre junto a Linux)?<small>Pista: busca «PREEMPT_RT vs Xenomai dual kernel latency».</small></li></ol></div></section>
+<section><h2>Para saber más</h2><div class="vids"><span>Para saber más</span><a class="vid" href="https://www.cs.unc.edu/~anderson/teach/comp790/papers/mars_pathfinder_long_version.html" target="_blank" rel="noopener">Glenn Reeves, «What really happened on Mars?» (1997) <small>el relato del jefe del equipo de <i>software</i>, en inglés</small></a><a class="vid" href="https://catless.ncl.ac.uk/Risks/19/49" target="_blank" rel="noopener">Mike Jones, «What really happened on Mars Rover Pathfinder», RISKS Digest 19.49 <small>el resumen de la charla de David Wilner que desató la discusión, en inglés</small></a><a class="vid" href="https://ptolemy.berkeley.edu/books/leeseshia/" target="_blank" rel="noopener">Lee y Seshia, <i>Introduction to Embedded Systems</i>, capítulo 12 (planificación) <small>RM, EDF y la inversión de prioridad con ejemplos, gratis, en inglés</small></a><a class="vid" href="https://link.springer.com/book/10.1007/978-1-4614-0676-1" target="_blank" rel="noopener">Buttazzo, <i>Hard Real-Time Computing Systems</i> <small>el libro de referencia del área, en inglés</small></a><a class="vid" href="https://en.wikipedia.org/wiki/Rate-monotonic_scheduling" target="_blank" rel="noopener">Liu y Layland, «Scheduling Algorithms for Multiprogramming in a Hard-Real-Time Environment» (JACM, 1973) <small>el artículo original y la tasa monotónica en una página pública que lo cita, en inglés</small></a><a class="vid" href="https://docs.espressif.com/projects/esp-idf/en/latest/esp32/api-reference/system/freertos.html" target="_blank" rel="noopener">Documentación de FreeRTOS en ESP-IDF <small>las diferencias del ESP32 con el FreeRTOS estándar, en inglés</small></a><a class="vid" href="https://docs.zephyrproject.org/latest/kernel/services/scheduling/index.html" target="_blank" rel="noopener">Documentación de planificación de Zephyr <small>prioridades, hilos cooperativos y EDF, en inglés</small></a><a class="vid" href="https://docs.wokwi.com/guides/esp32" target="_blank" rel="noopener">Wokwi: guía del ESP32 <small>los ejemplos de FreeRTOS que corren en el simulador, en inglés</small></a></div></section>
+<label class="got"><input type="checkbox" id="got"> Lo tengo claro</label>
+<nav class="pager" id="pager" aria-label="Capítulo anterior y siguiente"></nav>
+</main>
+</div>
+<footer><span>Generado, editado y curado por <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">Alexander A. Ramírez M.</a></span><span>El contenido se comparte bajo la licencia <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.es" target="_blank" rel="noopener">CC BY-SA 4.0, Atribución/Reconocimiento-CompartirIgual 4.0 Internacional</a>.</span><span>© 2002–<span data-anio>2026</span> Alexander A. Ramírez M. · <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">LinkedIn</a> · <a href="https://github.com/aaramirez" target="_blank" rel="noopener">GitHub</a></span><script>document.querySelectorAll('[data-anio]').forEach(function (e) { e.textContent = new Date().getFullYear(); });</script></footer>
+</div>
+<script src="assets/lab.js"></script>
+<script>
+(function(){
+  var raiz=document.querySelector('[id="05-lab-1"]');
+  function $(id){return raiz.querySelector('#e51-'+id);}
+  function nf(n,d){var s=Math.abs(n).toFixed(d).split('.');s[0]=s[0].replace(/\B(?=(\d{3})+(?!\d))/g,'.');return (n<0&&+Math.abs(n).toFixed(d)!==0?'−':'')+s.join(',');}
+  function col(){var g=function(n,d){return getComputedStyle(raiz).getPropertyValue(n).trim()||d;};
+    return{ink:g('--ink','#1b1f2a'),muted:g('--muted','#6b7280'),line:g('--line','#d9dce3'),card:g('--card','#fff'),paper:g('--paper','#f6f5f1'),accent:g('--accent','#2a4fd6'),good:g('--good','#2a8f5b'),warm:g('--warm','#d1633a')};}
+  function vigilar(f){try{matchMedia('(prefers-color-scheme: dark)').addEventListener('change',f);}catch(e){} new MutationObserver(f).observe(document.documentElement,{attributes:true});}
+  /* ====== Del núcleo común del curso: utilización, cota y planificador RM / EDF ====== */
+  function gcd(a,b){return b?gcd(b,a%b):a;}
+  function cotaLL(n){return n*(Math.pow(2,1/n)-1);}
+  /* Los trabajos atrasados siguen corriendo; un plazo se marca perdido cuando vence sin que el trabajo haya terminado. */
+  function planificar(ts,pol,H){
+    var jobs=[],gantt=[],perdidos=[],fin=[];
+    for(var t=0;t<H;t++){
+      ts.forEach(function(k){if(t%k.T===0)jobs.push({i:k.i,n:k.n,T:k.T,resta:k.C,rel:t,dl:t+k.T,marc:false});});
+      jobs.forEach(function(j){if(j.resta>0&&t>=j.dl&&!j.marc){j.marc=true;perdidos.push({n:j.n,i:j.i,t:j.dl});}});
+      var listos=jobs.filter(function(j){return j.resta>0;}),el=null;
+      if(listos.length)el=listos.reduce(function(a,b){
+        var ka=pol==='RM'?a.T:a.dl,kb=pol==='RM'?b.T:b.dl;
+        return(kb<ka||(kb===ka&&b.rel<a.rel))?b:a;});
+      if(el){el.resta--;if(el.resta===0)fin.push({n:el.n,rel:el.rel,fin:t+1,dl:el.dl});}
+      gantt.push(el?el.i:-1);
+    }
+    jobs.forEach(function(j){if(j.resta>0&&!j.marc&&j.dl<=H){j.marc=true;perdidos.push({n:j.n,i:j.i,t:j.dl});}});
+    return{gantt:gantt,perdidos:perdidos,fin:fin};
+  }
+  function tiempoRespuesta(ts){
+    var o=ts.slice().sort(function(a,b){return a.T-b.T||a.i-b.i;});
+    return o.map(function(t,i){
+      var R=t.C,prev=-1;
+      while(R!==prev&&R<=t.T){prev=R;R=t.C+o.slice(0,i).reduce(function(s,h){return s+Math.ceil(prev/h.T)*h.C;},0);}
+      return{n:t.n,R:R,T:t.T,cumple:R<=t.T};
+    });
+  }
+  var PRE={monitor:[['medir',1,4],['mostrar',2,10],['comunicar',4,20]],sobre:[['medir',1,4],['mostrar',2,10],['comunicar',8,20]],ab:[['A',2,5],['B',4,7],['—',0,10]]};
+  var NOM=['medir','mostrar','comunicar'];
+  var cv=$('c'),cx=cv.getContext('2d');
+  function leer(){
+    var ts=[];
+    for(var i=0;i<3;i++){var C=Math.max(0,Math.min(40,Math.round(+$('c'+i).value||0))),T=Math.max(1,Math.min(60,Math.round(+$('t'+i).value||1)));
+      if(C>0)ts.push({i:i,n:NOM[i],C:C,T:T});}
+    return ts;
+  }
+  function aplicar(){
+    var p=PRE[$('pre').value];if(!p)return;
+    p.forEach(function(f,i){NOM[i]=f[0];$('n'+i).textContent=f[0];$('c'+i).value=f[1];$('t'+i).value=f[2];});
+    dibujar();
+  }
+  function dibujar(){
+    var c=col(),ts=leer(),pol=$('pol').value;
+    var U=ts.reduce(function(s,t){return s+t.C/t.T;},0);
+    var Hp=ts.reduce(function(a,t){return a*t.T/gcd(a,t.T);},1),H=Math.min(Hp,120);
+    var res=ts.length?planificar(ts,pol,H):{gantt:[],perdidos:[],fin:[]};
+    var W=640,Hc=260,ml=96,mr=12,mt=22,pw=W-ml-mr,cell=pw/H,rh=44,coln=[c.accent,c.good,c.ink];
+    cx.clearRect(0,0,W,Hc);cx.fillStyle=c.paper;cx.fillRect(0,0,W,Hc);
+    cx.font='11px sans-serif';
+    for(var r=0;r<3;r++){
+      var y=mt+r*(rh+8);
+      cx.fillStyle=c.muted;cx.textAlign='right';cx.fillText(NOM[r]+(leerFila(r)?'':' (off)'),ml-8,y+rh/2+4);cx.textAlign='left';
+      cx.fillStyle=c.line;cx.globalAlpha=.35;cx.fillRect(ml,y,pw,rh);cx.globalAlpha=1;
+      var tk=ts.filter(function(t){return t.i===r;})[0];if(!tk)continue;
+      for(var t=0;t<H;t++)if(res.gantt[t]===r){cx.fillStyle=coln[r];cx.fillRect(ml+t*cell+.5,y+.5,Math.max(1,cell-1),rh-1);}
+      for(var s=0;s<=H;s+=tk.T){
+        var xx=ml+s*cell;
+        if(s<H){cx.strokeStyle=c.ink;cx.lineWidth=1.4;cx.beginPath();cx.moveTo(xx,y+rh+4);cx.lineTo(xx,y-4);cx.stroke();cx.beginPath();cx.moveTo(xx-3,y);cx.lineTo(xx,y-5);cx.lineTo(xx+3,y);cx.stroke();}
+        if(s>0){cx.strokeStyle=c.muted;cx.lineWidth=1;cx.setLineDash([3,3]);cx.beginPath();cx.moveTo(xx,y-2);cx.lineTo(xx,y+rh+2);cx.stroke();cx.setLineDash([]);}
+      }
+    }
+    res.perdidos.forEach(function(p){
+      var y=mt+p.i*(rh+8),xx=ml+p.t*cell;if(p.t>H)return;
+      cx.strokeStyle=c.warm;cx.lineWidth=3;cx.beginPath();cx.moveTo(xx-7,y+rh/2-7);cx.lineTo(xx+7,y+rh/2+7);cx.moveTo(xx-7,y+rh/2+7);cx.lineTo(xx+7,y+rh/2-7);cx.stroke();
+    });
+    cx.fillStyle=c.muted;cx.font='10px sans-serif';cx.textAlign='center';
+    var paso=H<=24?1:H<=60?5:10;for(var q=0;q<=H;q+=paso)cx.fillText(q,ml+q*cell,mt+3*(rh+8)+10);cx.textAlign='left';
+    cx.fillText('t (ms)',W-mr-34,Hc-6);
+    $('s0').style.background=c.accent;$('sx').style.background=c.warm;
+    informar(ts,U,Hp,H,pol,res);
+  }
+  function leerFila(r){return(+$('c'+r).value||0)>0;}
+  function informar(ts,U,Hp,H,pol,res){
+    if(!ts.length){$('out').innerHTML='<span>Pon un costo mayor que 0 en alguna fila.</span>';return;}
+    var cota=cotaLL(ts.length),t='Utilización <b>U = '+nf(U,4)+'</b>; cota de Liu y Layland para '+ts.length+' tareas: <b>'+nf(cota,4)+'</b>. ';
+    if(U>1.0000001)t+='<b class="warn">U > 1: ninguna regla puede cumplir</b>, porque se pide más CPU de la que hay. ';
+    else if(U<=cota)t+='<b class="ok">U ≤ cota: RM garantiza todos los plazos</b>. ';
+    else t+='<b class="warn">U sobre la cota</b>: RM no lo garantiza; EDF sí cumple si U ≤ 1. ';
+    var rta=tiempoRespuesta(ts);
+    t+='Tiempos de respuesta con RM (análisis, peor caso): '+rta.map(function(r){return r.n+' <b class="'+(r.cumple?'ok':'warn')+'">'+(r.cumple?r.R:'> '+r.T)+'</b> ≤ '+r.T;}).join('; ')+'. ';
+    t+='Hiperperiodo: '+Hp+' ms'+(Hp>H?' (se muestran los primeros '+H+')':'')+'. ';
+    if(res.perdidos.length){var p=res.perdidos[0];t+='Con <b>'+pol+'</b>: <b class="warn">'+res.perdidos.length+(res.perdidos.length===1?' plazo perdido':' plazos perdidos')+'</b>; el primero, '+p.n+' en t = '+p.t+' ms.';}
+    else t+='Con <b>'+pol+'</b>: <b class="ok">todos los plazos se cumplen</b> en el hiperperiodo.';
+    $('out').innerHTML='<span>'+t+'</span>';
+  }
+  $('pre').addEventListener('change',aplicar);
+  $('pol').addEventListener('change',dibujar);
+  for(var i=0;i<3;i++){$('c'+i).addEventListener('input',function(){$('pre').value='perso';dibujar();});$('t'+i).addEventListener('input',function(){$('pre').value='perso';dibujar();});}
+  vigilar(dibujar);aplicar();
+})();
+</script>
+<script>
+(function(){
+  var raiz=document.querySelector('[id="05-lab-2"]');
+  function $(id){return raiz.querySelector('#e52-'+id);}
+  function nf(n,d){var s=Math.abs(n).toFixed(d).split('.');s[0]=s[0].replace(/\B(?=(\d{3})+(?!\d))/g,'.');return (n<0&&+Math.abs(n).toFixed(d)!==0?'−':'')+s.join(',');}
+  function col(){var g=function(n,d){return getComputedStyle(raiz).getPropertyValue(n).trim()||d;};
+    return{ink:g('--ink','#1b1f2a'),muted:g('--muted','#6b7280'),line:g('--line','#d9dce3'),card:g('--card','#fff'),paper:g('--paper','#f6f5f1'),accent:g('--accent','#2a4fd6'),good:g('--good','#2a8f5b'),warm:g('--warm','#d1633a')};}
+  function vigilar(f){try{matchMedia('(prefers-color-scheme: dark)').addEventListener('change',f);}catch(e){} new MutationObserver(f).observe(document.documentElement,{attributes:true});}
+  function cotaLL(n){return n*(Math.pow(2,1/n)-1);}
+  /* Conjuntos: el peor caso de Liu y Layland (C_i = T_{i+1} - T_i, C_n = 2 T_1 - T_n, escalado a la utilización pedida) y uno armónico. */
+  function conjunto(tipo,n,U){
+    var T=[],C=[],i;
+    if(tipo==='peor'){
+      for(i=0;i<n;i++)T.push(100*Math.pow(2,i/n));
+      for(i=0;i<n-1;i++)C.push(T[i+1]-T[i]);C.push(2*T[0]-T[n-1]);
+      var k=U/cotaLL(n);return{T:T,C:C.map(function(c){return c*k;})};
+    }
+    for(i=0;i<n;i++){T.push(100*Math.pow(2,i));C.push(U/n*T[i]);}
+    return{T:T,C:C};
+  }
+  function respuestas(T,C){
+    return T.map(function(_,i){var R=C[i],prev=-1,it=0;
+      while(it++<500&&Math.abs(R-prev)>1e-9&&R<=T[i]*1.0000001){prev=R;R=C[i];for(var j=0;j<i;j++)R+=Math.ceil(prev/T[j]-1e-9)*C[j];}
+      return R;});
+  }
+  var cv=$('c'),cx=cv.getContext('2d');
+  function dibujar(){
+    var c=col(),tipo=$('tipo').value,n=+$('n').value,U=+$('u').value;
+    $('n-o').textContent=n;$('u-o').textContent=nf(U,3);
+    var s=conjunto(tipo,n,U),R=respuestas(s.T,s.C),ok=R.every(function(r,i){return r<=s.T[i]+1e-7;}),cota=cotaLL(n);
+    $('s1').style.background=c.good;$('s2').style.background=c.warm;
+    var W=640,H=300;cx.clearRect(0,0,W,H);cx.fillStyle=c.paper;cx.fillRect(0,0,W,H);cx.font='11px sans-serif';
+    /* panel izquierdo: cota contra n */
+    var l=44,r=290,t=34,b=250,xn=function(k){return l+(k-1)/9*(r-l);},yu=function(u){return b-(Math.min(1.1,Math.max(0.6,u))-0.6)/0.5*(b-t);};
+    cx.fillStyle=c.ink;cx.font='bold 11px sans-serif';cx.fillText('Cota frente al número de tareas',l-30,18);cx.font='11px sans-serif';
+    cx.strokeStyle=c.line;cx.fillStyle=c.muted;cx.lineWidth=1;
+    [0.6,0.7,0.8,0.9,1.0].forEach(function(u){cx.beginPath();cx.moveTo(l,yu(u));cx.lineTo(r,yu(u));cx.stroke();cx.fillText(nf(u,1),8,yu(u)+4);});
+    for(var k=1;k<=10;k++)cx.fillText(k,xn(k)-3,b+16);cx.fillText('n',r+2,b+16);
+    cx.strokeStyle=c.muted;cx.setLineDash([5,4]);cx.beginPath();cx.moveTo(l,yu(Math.LN2));cx.lineTo(r,yu(Math.LN2));cx.stroke();cx.setLineDash([]);
+    cx.strokeStyle=c.accent;cx.lineWidth=2.4;cx.beginPath();for(k=1;k<=10;k++){if(k>1)cx.lineTo(xn(k),yu(cotaLL(k)));else cx.moveTo(xn(k),yu(cotaLL(k)));}cx.stroke();
+    cx.fillStyle=c.accent;for(k=1;k<=10;k++){cx.beginPath();cx.arc(xn(k),yu(cotaLL(k)),3,0,2*Math.PI);cx.fill();}
+    cx.fillStyle=ok?c.good:c.warm;cx.beginPath();cx.arc(xn(n),yu(U),7,0,2*Math.PI);cx.fill();cx.strokeStyle=c.paper;cx.lineWidth=2;cx.stroke();
+    cx.fillStyle=c.muted;cx.fillText('U (eje vertical)',l-30,32);
+    /* panel derecho: barras de tiempo de respuesta */
+    var l2=330,r2=620,bh=Math.min(22,(b-t)/n-6);
+    cx.fillStyle=c.ink;cx.font='bold 11px sans-serif';cx.fillText('Respuesta R frente al plazo T (= 100%)',l2-10,18);cx.font='11px sans-serif';
+    for(var i=0;i<n;i++){
+      var y=t+i*((b-t)/n),frac=Math.min(R[i]/s.T[i],1.6),ancho=(r2-l2-50)*frac/1.6,bien=R[i]<=s.T[i]+1e-7;
+      cx.fillStyle=c.muted;cx.fillText('τ'+(i+1),l2-10,y+bh/2+4);
+      cx.fillStyle=c.line;cx.globalAlpha=.4;cx.fillRect(l2+14,y,r2-l2-50,bh);cx.globalAlpha=1;
+      cx.fillStyle=bien?c.good:c.warm;cx.fillRect(l2+14,y,ancho,bh);
+      cx.fillStyle=c.ink;cx.fillText(R[i]>s.T[i]*1.6?'> plazo':nf(R[i]/s.T[i]*100,0)+' %',l2+14+Math.min(ancho,r2-l2-110)+6,y+bh/2+4);
+    }
+    var xp=l2+14+(r2-l2-50)/1.6;cx.strokeStyle=c.ink;cx.lineWidth=1.4;cx.setLineDash([4,3]);cx.beginPath();cx.moveTo(xp,t-6);cx.lineTo(xp,b);cx.stroke();cx.setLineDash([]);
+    cx.fillStyle=c.muted;cx.fillText('plazo',xp-14,b+16);
+    informar(tipo,n,U,cota,ok,R,s);
+  }
+  function informar(tipo,n,U,cota,ok,R,s){
+    var t='n = <b>'+n+'</b>, U = <b>'+nf(U,3)+'</b>, cota = <b>'+nf(cota,4)+'</b>. ';
+    if(U<=cota+1e-9)t+='<b class="ok">U ≤ cota: garantizado</b>; '+(ok?'y en efecto todo cumple.':'');
+    else if(ok)t+='<b class="ok">Sobre la cota, pero cumple</b>: la cota es suficiente, no necesaria'+(tipo==='armonico'?' (con periodos armónicos RM llega hasta U = 1)':'')+'. ';
+    else t+='<b class="warn">Sobre la cota y pierde un plazo</b>'+(U>1?' (U > 1: no hay planificador que lo logre)':'')+': ';
+    if(!ok){var m=-1;for(var i=0;i<R.length;i++)if(R[i]>s.T[i]+1e-7){m=i;break;}t+='la tarea τ'+(m+1)+' tendría una respuesta de '+nf(R[m],0)+' ms frente a su plazo de '+nf(s.T[m],0)+' ms.';}
+    $('out').innerHTML='<span>'+t+'</span>';
+  }
+  ['tipo'].forEach(function(id){$(id).addEventListener('change',dibujar);});
+  ['n','u'].forEach(function(id){$(id).addEventListener('input',dibujar);});
+  vigilar(dibujar);dibujar();
+})();
+</script>
+<script>
+(function(){
+  var raiz=document.querySelector('[id="05-lab-3"]');
+  function $(id){return raiz.querySelector('#e53-'+id);}
+  function col(){var g=function(n,d){return getComputedStyle(raiz).getPropertyValue(n).trim()||d;};
+    return{ink:g('--ink','#1b1f2a'),muted:g('--muted','#6b7280'),line:g('--line','#d9dce3'),card:g('--card','#fff'),paper:g('--paper','#f6f5f1'),accent:g('--accent','#2a4fd6'),good:g('--good','#2a8f5b'),warm:g('--warm','#d1633a')};}
+  function vigilar(f){try{matchMedia('(prefers-color-scheme: dark)').addEventListener('change',f);}catch(e){} new MutationObserver(f).observe(document.documentElement,{attributes:true});}
+  /* Modelo: baja (prio 1, t=0): L, 4 unidades con el cerrojo, U, 2 más. alta (prio 3, t=2): 1 unidad, L, 2 con el cerrojo, U. media (prio 2, t=3): W unidades. */
+  function simular(pol,W){
+    var T=[
+      {n:'baja',p:1,rel:0,prog:['L','r','r','r','r','U','r','r']},
+      {n:'media',p:2,rel:3,prog:[]},
+      {n:'alta',p:3,rel:2,prog:['r','L','r','r','U']}
+    ];
+    for(var k=0;k<W;k++)T[1].prog.push('r');
+    T.forEach(function(x,i){x.i=i;x.pc=0;x.fin=null;x.bloq=false;});
+    var holder=null,prev=-1,filas=[[],[],[]];
+    for(var t=0;t<90;t++){
+      if(T.every(function(x){return x.fin!==null;}))break;
+      var vivos=T.filter(function(x){return x.rel<=t&&x.fin===null;});
+      var prio=function(x){var e=x.p;if(holder===x){if(pol==='techo')e=Math.max(e,3);if(pol==='herencia')vivos.forEach(function(y){if(y.bloq)e=Math.max(e,y.p);});}return e;};
+      vivos.forEach(function(x){if(x.bloq&&holder===null)x.bloq=false;});
+      var cand=vivos.filter(function(x){return!x.bloq;}),el=null;
+      while(cand.length){
+        var m=Math.max.apply(null,cand.map(prio)),top=cand.filter(function(x){return prio(x)===m;});
+        var c=top.filter(function(x){return x.i===prev;})[0]||top[0];
+        while(c.pc<c.prog.length&&(c.prog[c.pc]==='L'||c.prog[c.pc]==='U')){
+          if(c.prog[c.pc]==='U'){holder=null;c.pc++;}
+          else if(holder===null){holder=c;c.pc++;}
+          else{c.bloq=true;break;}
+        }
+        if(c.bloq){cand=cand.filter(function(x){return x!==c;});continue;}
+        if(c.pc>=c.prog.length){c.fin=t;cand=cand.filter(function(x){return x!==c;});continue;}
+        el=c;break;
+      }
+      T.forEach(function(x){var s='.';if(x.rel<=t&&x.fin===null)s=x.bloq?'b':'l';if(x===el)s=holder===x?'c':'x';filas[x.i].push(s);});
+      if(el){el.pc++;
+        while(el.pc<el.prog.length&&el.prog[el.pc]==='U'){holder=null;el.pc++;}
+        if(el.pc>=el.prog.length)el.fin=t+1;}
+      prev=el?el.i:-1;
+    }
+    return{filas:filas.map(function(f){return f.join('');}),fin:T.map(function(x){return x.fin;}),resp:T[2].fin-2,bloqueo:(filas[2].join('').match(/b/g)||[]).length};
+  }
+  var cv=$('c'),cx=cv.getContext('2d');
+  function dibujar(){
+    var c=col(),pol=$('pol').value,W=+$('w').value,D=+$('d').value;
+    $('w-o').textContent=W;$('d-o').textContent=D;
+    var r=simular(pol,W),N=Math.max(r.filas[0].length,14),Wd=640,ml=70,mr=12,mt=28,rh=44,cell=(Wd-ml-mr)/N;
+    cx.clearRect(0,0,Wd,250);cx.fillStyle=c.paper;cx.fillRect(0,0,Wd,250);cx.font='11px sans-serif';
+    var orden=[2,1,0],nom=['alta (3)','media (2)','baja (1)'],cl=[c.warm,c.accent,c.good];
+    orden.forEach(function(idx,rr){
+      var y=mt+rr*(rh+10);
+      cx.fillStyle=c.muted;cx.textAlign='right';cx.fillText(nom[rr],ml-8,y+rh/2+4);cx.textAlign='left';
+      cx.fillStyle=c.line;cx.globalAlpha=.35;cx.fillRect(ml,y,N*cell,rh);cx.globalAlpha=1;
+      var f=r.filas[idx];
+      for(var t=0;t<f.length;t++){
+        var ch=f[t],x=ml+t*cell;
+        if(ch==='x'||ch==='c'){cx.fillStyle=cl[rr];cx.fillRect(x+.5,y+.5,cell-1,rh-1);
+          if(ch==='c'){cx.strokeStyle=c.ink;cx.lineWidth=2.6;cx.strokeRect(x+3,y+3,cell-6,rh-6);}}
+        else if(ch==='b'){cx.fillStyle=c.warm;cx.globalAlpha=.2;cx.fillRect(x+.5,y+.5,cell-1,rh-1);cx.globalAlpha=1;cx.fillStyle=c.muted;cx.textAlign='center';cx.fillText('…',x+cell/2,y+rh/2+4);cx.textAlign='left';}
+      }
+    });
+    /* liberaciones y plazo */
+    [[2,0],[3,1],[0,2]].forEach(function(p){var y=mt+p[1]*(rh+10),x=ml+p[0]*cell;cx.strokeStyle=c.ink;cx.lineWidth=1.4;cx.beginPath();cx.moveTo(x,y+rh+5);cx.lineTo(x,y-5);cx.moveTo(x-3,y);cx.lineTo(x,y-5);cx.lineTo(x+3,y);cx.stroke();});
+    var xd=ml+(2+D)*cell;
+    if(2+D<=N){cx.strokeStyle=c.warm;cx.lineWidth=2;cx.setLineDash([5,4]);cx.beginPath();cx.moveTo(xd,mt-8);cx.lineTo(xd,mt+rh+4);cx.stroke();cx.setLineDash([]);cx.fillStyle=c.warm;cx.fillText('plazo',xd-14,mt-12);}
+    cx.fillStyle=c.muted;cx.textAlign='center';for(var q=0;q<=N;q+=2)cx.fillText(q,ml+q*cell,mt+3*(rh+10)+8);cx.textAlign='left';
+    $('s1').style.background=c.accent;$('s2').style.background=c.good;$('s2').style.outlineColor=c.ink;$('s3').style.background=c.warm;$('s3').style.opacity='.4';
+    informar(pol,W,D,r);
+  }
+  function informar(pol,W,D,r){
+    var ok=r.resp<=D,nombre={ninguna:'sin herencia',herencia:'con herencia',techo:'con techo'}[pol];
+    var t='Con el cerrojo <b>'+nombre+'</b>, la tarea alta se libera en t = 2, termina en t = '+(r.resp+2)+' y su respuesta es de <b class="'+(ok?'ok':'warn')+'">'+r.resp+' unidades</b> frente a un plazo de '+D+'; estuvo <b>'+r.bloqueo+'</b> unidad'+(r.bloqueo===1?'':'es')+' bloqueada. ';
+    if(!ok)t+='<b class="warn">Pierde su plazo.</b> En la Pathfinder, la tarea que vigilaba ese plazo reinició el computador. ';
+    if(pol==='ninguna'&&ok)t+='Con una media tan corta <b>el defecto no se nota</b>: solo aparece cuando las tareas medias están muy ocupadas, y por eso no se vio antes del lanzamiento. ';
+    if(pol==='ninguna'&&r.resp>5)t+='La alta espera la sección crítica de la baja <i>más</i> todo el trabajo de la media ('+W+'): el bloqueo no tiene cota. ';
+    if(pol!=='ninguna')t+='El bloqueo es de lo que le faltaba a la baja en su sección crítica, sin importar cuánto trabaje la media: está <b>acotado</b>.';
+    $('out').innerHTML='<span>'+t+'</span>';
+  }
+  $('pol').addEventListener('change',dibujar);['w','d'].forEach(function(id){$(id).addEventListener('input',dibujar);});
+  vigilar(dibujar);dibujar();
+})();
+</script>
+</body>
+</html>

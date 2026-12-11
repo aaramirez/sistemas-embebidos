@@ -4,7 +4,7 @@ Computadores pequeños que miden y actúan sobre el mundo: microcontroladores, e
 
 **Ver en línea:** https://aaramirez.github.io/sistemas-embebidos/
 
-Este repositorio solo tiene el sitio generado. El curso está en preparación: la tabla de contenido ya está publicada para revisión.
+Este repositorio solo tiene el sitio generado. Curso completo: 11 capítulos con laboratorios interactivos, diagramas y prácticas. Un monitor de plantas con un ESP32 se construye en el simulador Wokwi, en el navegador y sin cuenta: parpadea un LED, lee la humedad del suelo con el ADC, atiende un botón con interrupciones, riega con histéresis, reparte su trabajo en tareas de tiempo real, duerme para durar meses con una batería, habla con sus sensores por I2C y SPI, publica por MQTT, se refleja en un panel de Node-RED, se conecta con TLS, se actualiza por el aire con particiones A/B y termina con los prompts para pedirle a un asistente de IA un firmware de producción.
 
 | # | Capítulo |
 |---|---|

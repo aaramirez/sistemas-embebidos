@@ -1,0 +1,1022 @@
+<!doctype html>
+<html lang="es">
+<head>
+<!-- Google Tag Manager -->
+<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+})(window,document,'script','dataLayer','GTM-KX76XF8R');</script>
+<!-- End Google Tag Manager -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Buses de la placa · Sistemas embebidos e IoT · Sistemas embebidos e IoT</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="Computadores pequeños que miden y actúan sobre el mundo: microcontroladores, entradas y salidas, interrupciones, tiempo real, sensores, energía, los buses I2C y SPI, MQTT y LoRa, seguridad y actualizaciones remotas, de la placa a la nube.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;600&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400;1,8..60,600&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous" referrerpolicy="no-referrer">
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<!-- Google Tag Manager (noscript) -->
+<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-KX76XF8R"
+height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+<!-- End Google Tag Manager (noscript) -->
+<div class="wrap" data-page="buses-de-la-placa">
+<header class="topbar"><a class="brand" href="index.html">Sistemas embebidos e <b>IoT</b></a><span class="eyebrow">Curso visual e interactivo · Computación</span><a class="al-sitio" href="https://aaramirez.github.io/">← Todos los cursos</a></header>
+<div class="layout">
+<nav class="toc" id="toc" aria-label="Ruta de aprendizaje"></nav>
+<main>
+<header class="page-head"><span class="num">CAPÍTULO 07 DE 11</span><h1>UART, I2C, SPI y CAN</h1><p class="lede">El monitor de plantas ya mide, duerme y cumple sus plazos, pero todavía habla solo consigo mismo. Este capítulo le agrega tres chips (un sensor de temperatura y presión, una pantalla y una tarjeta de memoria) y, con ellos, la pregunta de fondo: ¿cómo se conversan dos circuitos integrados con unos pocos cables? Parte de la diferencia entre serie y paralelo, síncrono y asíncrono; recorre la trama de la UART, las direcciones y los ACK de I2C, el intercambio de bytes de SPI y el arbitraje de CAN con sus cifras; enseña a leer una hoja de datos y un diagrama de tiempos, y termina conectando el BMP180 y la pantalla OLED por I2C y la microSD por SPI en Wokwi, con un analizador lógico para ver cada bit.</p></header>
+<p class="aviso-curado" role="note">El material de Computación está en proceso de curado: puede tener errores.</p>
+<section><div class="prose"><p>El hilo del curso: hasta el <a href="06-consumo-de-energia.html">capítulo 6</a> el monitor de plantas tenía un solo chip que importara, el ESP32, y todo lo que medía entraba por un pin analógico. Ahora se le suman tres pastillas: un sensor de <b>temperatura y presión</b>, el <b>BMP180</b> (de Bosch Sensortec), una <b>pantalla OLED</b> (<i>Organic Light-Emitting Diode</i>, diodo orgánico emisor de luz) con su controlador <b>SSD1306</b> (el chip que enciende sus puntos) y una <b>tarjeta microSD</b> (<i>Secure Digital</i> en formato micro, memoria de tarjeta) donde guardará un registro de lecturas. Ninguna cabe en un pin: cada una habla un protocolo, y los tres protocolos (más uno de automóviles, el <b>CAN</b>, <i>Controller Area Network</i>, red de área de controladores) son lo que un programador de sistemas embebidos usa todos los días.</p></div></section>
+<section><h2>Serie y paralelo, síncrono y asíncrono</h2><div class="analogia"><b>Imagínalo así</b><p>Mandar un byte a otro chip es como mandar a ocho personas a otro edificio. <b>En paralelo</b>, salen ocho a la vez por ocho puertas: llegan juntas, pero necesitas ocho puertas y que todas se abran en el mismo instante. <b>En serie</b>, salen una detrás de otra por una sola puerta: se tarda más en pasar, pero solo hace falta una. Y hay dos formas de coordinar la fila: con un <b>director que marca el paso</b> (todos avanzan a su golpe de palmas, un reloj compartido) o con un <b>acuerdo previo de ritmo</b> («caminamos a un paso cada 8,68 µs») sin director.</p></div><div class="prose"><p>Un bus <b>paralelo</b> (<i>parallel bus</i>) usa una línea por bit más una de reloj o de control: un byte por pulso, pero de 8 a 16 cables, y los bits deben llegar a la vez. A velocidades altas, que un cable sea un poco más largo que otro (el desfase, <i>skew</i>) basta para que un bit llegue tarde. Por eso casi todo lo que era paralelo pasó a <b>serie</b> (<i>serial</i>): un bit tras otro por pocos cables, y a más velocidad por cable.</p><p>La segunda decisión es cómo sabe el receptor <b>cuándo leer</b> cada bit:</p><ul><li><b>Asíncrono</b> (<i>asynchronous</i>): no hay línea de reloj. Emisor y receptor acuerdan de antemano la velocidad y el receptor se sincroniza con cada byte por una marca de inicio. Dos cables bastan. Es la <b>UART</b> (<i>Universal Asynchronous Receiver-Transmitter</i>, receptor-transmisor asíncrono universal).</li><li><b>Síncrono</b> (<i>synchronous</i>): una línea de reloj dice cuándo está válido cada bit. Con reloj se puede ir más rápido y no hace falta que los relojes de los chips coincidan. Es <b>I2C</b> (<i>Inter-Integrated Circuit</i>, circuito inter-integrado) y <b>SPI</b> (<i>Serial Peripheral Interface</i>, interfaz serie de periféricos).</li></ul><p>El ESP32 trae varios controladores de cada tipo en el chip: tres UART, dos I2C, cuatro SPI (dos reservados para la <i>flash</i> y la caché) y uno de CAN, que Espressif llama <b>TWAI</b> (<i>Two-Wire Automotive Interface</i>). Casi cualquier señal de esos controladores puede salir por casi cualquier pin gracias a la matriz de GPIO (<i>GPIO matrix</i>), pero cada uno tiene pines «por omisión», que son los que usa el montaje del curso:</p></div><figure class="fig fig-arquitectura" id="07-diagrama-1"><div class="lienzo"><svg viewBox="0 0 900 470" style="min-width:860px" role="img" aria-label="Los buses del monitor de plantas. En el centro el ESP32. A la izquierda, el bus I2C de dos hilos, SDA en el GPIO 21 y SCL en el GPIO 22, con una resistencia de pull-up a 3,3 voltios en cada línea y dos dispositivos colgados: el sensor BMP180 en la dirección 0x77 y la pantalla OLED SSD1306 en la 0x3C. A la derecha, el bus SPI de cuatro hilos hacia la tarjeta microSD: SCK en el 18, MOSI en el 23, MISO en el 19 y CS en el 5. Abajo, la consola serie UART a 115200 baudios con el computador, y un analizador lógico de ocho canales que mira SDA, SCL, el GPIO 2, TX, SCK, MOSI, CS y el botón." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="f07d1-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="f07d1-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="f07d1-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="f07d1-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="f07d1-i" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker></defs>
+<text x="450" y="24" class="t t-xs t-b t-m" text-anchor="middle">LOS TRES BUSES DEL MONITOR: UN CHIP, TRES FORMAS DE HABLAR</text>
+<rect x="330" y="60" width="240" height="270" rx="10" class="caja" style="fill:var(--accent-soft);stroke:var(--accent)"/>
+<text x="450" y="84" class="t t-s t-b" text-anchor="middle">ESP32-DevKitC</text>
+<text x="450" y="100" class="t t-xs t-m" text-anchor="middle">el monitor de plantas</text>
+<text x="340" y="144" class="t t-s t-mono" text-anchor="start">GPIO 21 · SDA</text>
+<text x="340" y="179" class="t t-s t-mono" text-anchor="start">GPIO 22 · SCL</text>
+<text x="560" y="129" class="t t-s t-mono" text-anchor="end">SCK · GPIO 18</text>
+<text x="560" y="159" class="t t-s t-mono" text-anchor="end">MOSI · GPIO 23</text>
+<text x="560" y="189" class="t t-s t-mono" text-anchor="end">MISO · GPIO 19</text>
+<text x="560" y="219" class="t t-s t-mono" text-anchor="end">CS · GPIO 5</text>
+<text x="450" y="296" class="t t-s t-mono" text-anchor="middle">TX0 · RX0 (UART0)</text>
+<text x="180" y="52" class="t t-s t-b k-red" text-anchor="middle">I2C · 2 hilos · 100 kHz</text>
+<path d="M40 74L300 74" class="ln" style="stroke:var(--muted);stroke-width:1.2"/>
+<text x="40" y="68" class="t t-xs t-m" text-anchor="start">3V3</text>
+<path d="M60 144L330 144" class="ln" style="stroke:var(--accent);stroke-width:2.2"/>
+<path d="M60 179L330 179" class="ln" style="stroke:var(--warm);stroke-width:2.2"/>
+<text x="56" y="139" class="t t-xs t-b" text-anchor="end" style="fill:var(--accent)">SDA</text>
+<text x="56" y="184" class="t t-xs t-b" text-anchor="end" style="fill:var(--warm)">SCL</text>
+<path d="M270 74L270 96" class="ln" style="stroke:var(--muted);stroke-width:1.2"/>
+<rect x="263" y="96" width="14" height="26" rx="3" class="caja" style="fill:card;stroke:var(--muted);stroke-width:1.2"/>
+<path d="M270 122L270 144" class="ln" style="stroke:var(--muted);stroke-width:1.2"/>
+<circle cx="270" cy="144" r="3.2" style="fill:var(--muted);stroke:var(--muted);stroke-width:1.4"/>
+<path d="M310 74L310 96" class="ln" style="stroke:var(--muted);stroke-width:1.2"/>
+<rect x="303" y="96" width="14" height="26" rx="3" class="caja" style="fill:card;stroke:var(--muted);stroke-width:1.2"/>
+<path d="M310 122L310 137" class="ln" style="stroke:var(--muted);stroke-width:1.2"/>
+<path d="M310 137A6 6 0 0 1 310 149" class="ln" style="stroke:var(--muted);stroke-width:1.2;fill:none"/>
+<path d="M310 149L310 179" class="ln" style="stroke:var(--muted);stroke-width:1.2"/>
+<circle cx="310" cy="179" r="3.2" style="fill:var(--muted);stroke:var(--muted);stroke-width:1.4"/>
+<text x="270" y="92" class="t t-xs t-m" text-anchor="end">Rp</text>
+<text x="325" y="92" class="t t-xs t-m" text-anchor="start">Rp</text>
+<rect x="50" y="240" width="150" height="56" rx="8" class="caja" style="fill:card;stroke:var(--muted)"/>
+<text x="125" y="262" class="t t-s t-b" text-anchor="middle">BMP180</text>
+<text x="125" y="280" class="t t-xs t-m" text-anchor="middle">temperatura y presión · 0x77</text>
+<path d="M80 144L80 166" class="ln" style="stroke:var(--accent);stroke-width:1.8"/>
+<path d="M80 166A6 6 0 0 1 80 178" class="ln" style="stroke:var(--accent);stroke-width:1.8;fill:none"/>
+<path d="M80 178L80 240" class="ln" style="stroke:var(--accent);stroke-width:1.8"/>
+<circle cx="80" cy="144" r="3.2" style="fill:var(--accent);stroke:var(--accent);stroke-width:1.4"/>
+<path d="M130 179L130 240" class="ln" style="stroke:var(--warm);stroke-width:1.8"/>
+<circle cx="130" cy="179" r="3.2" style="fill:var(--warm);stroke:var(--warm);stroke-width:1.4"/>
+<rect x="210" y="240" width="150" height="56" rx="8" class="caja" style="fill:card;stroke:var(--muted)"/>
+<text x="285" y="262" class="t t-s t-b" text-anchor="middle">OLED SSD1306</text>
+<text x="285" y="280" class="t t-xs t-m" text-anchor="middle">128 × 64 · 0x3C</text>
+<path d="M240 144L240 166" class="ln" style="stroke:var(--accent);stroke-width:1.8"/>
+<path d="M240 166A6 6 0 0 1 240 178" class="ln" style="stroke:var(--accent);stroke-width:1.8;fill:none"/>
+<path d="M240 178L240 240" class="ln" style="stroke:var(--accent);stroke-width:1.8"/>
+<circle cx="240" cy="144" r="3.2" style="fill:var(--accent);stroke:var(--accent);stroke-width:1.4"/>
+<path d="M290 179L290 240" class="ln" style="stroke:var(--warm);stroke-width:1.8"/>
+<circle cx="290" cy="179" r="3.2" style="fill:var(--warm);stroke:var(--warm);stroke-width:1.4"/>
+<text x="55" y="226" class="t t-xs t-m" text-anchor="start">cada chip tiene su dirección de 7 bits</text>
+<text x="780" y="52" class="t t-s t-b k-fis" text-anchor="middle">SPI · 4 hilos · hasta 4 MHz con la SD</text>
+<rect x="690" y="100" width="170" height="140" rx="8" class="caja" style="fill:card;stroke:var(--muted)"/>
+<text x="775" y="122" class="t t-s t-b" text-anchor="middle">microSD</text>
+<path d="M570 129L690 129" class="ln" style="stroke:var(--ink);stroke-width:1.8" marker-end="url(#f07d1-i)"/>
+<text x="700" y="133" class="t t-xs t-mono" text-anchor="start">SCK</text>
+<path d="M570 159L690 159" class="ln" style="stroke:var(--ink);stroke-width:1.8" marker-end="url(#f07d1-i)"/>
+<text x="700" y="163" class="t t-xs t-mono" text-anchor="start">DI (MOSI)</text>
+<path d="M690 189L570 189" class="ln" style="stroke:var(--ink);stroke-width:1.8" marker-end="url(#f07d1-i)"/>
+<text x="700" y="193" class="t t-xs t-mono" text-anchor="start">DO (MISO)</text>
+<path d="M570 219L690 219" class="ln" style="stroke:var(--ink);stroke-width:1.8" marker-end="url(#f07d1-i)"/>
+<text x="700" y="223" class="t t-xs t-mono" text-anchor="start">CS</text>
+<text x="775" y="262" class="t t-xs t-m" text-anchor="middle">el controlador (ESP32) manda el reloj</text>
+<path d="M450 330L450 372" class="ln" style="stroke:var(--muted);stroke-width:1.8"/>
+<rect x="350" y="372" width="200" height="46" rx="8" class="caja" style="fill:card;stroke:var(--muted)"/>
+<text x="450" y="392" class="t t-s t-b" text-anchor="middle">Consola serie del PC</text>
+<text x="450" y="408" class="t t-xs t-m" text-anchor="middle">115200 baudios · 8N1</text>
+<text x="460" y="354" class="t t-xs t-b k-tra" text-anchor="start">UART · 2 hilos, sin reloj</text>
+<rect x="620" y="300" width="250" height="150" rx="8" class="caja" style="fill:card;stroke:var(--warm);stroke-width:1.6"/>
+<text x="745" y="322" class="t t-s t-b" text-anchor="middle">Analizador lógico (8 canales)</text>
+<text x="635" y="346" class="t t-xs t-mono" text-anchor="start">D0 SDA (21)</text>
+<text x="635" y="368" class="t t-xs t-mono" text-anchor="start">D1 SCL (22)</text>
+<text x="635" y="390" class="t t-xs t-mono" text-anchor="start">D2 GPIO 2 (PWM)</text>
+<text x="635" y="412" class="t t-xs t-mono" text-anchor="start">D3 TX</text>
+<text x="760" y="346" class="t t-xs t-mono" text-anchor="start">D4 SCK (18)</text>
+<text x="760" y="368" class="t t-xs t-mono" text-anchor="start">D5 MOSI (23)</text>
+<text x="760" y="390" class="t t-xs t-mono" text-anchor="start">D6 CS (5)</text>
+<text x="760" y="412" class="t t-xs t-mono" text-anchor="start">D7 botón (14)</text>
+<text x="745" y="442" class="t t-xs t-m" text-anchor="middle">mira las señales sin cambiarlas</text>
+<text x="60" y="330" class="t t-xs t-m" text-anchor="start">Todo a 3,3 V: el ESP32 no tolera 5 V en sus pines</text>
+</svg></div><figcaption><b>Los buses del monitor de plantas.</b> A la izquierda, el bus I2C (SDA, <i>Serial Data</i>, datos, en el GPIO 21; SCL, <i>Serial Clock</i>, reloj, en el 22) con dos dispositivos colgados, cada uno con su dirección; arriba, las resistencias de elevación (<i>pull-up</i>, Rp) que suben cada línea a 3,3 V. A la derecha, el bus SPI de cuatro hilos con la microSD. Abajo, la consola serie (UART) y el analizador lógico, que se conecta en paralelo a los mismos pines para mirar sin tocar. El analizador del curso usa los canales D0 a D7 con la correspondencia que muestra el recuadro; la línea de datos del periférico, MISO (GPIO 19), no cabe entre los ocho.</figcaption></figure><div class="prose"><p>(En I2C y SPI el curso dice <b>controlador</b> y <b>objetivo</b> o <b>periférico</b>, como las especificaciones recientes; las hojas viejas dicen <i>master</i> y <i>slave</i>.)</p></div></section>
+<section><h2>UART: bits de inicio y parada, velocidad en baudios y la consola serie</h2><div class="prose"><p>La <b>UART</b> es el protocolo más viejo y más simple: dos cables entre dos extremos, <b>TX</b> (transmitir) de uno a <b>RX</b> (recibir) del otro, y masa en común. Es la «consola serie» del monitor: lo que imprime <code>Serial.println</code> sale por ahí. En la placa de desarrollo, la UART0 (TX0 en el GPIO 1, RX0 en el 3) va a un puente USB-serie, el mismo canal por el que se carga el <i>firmware</i>.</p><p>Sin reloj, ¿cómo sabe el receptor dónde empieza un byte? Con un acuerdo y una marca. En <b>reposo</b> la línea está en 1. Para enviar, el emisor baja la línea a 0 durante un <b>bit de inicio</b> (<i>start bit</i>); ese flanco de bajada arranca el reloj interno del receptor. Siguen los <b>bits de datos</b> (8 en el formato habitual, con el menos significativo primero) y un <b>bit de parada</b> (<i>stop bit</i>) en 1 que devuelve la línea al reposo y deja un margen antes del siguiente byte. El formato se escribe «8N1»: 8 bits de datos, sin paridad (<i>None</i>), 1 bit de parada.</p><p>La <b>velocidad</b> se mide en <b>baudios</b> (<i>baud</i>, símbolos por segundo); aquí cada símbolo es un bit, así que 115200 baudios son 115.200 bits por segundo y cada bit dura <span class="math">1/115200 = 8{,}68\ \mu s</span>. Una trama completa tiene 10 bits: de ahí que la letra «A» (<span class="math">0x41 = 0100\,0001_2</span>) tarde <span class="math">10 \times 8{,}68 = 86{,}81\ \mu s</span> y que el máximo sea <span class="math">115200/10 = 11.520</span> bytes por segundo: 8 de cada 10 bits son dato.</p></div><figure class="fig fig-flujo" id="07-diagrama-2"><div class="lienzo"><svg viewBox="0 0 900 330" style="min-width:860px" role="img" aria-label="Trama UART de la letra A, 0x41, a 115200 baudios con formato 8N1. La línea está en 1 en reposo. Baja a 0 durante un bit de inicio, siguen los ocho bits de datos con el menos significativo primero, que para 0x41 son 1, 0, 0, 0, 0, 0, 1 y 0, y un bit de parada en 1. Son diez bits de 8,68 microsegundos cada uno, 86,81 microsegundos en total. El receptor muestrea cada bit en su mitad." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="f07d2-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="f07d2-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="f07d2-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="f07d2-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="f07d2-i" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker></defs>
+<text x="450" y="24" class="t t-xs t-b t-m" text-anchor="middle">UART 8N1: LA LETRA «A» (0x41) A 115200 BAUDIOS</text>
+<path d="M60 110L124 110L124 180L188 180L188 110L252 110L252 180L316 180L380 180L444 180L508 180L572 180L572 110L636 110L636 180L700 180L700 110L764 110L828 110" class="ln" style="stroke:var(--accent);stroke-width:2.4;fill:none"/>
+<text x="92" y="204" class="t t-s t-b t-mono" text-anchor="middle">1</text>
+<text x="92" y="220" class="t t-xs t-m" text-anchor="middle">reposo</text>
+<text x="156" y="204" class="t t-s t-b t-mono" text-anchor="middle">0</text>
+<text x="156" y="220" class="t t-xs t-m" text-anchor="middle">inicio</text>
+<path d="M124 96L124 188" class="ln" style="stroke:var(--line);stroke-width:1" stroke-dasharray="4 4"/>
+<path d="M152.0 242L160.0 242L156.0 235z" class="ln" style="stroke:var(--warm);stroke-width:1;fill:var(--warm)"/>
+<text x="220" y="204" class="t t-s t-b t-mono" text-anchor="middle">1</text>
+<text x="220" y="220" class="t t-xs t-m" text-anchor="middle">D0</text>
+<path d="M188 96L188 188" class="ln" style="stroke:var(--line);stroke-width:1" stroke-dasharray="4 4"/>
+<path d="M216.0 242L224.0 242L220.0 235z" class="ln" style="stroke:var(--warm);stroke-width:1;fill:var(--warm)"/>
+<text x="284" y="204" class="t t-s t-b t-mono" text-anchor="middle">0</text>
+<text x="284" y="220" class="t t-xs t-m" text-anchor="middle">D1</text>
+<path d="M252 96L252 188" class="ln" style="stroke:var(--line);stroke-width:1" stroke-dasharray="4 4"/>
+<path d="M280.0 242L288.0 242L284.0 235z" class="ln" style="stroke:var(--warm);stroke-width:1;fill:var(--warm)"/>
+<text x="348" y="204" class="t t-s t-b t-mono" text-anchor="middle">0</text>
+<text x="348" y="220" class="t t-xs t-m" text-anchor="middle">D2</text>
+<path d="M316 96L316 188" class="ln" style="stroke:var(--line);stroke-width:1" stroke-dasharray="4 4"/>
+<path d="M344.0 242L352.0 242L348.0 235z" class="ln" style="stroke:var(--warm);stroke-width:1;fill:var(--warm)"/>
+<text x="412" y="204" class="t t-s t-b t-mono" text-anchor="middle">0</text>
+<text x="412" y="220" class="t t-xs t-m" text-anchor="middle">D3</text>
+<path d="M380 96L380 188" class="ln" style="stroke:var(--line);stroke-width:1" stroke-dasharray="4 4"/>
+<path d="M408.0 242L416.0 242L412.0 235z" class="ln" style="stroke:var(--warm);stroke-width:1;fill:var(--warm)"/>
+<text x="476" y="204" class="t t-s t-b t-mono" text-anchor="middle">0</text>
+<text x="476" y="220" class="t t-xs t-m" text-anchor="middle">D4</text>
+<path d="M444 96L444 188" class="ln" style="stroke:var(--line);stroke-width:1" stroke-dasharray="4 4"/>
+<path d="M472.0 242L480.0 242L476.0 235z" class="ln" style="stroke:var(--warm);stroke-width:1;fill:var(--warm)"/>
+<text x="540" y="204" class="t t-s t-b t-mono" text-anchor="middle">0</text>
+<text x="540" y="220" class="t t-xs t-m" text-anchor="middle">D5</text>
+<path d="M508 96L508 188" class="ln" style="stroke:var(--line);stroke-width:1" stroke-dasharray="4 4"/>
+<path d="M536.0 242L544.0 242L540.0 235z" class="ln" style="stroke:var(--warm);stroke-width:1;fill:var(--warm)"/>
+<text x="604" y="204" class="t t-s t-b t-mono" text-anchor="middle">1</text>
+<text x="604" y="220" class="t t-xs t-m" text-anchor="middle">D6</text>
+<path d="M572 96L572 188" class="ln" style="stroke:var(--line);stroke-width:1" stroke-dasharray="4 4"/>
+<path d="M600.0 242L608.0 242L604.0 235z" class="ln" style="stroke:var(--warm);stroke-width:1;fill:var(--warm)"/>
+<text x="668" y="204" class="t t-s t-b t-mono" text-anchor="middle">0</text>
+<text x="668" y="220" class="t t-xs t-m" text-anchor="middle">D7</text>
+<path d="M636 96L636 188" class="ln" style="stroke:var(--line);stroke-width:1" stroke-dasharray="4 4"/>
+<path d="M664.0 242L672.0 242L668.0 235z" class="ln" style="stroke:var(--warm);stroke-width:1;fill:var(--warm)"/>
+<text x="732" y="204" class="t t-s t-b t-mono" text-anchor="middle">1</text>
+<text x="732" y="220" class="t t-xs t-m" text-anchor="middle">parada</text>
+<path d="M700 96L700 188" class="ln" style="stroke:var(--line);stroke-width:1" stroke-dasharray="4 4"/>
+<path d="M728.0 242L736.0 242L732.0 235z" class="ln" style="stroke:var(--warm);stroke-width:1;fill:var(--warm)"/>
+<text x="796" y="204" class="t t-s t-b t-mono" text-anchor="middle">1</text>
+<text x="796" y="220" class="t t-xs t-m" text-anchor="middle">reposo</text>
+<path d="M124 96L124 70" class="ln" style="stroke:var(--line);stroke-width:1" stroke-dasharray="4 4"/>
+<path d="M764 96L764 70" class="ln" style="stroke:var(--line);stroke-width:1" stroke-dasharray="4 4"/>
+<path d="M126 78L762 78" class="ln" style="stroke:var(--muted);stroke-width:1.4" marker-end="url(#f07d2-m)"/>
+<path d="M762 78L126 78" class="ln" style="stroke:var(--muted);stroke-width:1.4" marker-end="url(#f07d2-m)"/>
+<text x="444" y="70" class="t t-s t-b" text-anchor="middle">1 trama = 10 bits × 8,68 µs = 86,81 µs</text>
+<text x="444" y="262" class="t t-xs t-m" text-anchor="middle">▲ el receptor muestra cada bit a su mitad (lo normal es muestrear 16 veces por bit y quedarse con el centro)</text>
+<text x="444" y="134" class="t" text-anchor="middle"></text>
+<text x="156" y="100" class="t t-xs t-b k-warm" text-anchor="middle">1 → 0</text>
+<rect x="60" y="280" width="780" height="34" rx="6" class="caja" style="fill:card;stroke:var(--line)"/>
+<text x="450" y="301" class="t t-xs" text-anchor="middle">0x41 = 0100 0001; se envía el bit menos significativo primero: 1, 0, 0, 0, 0, 0, 1, 0. Solo 8 de cada 10 bits son dato: 11.520 bytes por segundo.</text>
+</svg></div><figcaption><b>La trama UART de la «A».</b> La línea reposa en 1, baja a 0 (inicio), manda los ocho bits de 0x41 empezando por el menos significativo (1, 0, 0, 0, 0, 0, 1, 0) y vuelve a 1 (parada). Los triángulos marcan dónde muestrea el receptor: a la mitad de cada bit. El conjunto dura 86,81 µs a 115200 baudios.</figcaption></figure><div class="prose"><p>El receptor muestrea cada bit <b>a la mitad</b>, para quedar lejos de los flancos. Como solo se sincroniza una vez por byte, lo que tolera es cuánto se desfasan los relojes en 10 bits. El último bit útil, el de parada, se muestrea 9,5 bits después del flanco de inicio; si el desfase acumulado llega a medio bit, lee mal. El error relativo máximo entre los dos relojes es entonces <span class="math">0{,}5/9{,}5 = 5{,}26\,\%</span> en teoría, y en la práctica se diseña con bastante menos, porque a ese error se le suman el ruido y la resolución del muestreo. Por eso dos placas con cristales de 20 ppm (partes por millón: 20 µs de error por segundo) hablan sin problema y un reloj interno RC con un error de 3 % ya es peligroso.</p></div></section>
+<section><h2>I2C: dos hilos, direcciones, ACK y el bus compartido</h2><div class="analogia"><b>Imagínalo así</b><p>Una calle de un solo carril con dos hilos: uno de datos y otro de reloj. Todos los dispositivos conectados a esos dos cables comparten la calle, como vecinos en un pasillo. Antes de hablar, el controlador dice en voz alta el nombre de con quién quiere hablar («¡0x77!»); todos oyen, solo el dueño de ese nombre contesta «presente», y los demás callan hasta la próxima.</p></div><div class="prose"><p>El <b>I2C</b> (se escribe «I²C» y se dice «i-dos-ce»; lo diseñó Philips en 1982) usa solo <b>dos líneas</b> para un número de dispositivos limitado por las direcciones y la capacitancia del cable. Las dos líneas son de <b>colector abierto</b> (<i>open-drain</i>): los chips solo pueden <b>bajarlas</b> a cero; para subirlas hay una <b>resistencia de <i>pull-up</b></i> (Rp) a 3,3 V. Eso permite que varios chips compartan la línea sin cortocircuitarse y es la clave de que el dispositivo pueda contestar: <b>el ACK</b> (<i>acknowledge</i>, confirmación) <b>de la dirección y de las escrituras lo da el objetivo bajando SDA</b>; al leer, el que confirma cada byte es el controlador.</p><p>Una <b>transacción</b> (un intercambio completo por SDA y SCL) tiene este orden:</p><ol class="steps"><li><span><b>Inicio</b> (<i>START</i>, S): SDA baja mientras SCL está alta. Es la única vez que SDA cambia con SCL en alto (junto con la parada), por eso se reconoce.</span></li><li><span><b>Dirección de 7 bits</b> más un bit de <b>lectura o escritura</b> (R/W: 0 para escribir, 1 para leer). El BMP180 tiene la dirección 0x77; escribirle es mandar 0xEE (<span class="math">0x77 \ll 1</span>, bit 0 en 0) y leerlo, 0xEF.</span></li><li><span><b>ACK</b>: en el noveno pulso, el dueño de la dirección baja SDA. Si nadie contesta, SDA queda en alto (<b>NACK</b>, <i>not acknowledge</i>).</span></li><li><span>Los <b>bytes de datos</b>, de 8 bits (el más significativo primero), cada uno seguido de su ACK. Cuando el controlador lee, es el objetivo quien pone los bits y el controlador quien confirma; con el último byte envía un NACK para decir «basta».</span></li><li><span><b>Parada</b> (<i>STOP</i>, P): SDA sube mientras SCL está en alto. O un <b>inicio repetido</b> (Sr) para encadenar una escritura y una lectura sin soltar el bus: así se lee un registro.</span></li></ol></div><figure class="fig fig-flujo" id="07-diagrama-3"><div class="lienzo"><svg viewBox="0 0 1000 470" style="min-width:960px" role="img" aria-label="Una escritura I2C en el bus: condición de inicio, dirección 0x77 más el bit de escritura, confirmación (ACK) del BMP180, el byte del registro 0xD0, otra confirmación y la condición de parada. Arriba la línea de reloj SCL con dieciocho pulsos, debajo la de datos SDA. El dato cambia solo mientras SCL está en bajo y se lee con SCL en alto. El inicio es SDA bajando con SCL en alto; la parada es SDA subiendo con SCL en alto. Abajo, la lectura completa del identificador del chip, que devuelve 0x55." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="f07d3-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="f07d3-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="f07d3-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="f07d3-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="f07d3-i" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker></defs>
+<text x="490" y="24" class="t t-xs t-b t-m" text-anchor="middle">UNA TRANSACCIÓN I2C: ESCRIBIR EL REGISTRO 0xD0 EN EL BMP180 (0x77)</text>
+<path d="M40 90L85 90L85 126L100 126L111 126L111 90L133 90L133 126L144 126L155 126L155 90L177 90L177 126L188 126L199 126L199 90L221 90L221 126L232 126L243 126L243 90L265 90L265 126L276 126L287 126L287 90L309 90L309 126L320 126L331 126L331 90L353 90L353 126L364 126L375 126L375 90L397 90L397 126L408 126L419 126L419 90L441 90L441 126L452 126L463 126L463 90L485 90L485 126L496 126L507 126L507 90L529 90L529 126L540 126L551 126L551 90L573 90L573 126L584 126L595 126L595 90L617 90L617 126L628 126L639 126L639 90L661 90L661 126L672 126L683 126L683 90L705 90L705 126L716 126L727 126L727 90L749 90L749 126L760 126L771 126L771 90L793 90L793 126L804 126L815 126L815 90L837 90L837 126L848 126L859 126L859 90L881 90L881 126L892 126L907 126L907 90L952 90" class="ln" style="stroke:var(--warm);stroke-width:2.2;fill:none"/>
+<path d="M40 196L68 196L68 232L100 232L100 232L100 196L144 196L188 196L232 196L232 196L232 232L276 232L276 232L276 196L320 196L364 196L408 196L408 196L408 232L452 232L496 232L496 232L496 196L540 196L584 196L584 196L584 232L628 232L628 232L628 196L672 196L672 196L672 232L716 232L760 232L804 232L848 232L892 232L907 232L932 232L932 196L952 196" class="ln" style="stroke:var(--accent);stroke-width:2.4;fill:none"/>
+<path d="M454 232L494 232" class="ln" style="stroke:var(--warm);stroke-width:4.5"/>
+<path d="M850 232L890 232" class="ln" style="stroke:var(--warm);stroke-width:4.5"/>
+<text x="36" y="112" class="t t-s t-b" text-anchor="end" style="fill:var(--warm)">SCL</text>
+<text x="36" y="218" class="t t-s t-b" text-anchor="end" style="fill:var(--accent)">SDA</text>
+<text x="122" y="254" class="t t-s t-b t-mono" text-anchor="middle">1</text>
+<text x="166" y="254" class="t t-s t-b t-mono" text-anchor="middle">1</text>
+<text x="210" y="254" class="t t-s t-b t-mono" text-anchor="middle">1</text>
+<text x="254" y="254" class="t t-s t-b t-mono" text-anchor="middle">0</text>
+<text x="298" y="254" class="t t-s t-b t-mono" text-anchor="middle">1</text>
+<text x="342" y="254" class="t t-s t-b t-mono" text-anchor="middle">1</text>
+<text x="386" y="254" class="t t-s t-b t-mono" text-anchor="middle">1</text>
+<text x="430" y="254" class="t t-s t-b t-mono" text-anchor="middle">0</text>
+<text x="474" y="254" class="t t-s t-b t-mono" text-anchor="middle" style="fill:var(--warm)">A</text>
+<text x="518" y="254" class="t t-s t-b t-mono" text-anchor="middle">1</text>
+<text x="562" y="254" class="t t-s t-b t-mono" text-anchor="middle">1</text>
+<text x="606" y="254" class="t t-s t-b t-mono" text-anchor="middle">0</text>
+<text x="650" y="254" class="t t-s t-b t-mono" text-anchor="middle">1</text>
+<text x="694" y="254" class="t t-s t-b t-mono" text-anchor="middle">0</text>
+<text x="738" y="254" class="t t-s t-b t-mono" text-anchor="middle">0</text>
+<text x="782" y="254" class="t t-s t-b t-mono" text-anchor="middle">0</text>
+<text x="826" y="254" class="t t-s t-b t-mono" text-anchor="middle">0</text>
+<text x="870" y="254" class="t t-s t-b t-mono" text-anchor="middle" style="fill:var(--warm)">A</text>
+<text x="70" y="150" class="t t-xs t-b" text-anchor="middle" style="fill:var(--ink)">INICIO (S)</text>
+<text x="70" y="163" class="t t-xs t-m" text-anchor="middle">SDA baja con SCL alto</text>
+<text x="930" y="150" class="t t-xs t-b" text-anchor="middle">PARADA (P)</text>
+<text x="930" y="163" class="t t-xs t-m" text-anchor="middle">SDA sube con SCL alto</text>
+<path d="M103 68L405 68" class="ln" style="stroke:var(--accent);stroke-width:1.6"/>
+<path d="M103 62L103 74" class="ln" style="stroke:var(--accent);stroke-width:1.6"/>
+<path d="M405 62L405 74" class="ln" style="stroke:var(--accent);stroke-width:1.6"/>
+<text x="254" y="58" class="t t-xs t-b" text-anchor="middle">dirección 0x77 = 1110111</text>
+<path d="M411 68L449 68" class="ln" style="stroke:var(--accent);stroke-width:1.6"/>
+<path d="M411 62L411 74" class="ln" style="stroke:var(--accent);stroke-width:1.6"/>
+<path d="M449 62L449 74" class="ln" style="stroke:var(--accent);stroke-width:1.6"/>
+<text x="430" y="58" class="t t-xs t-b" text-anchor="middle">R/W = 0</text>
+<path d="M455 68L493 68" class="ln" style="stroke:var(--accent);stroke-width:1.6"/>
+<path d="M455 62L455 74" class="ln" style="stroke:var(--accent);stroke-width:1.6"/>
+<path d="M493 62L493 74" class="ln" style="stroke:var(--accent);stroke-width:1.6"/>
+<text x="474" y="58" class="t t-xs t-b" text-anchor="middle">ACK</text>
+<path d="M499 68L845 68" class="ln" style="stroke:var(--accent);stroke-width:1.6"/>
+<path d="M499 62L499 74" class="ln" style="stroke:var(--accent);stroke-width:1.6"/>
+<path d="M845 62L845 74" class="ln" style="stroke:var(--accent);stroke-width:1.6"/>
+<text x="672" y="58" class="t t-xs t-b" text-anchor="middle">registro 0xD0 = 11010000</text>
+<path d="M851 68L889 68" class="ln" style="stroke:var(--accent);stroke-width:1.6"/>
+<path d="M851 62L851 74" class="ln" style="stroke:var(--accent);stroke-width:1.6"/>
+<path d="M889 62L889 74" class="ln" style="stroke:var(--accent);stroke-width:1.6"/>
+<text x="870" y="58" class="t t-xs t-b" text-anchor="middle">ACK</text>
+<rect x="100" y="276" width="14" height="10" rx="2" class="caja" style="fill:var(--accent);stroke:var(--accent)"/>
+<text x="122" y="285" class="t t-xs" text-anchor="start">lo maneja el controlador (el ESP32)</text>
+<rect x="330" y="276" width="14" height="10" rx="2" class="caja" style="fill:var(--warm);stroke:var(--warm)"/>
+<text x="352" y="285" class="t t-xs" text-anchor="start">lo maneja el objetivo (el BMP180): el ACK es un 0</text>
+<text x="100" y="302" class="t t-xs t-m" text-anchor="start">El dato cambia cuando SCL está en bajo y se lee cuando está en alto: por eso los flancos de SDA caen entre los pulsos de reloj.</text>
+<text x="100" y="338" class="t t-s t-b" text-anchor="start">Leer el identificador del chip (registro 0xD0): dos transacciones unidas por un inicio repetido (Sr)</text>
+<rect x="100" y="356" width="28" height="34" rx="5" class="caja" style="fill:var(--card);stroke:var(--muted)"/>
+<text x="114" y="378" class="t t-s t-b t-mono" text-anchor="middle">S</text>
+<rect x="132" y="356" width="66" height="34" rx="5" class="caja" style="fill:var(--accent-soft);stroke:var(--accent)"/>
+<text x="165" y="378" class="t t-s t-b t-mono" text-anchor="middle">0xEE</text>
+<rect x="202" y="356" width="24" height="34" rx="5" class="caja" style="fill:var(--warm-soft);stroke:var(--warm)"/>
+<text x="214" y="378" class="t t-s t-b t-mono" text-anchor="middle">A</text>
+<rect x="230" y="356" width="66" height="34" rx="5" class="caja" style="fill:var(--accent-soft);stroke:var(--accent)"/>
+<text x="263" y="378" class="t t-s t-b t-mono" text-anchor="middle">0xD0</text>
+<rect x="300" y="356" width="24" height="34" rx="5" class="caja" style="fill:var(--warm-soft);stroke:var(--warm)"/>
+<text x="312" y="378" class="t t-s t-b t-mono" text-anchor="middle">A</text>
+<rect x="328" y="356" width="32" height="34" rx="5" class="caja" style="fill:var(--card);stroke:var(--muted)"/>
+<text x="344" y="378" class="t t-s t-b t-mono" text-anchor="middle">Sr</text>
+<rect x="364" y="356" width="66" height="34" rx="5" class="caja" style="fill:var(--accent-soft);stroke:var(--accent)"/>
+<text x="397" y="378" class="t t-s t-b t-mono" text-anchor="middle">0xEF</text>
+<rect x="434" y="356" width="24" height="34" rx="5" class="caja" style="fill:var(--warm-soft);stroke:var(--warm)"/>
+<text x="446" y="378" class="t t-s t-b t-mono" text-anchor="middle">A</text>
+<rect x="462" y="356" width="66" height="34" rx="5" class="caja" style="fill:var(--warm-soft);stroke:var(--warm)"/>
+<text x="495" y="378" class="t t-s t-b t-mono" text-anchor="middle">0x55</text>
+<rect x="532" y="356" width="24" height="34" rx="5" class="caja" style="fill:var(--accent-soft);stroke:var(--accent)"/>
+<text x="544" y="378" class="t t-s t-b t-mono" text-anchor="middle">N</text>
+<rect x="560" y="356" width="28" height="34" rx="5" class="caja" style="fill:var(--card);stroke:var(--muted)"/>
+<text x="574" y="378" class="t t-s t-b t-mono" text-anchor="middle">P</text>
+<text x="100" y="412" class="t t-xs t-m" text-anchor="start">0xEE = 0x77 con R/W = 0 (escribir); 0xEF = 0x77 con R/W = 1 (leer). El BMP180 contesta 0x55, el valor fijo de su registro de identidad.</text>
+<text x="100" y="428" class="t t-xs t-m" text-anchor="start">N = NACK: tras el último byte, el controlador no confirma para decir «ya no quiero más», y cierra con la parada.</text>
+</svg></div><figcaption><b>Una transacción I2C.</b> Arriba, la escritura del registro 0xD0 en el BMP180: inicio, dirección 0x77 con R/W = 0, ACK, el byte 0xD0, ACK y parada; los flancos de SDA caen cuando SCL está en bajo, salvo el inicio y la parada. Abajo, la lectura completa del registro de identidad: se escribe el número de registro, un inicio repetido cambia a lectura (0xEF) y el chip contesta 0x55. En naranja, lo que maneja el objetivo.</figcaption></figure><div class="prose"><p>Cada byte cuesta 9 pulsos de reloj. Leer la identidad del BMP180 son cuatro bytes (<span class="math">0xEE</span>, <span class="math">0xD0</span>, <span class="math">0xEF</span>, el dato): 36 pulsos, que a 100 kHz toman 360 µs y a 400 kHz, 90 µs, sin contar el inicio y la parada. La especificación define el <b>modo estándar</b> (<i>Standard-mode</i>, 100 kHz), el <b>rápido</b> (<i>Fast-mode</i>, 400 kHz), el <b>rápido plus</b> (<i>Fast-mode Plus</i>, 1 MHz) y el de alta velocidad (3,4 MHz). El ESP32 maneja los dos primeros, y <code>Wire</code> empieza a 100 kHz. Para refrescar los 1.024 bytes del búfer de la OLED hacen falta al menos <span class="math">1024 \times 9 = 9.216</span> pulsos: 92 ms a 100 kHz (unos 10 cuadros por segundo) y 23 ms a 400 kHz.</p><p><b>¿Qué valor tiene la resistencia de <i>pull-up</i>?</b> Hay un compromiso que se puede calcular. La línea sube de 0 a 3,3 V cargando la capacitancia del bus (cable, pistas y entradas de los chips, <span class="math">C_b</span>) a través de <span class="math">R_p</span>, como un condensador que se llena. La especificación mide el <b>tiempo de subida</b> entre el 30 % y el 70 % de <span class="math">V_{DD}</span>, que es <span class="math">t_r = 0{,}8473\,R_p C_b</span>. Debe ser menor que 1.000 ns en modo estándar y 300 ns en el rápido. Despejando:</p><div class="math-display">R_{p,\max} = \frac{t_r}{0{,}8473\,C_b}</div><p>Con <span class="math">C_b = 100</span> pF y modo estándar, <span class="math">R_{p,\max} = 1000\ \text{ns}/(0{,}8473 \times 100\ \text{pF}) = 11{,}8\ \text{k}\Omega</span>. En el otro extremo, cuando un chip baja la línea tiene que poder absorber la corriente de la resistencia con un nivel bajo menor que 0,4 V y una corriente máxima de 3 mA: <span class="math">R_{p,\min} = (3{,}3 - 0{,}4)\ \text{V}/3\ \text{mA} = 967\ \Omega</span>. Los 4,7 kΩ típicos de los módulos caen en medio: <span class="math">t_r = 0{,}8473 \times 4700 \times 100\ \text{pF} = 398</span> ns, bien dentro del modo estándar.</p><p>Tres cosas de I2C que conviene conocer. Las direcciones de 7 bits dejan 112 utilizables (las 16 de los extremos están reservadas), y la dirección de muchos chips es <b>fija</b>: dos BMP180 en el mismo bus chocarían, y la solución es un <b>multiplexor de I2C</b> o un segundo bus (el ESP32 tiene dos controladores). Y un objetivo lento puede mantener SCL en bajo para pedir más tiempo, el <b>estiramiento del reloj</b> (<i>clock stretching</i>). Y si un reinicio del controlador corta una transferencia a medias, el objetivo puede quedarse sujetando SDA en bajo: el <b>bus se traba</b> y nadie logra generar un inicio. Se recupera con hasta nueve pulsos de SCL, para que el objetivo termine su byte y suelte SDA, y una condición de parada.</p></div></section>
+<section><h2>SPI: cuatro hilos, velocidad y selección de periférico</h2><div class="analogia"><b>Imagínalo así</b><p>SPI es una <b>tarjeta de baile</b> de dos personas, controlador y periférico, con un tambor que marca el paso. Cada vez que el tambor suena, cada uno dice un bit en voz alta <b>al mismo tiempo que</b> escucha el bit del otro. A una persona concreta del salón no la llamas por su nombre (como en I2C): le tocas el hombro con un cable propio, la línea <b>CS</b>.</p></div><div class="prose"><p>El <b>SPI</b> (lo introdujo Motorola a mediados de los años ochenta y nunca tuvo un estándar formal) usa <b>cuatro líneas</b>:</p><ul><li><b>SCK</b>: el reloj, que genera siempre el controlador.</li><li><b>MOSI</b> (<i>Master Out, Slave In</i>; hoy también COPI, <i>Controller Out, Peripheral In</i>): datos del controlador al periférico.</li><li><b>MISO</b> (<i>Master In, Slave Out</i>; también CIPO): datos del periférico al controlador.</li><li><b>CS</b> (<i>Chip Select</i>, selección de chip; también SS): el controlador la baja para dirigirse a <b>un</b> periférico. Cada periférico necesita su propia línea CS, así que con <span class="math">N</span> periféricos son <span class="math">3 + N</span> pines.</li></ul><p>Lo que lo hace elegante es la ruta de los bits. Cada lado tiene un <b>registro de desplazamiento</b> (<i>shift register</i>) de 8 bits y los dos están unidos en anillo por MOSI y MISO: en cada pulso de SCK, cada registro saca un bit y mete el que le llega. Después de 8 pulsos los dos bytes <b>se han intercambiado</b>: SPI siempre transmite y recibe a la vez, aunque a veces uno de los dos bytes no importe (para leer, el controlador manda 0xFF «de relleno»).</p></div><figure class="fig fig-flujo" id="07-diagrama-4"><div class="lienzo"><svg viewBox="0 0 960 410" style="min-width:860px" role="img" aria-label="El bus SPI. A la izquierda, dos registros de desplazamiento de ocho bits, el del controlador y el del periférico, unidos en anillo por MOSI y MISO, con el reloj SCK y la selección CS que el controlador maneja. A la derecha, la forma de onda del modo 0: CS baja, ocho pulsos de SCK, y en cada pulso sale un bit por MOSI, el byte 0xA5, y entra otro por MISO, el byte 0x3C. Se intercambian dos bytes al mismo tiempo." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="f07d4-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="f07d4-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="f07d4-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="f07d4-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="f07d4-i" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker></defs>
+<text x="450" y="24" class="t t-xs t-b t-m" text-anchor="middle">SPI: DOS REGISTROS DE DESPLAZAMIENTO EN ANILLO, UN BIT POR PULSO DE RELOJ</text>
+<rect x="30" y="66" width="130" height="200" rx="8" class="caja" style="fill:var(--accent-soft);stroke:var(--accent)"/>
+<text x="95" y="88" class="t t-s t-b" text-anchor="middle">Controlador</text>
+<text x="95" y="103" class="t t-xs t-m" text-anchor="middle">(el ESP32)</text>
+<rect x="330" y="66" width="130" height="200" rx="8" class="caja" style="fill:card;stroke:var(--muted)"/>
+<text x="395" y="88" class="t t-s t-b" text-anchor="middle">Periférico</text>
+<text x="395" y="103" class="t t-xs t-m" text-anchor="middle">(la microSD)</text>
+<text x="95" y="236" class="t t-xs t-m" text-anchor="middle">registro de 8 bits</text>
+<rect x="41" y="242" width="12" height="16" rx="2" class="caja" style="fill:card;stroke:var(--muted);stroke-width:1"/>
+<rect x="54" y="242" width="12" height="16" rx="2" class="caja" style="fill:card;stroke:var(--muted);stroke-width:1"/>
+<rect x="67" y="242" width="12" height="16" rx="2" class="caja" style="fill:card;stroke:var(--muted);stroke-width:1"/>
+<rect x="80" y="242" width="12" height="16" rx="2" class="caja" style="fill:card;stroke:var(--muted);stroke-width:1"/>
+<rect x="93" y="242" width="12" height="16" rx="2" class="caja" style="fill:card;stroke:var(--muted);stroke-width:1"/>
+<rect x="106" y="242" width="12" height="16" rx="2" class="caja" style="fill:card;stroke:var(--muted);stroke-width:1"/>
+<rect x="119" y="242" width="12" height="16" rx="2" class="caja" style="fill:card;stroke:var(--muted);stroke-width:1"/>
+<rect x="132" y="242" width="12" height="16" rx="2" class="caja" style="fill:card;stroke:var(--muted);stroke-width:1"/>
+<text x="395" y="236" class="t t-xs t-m" text-anchor="middle">registro de 8 bits</text>
+<rect x="341" y="242" width="12" height="16" rx="2" class="caja" style="fill:card;stroke:var(--muted);stroke-width:1"/>
+<rect x="354" y="242" width="12" height="16" rx="2" class="caja" style="fill:card;stroke:var(--muted);stroke-width:1"/>
+<rect x="367" y="242" width="12" height="16" rx="2" class="caja" style="fill:card;stroke:var(--muted);stroke-width:1"/>
+<rect x="380" y="242" width="12" height="16" rx="2" class="caja" style="fill:card;stroke:var(--muted);stroke-width:1"/>
+<rect x="393" y="242" width="12" height="16" rx="2" class="caja" style="fill:card;stroke:var(--muted);stroke-width:1"/>
+<rect x="406" y="242" width="12" height="16" rx="2" class="caja" style="fill:card;stroke:var(--muted);stroke-width:1"/>
+<rect x="419" y="242" width="12" height="16" rx="2" class="caja" style="fill:card;stroke:var(--muted);stroke-width:1"/>
+<rect x="432" y="242" width="12" height="16" rx="2" class="caja" style="fill:card;stroke:var(--muted);stroke-width:1"/>
+<path d="M160 128L330 128" class="ln" style="stroke:var(--muted);stroke-width:2" marker-end="url(#f07d4-m)"/>
+<text x="245" y="122" class="t t-xs t-b" text-anchor="middle">SCK</text>
+<path d="M160 158L330 158" class="ln" style="stroke:var(--ink);stroke-width:2" marker-end="url(#f07d4-i)"/>
+<text x="245" y="152" class="t t-xs t-b" text-anchor="middle">CS</text>
+<path d="M160 188L330 188" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f07d4-a)"/>
+<text x="245" y="182" class="t t-xs t-b" text-anchor="middle" style="fill:var(--accent)">MOSI</text>
+<path d="M330 218L160 218" class="ln" style="stroke:var(--warm);stroke-width:2" marker-end="url(#f07d4-w)"/>
+<text x="245" y="212" class="t t-xs t-b" text-anchor="middle" style="fill:var(--warm)">MISO</text>
+<text x="245" y="288" class="t t-xs t-m" text-anchor="middle">el bit que sale de un registro</text>
+<text x="245" y="302" class="t t-xs t-m" text-anchor="middle">entra en el otro: es un anillo</text>
+<text x="40" y="336" class="t t-xs t-m" text-anchor="start">SCK y CS los manda siempre el controlador; con varios</text>
+<text x="40" y="352" class="t t-xs t-m" text-anchor="start">periféricos, cada uno tiene su propia línea CS.</text>
+<text x="40" y="374" class="t t-xs t-b" text-anchor="start">Pines del monitor: SCK 18 · MOSI 23 · MISO 19 · CS 5</text>
+<text x="520" y="62" class="t t-s t-b" text-anchor="start">Modo 0 (CPOL = 0, CPHA = 0): un byte, MSB primero</text>
+<path d="M540 80L556 80L556 104L920 104L920 80L952 80" class="ln" style="stroke:var(--ink);stroke-width:2;fill:none"/>
+<text x="532" y="100" class="t t-xs t-b" text-anchor="end">CS</text>
+<path d="M560 160L571 160L571 130L593 130L593 160L604 160L615 160L615 130L637 130L637 160L648 160L659 160L659 130L681 130L681 160L692 160L703 160L703 130L725 130L725 160L736 160L747 160L747 130L769 130L769 160L780 160L791 160L791 130L813 130L813 160L824 160L835 160L835 130L857 130L857 160L868 160L879 160L879 130L901 130L901 160L912 160" class="ln" style="stroke:var(--muted);stroke-width:2;fill:none"/>
+<path d="M540 160L560 160" class="ln" style="stroke:var(--muted);stroke-width:2"/>
+<path d="M912 160L952 160" class="ln" style="stroke:var(--muted);stroke-width:2"/>
+<text x="532" y="150" class="t t-xs t-b" text-anchor="end">SCK</text>
+<path d="M560 200L604 200L604 230L648 230L648 200L692 200L692 230L736 230L780 230L780 200L824 200L824 230L868 230L868 200L912 200" class="ln" style="stroke:var(--accent);stroke-width:2.2;fill:none"/>
+<text x="532" y="220" class="t t-xs t-b" text-anchor="end" style="fill:var(--accent)">MOSI</text>
+<text x="582" y="248" class="t t-xs t-b t-mono" text-anchor="middle">1</text>
+<text x="626" y="248" class="t t-xs t-b t-mono" text-anchor="middle">0</text>
+<text x="670" y="248" class="t t-xs t-b t-mono" text-anchor="middle">1</text>
+<text x="714" y="248" class="t t-xs t-b t-mono" text-anchor="middle">0</text>
+<text x="758" y="248" class="t t-xs t-b t-mono" text-anchor="middle">0</text>
+<text x="802" y="248" class="t t-xs t-b t-mono" text-anchor="middle">1</text>
+<text x="846" y="248" class="t t-xs t-b t-mono" text-anchor="middle">0</text>
+<text x="890" y="248" class="t t-xs t-b t-mono" text-anchor="middle">1</text>
+<path d="M560 300L604 300L648 300L648 270L692 270L736 270L780 270L824 270L824 300L868 300L912 300" class="ln" style="stroke:var(--warm);stroke-width:2.2;fill:none"/>
+<text x="532" y="290" class="t t-xs t-b" text-anchor="end" style="fill:var(--warm)">MISO</text>
+<text x="582" y="318" class="t t-xs t-b t-mono" text-anchor="middle">0</text>
+<text x="626" y="318" class="t t-xs t-b t-mono" text-anchor="middle">0</text>
+<text x="670" y="318" class="t t-xs t-b t-mono" text-anchor="middle">1</text>
+<text x="714" y="318" class="t t-xs t-b t-mono" text-anchor="middle">1</text>
+<text x="758" y="318" class="t t-xs t-b t-mono" text-anchor="middle">1</text>
+<text x="802" y="318" class="t t-xs t-b t-mono" text-anchor="middle">1</text>
+<text x="846" y="318" class="t t-xs t-b t-mono" text-anchor="middle">0</text>
+<text x="890" y="318" class="t t-xs t-b t-mono" text-anchor="middle">0</text>
+<path d="M571 120L571 310" class="ln" style="stroke:var(--line);stroke-width:1" stroke-dasharray="4 4"/>
+<text x="577.6" y="118" class="t t-xs t-m" text-anchor="middle">7</text>
+<path d="M615 120L615 310" class="ln" style="stroke:var(--line);stroke-width:1" stroke-dasharray="4 4"/>
+<text x="621.6" y="118" class="t t-xs t-m" text-anchor="middle">6</text>
+<path d="M659 120L659 310" class="ln" style="stroke:var(--line);stroke-width:1" stroke-dasharray="4 4"/>
+<text x="665.6" y="118" class="t t-xs t-m" text-anchor="middle">5</text>
+<path d="M703 120L703 310" class="ln" style="stroke:var(--line);stroke-width:1" stroke-dasharray="4 4"/>
+<text x="709.6" y="118" class="t t-xs t-m" text-anchor="middle">4</text>
+<path d="M747 120L747 310" class="ln" style="stroke:var(--line);stroke-width:1" stroke-dasharray="4 4"/>
+<text x="753.6" y="118" class="t t-xs t-m" text-anchor="middle">3</text>
+<path d="M791 120L791 310" class="ln" style="stroke:var(--line);stroke-width:1" stroke-dasharray="4 4"/>
+<text x="797.6" y="118" class="t t-xs t-m" text-anchor="middle">2</text>
+<path d="M835 120L835 310" class="ln" style="stroke:var(--line);stroke-width:1" stroke-dasharray="4 4"/>
+<text x="841.6" y="118" class="t t-xs t-m" text-anchor="middle">1</text>
+<path d="M879 120L879 310" class="ln" style="stroke:var(--line);stroke-width:1" stroke-dasharray="4 4"/>
+<text x="885.6" y="118" class="t t-xs t-m" text-anchor="middle">0</text>
+<text x="676" y="340" class="t t-xs t-m" text-anchor="middle">▲ en cada flanco de subida los dos lados leen el bit que el otro puso en el anterior</text>
+<text x="676" y="358" class="t t-xs t-b" text-anchor="middle">MOSI = 0xA5 (1010 0101)   ·   MISO = 0x3C (0011 1100)</text>
+<text x="520" y="384" class="t t-xs t-m" text-anchor="start">Modos: 0 reposo bajo, lee al subir · 1 reposo bajo, lee al bajar</text>
+<text x="520" y="398" class="t t-xs t-m" text-anchor="start">2 reposo alto, lee al bajar · 3 reposo alto, lee al subir</text>
+</svg></div><figcaption><b>El bus SPI.</b> A la izquierda, los dos registros de desplazamiento, el del controlador y el del periférico, con las cuatro líneas. A la derecha, un intercambio en el modo 0: CS baja, ocho pulsos de SCK, y en cada flanco de subida sale un bit por MOSI (0xA5) y entra otro por MISO (0x3C). Los puntos de lectura son los flancos de subida; los bits cambian en los de bajada.</figcaption></figure><div class="prose"><p>El único acuerdo previo es el <b>modo</b>, que combina dos bits: la <b>polaridad del reloj</b> (CPOL, <i>clock polarity</i>: 0 si SCK reposa en bajo, 1 si reposa en alto) y la <b>fase</b> (CPHA, <i>clock phase</i>: en qué flanco se lee el bit, el primero o el segundo de cada pulso). Los cuatro modos van de 0 a 3 y la hoja de datos de cada periférico dice cuál usa; la microSD usa el modo 0.</p><p><b>Velocidad.</b> Sin dirección ni ACK, SPI es rápido: con una frecuencia de reloj de 4 MHz, un bloque de 512 bytes (la unidad de una tarjeta SD) cuesta <span class="math">512 \times 8/4\ \text{MHz} = 1{,}02</span> ms de pulsos, y a 20 MHz, 0,2 ms. La biblioteca <code>SD</code> del ESP32 arranca a 4 MHz; la tarjeta soporta hasta 25 MHz en su modo por omisión. Pero SPI no tiene ACK: si el periférico no está conectado, el controlador lee 0xFF (la línea MISO queda en alto) y no se entera. La inicialización de la SD manda al menos 74 pulsos con CS en alto antes del primer comando y empieza con un reloj lento (de 100 a 400 kHz) antes de subir a la velocidad de trabajo.</p></div><div class="lab" id="07-lab-1"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Analizador lógico: envía un byte por UART, I2C y SPI y mira cada bit de la trama</h3></div><p class="hint">Elige el protocolo, el byte (por omisión la «A», 0x41) y los parámetros. El lienzo reproduce lo que mostraría un analizador lógico conectado a los pines del monitor, con una banda superior que decodifica cada tramo. Pruebas guiadas: (1) en UART, cambia a 9.600 baudios y mide cuánto tarda el byte; mueve el cursor y comprueba que D0 es el primer bit tras el inicio. (2) En I2C, pon 0x55 y la dirección 0x77: cuenta los pulsos de SCL; pasa a 400 kHz; elige 0x50 y mira el NACK (así funciona un escáner I2C). (3) En SPI, cambia del modo 0 al 3 y mira cómo se mueven los flancos de lectura (los puntos); sube el reloj a 20 MHz y compara el tiempo con el de I2C. (4) En los tres, manda 0x00 y 0xFF: ¿qué señal se queda quieta?</p><style>
+[id="07-lab-1"] .e71-fig{margin:0;display:grid;gap:4px}
+[id="07-lab-1"] .e71-fig figcaption{font:600 .78rem var(--f-display);color:var(--muted)}
+[id="07-lab-1"] .e71-fig canvas{width:100%;max-width:720px;height:auto;display:block;border-radius:8px;border:1px solid var(--line);background:var(--paper)}
+[id="07-lab-1"] .e71-sub{display:none}
+[id="07-lab-1"] .e71-sub.e71-on{display:grid}
+[id="07-lab-1"] .e71-ley{display:flex;flex-wrap:wrap;gap:4px 14px;font:500 .78rem var(--f-display);color:var(--muted)}
+[id="07-lab-1"] .e71-sw{display:inline-block;width:12px;height:3px;margin-right:5px;vertical-align:3px}
+</style>
+<div class="opciones" role="radiogroup" aria-label="Protocolo">
+  <label><span><input type="radio" name="e71-pr" value="uart" checked> UART (consola, GPIO 1)</span></label>
+  <label><span><input type="radio" name="e71-pr" value="i2c"> I2C (SDA 21, SCL 22)</span></label>
+  <label><span><input type="radio" name="e71-pr" value="spi"> SPI (SCK 18, MOSI 23, CS 5)</span></label>
+</div>
+<div class="ctls">
+  <label class="ctl">Byte que se envía <output id="e71-by-o">0x41 «A»</output><input id="e71-by" type="range" min="0" max="255" step="1" value="65" aria-label="Valor del byte que se envía, de 0 a 255"></label>
+  <label class="ctl">Bit que mira el cursor <output id="e71-cu-o">D0</output><input id="e71-cu" type="range" min="0" max="7" step="1" value="0" aria-label="Bit del byte que marca el cursor, de 0 a 7"></label>
+</div>
+<div class="opciones">
+  <label class="e71-sub e71-on" data-p="uart">Velocidad (baudios)
+    <select id="e71-bd" aria-label="Velocidad de la UART en baudios"><option value="9600">9.600</option><option value="115200" selected>115.200</option><option value="921600">921.600</option></select></label>
+  <label class="e71-sub" data-p="i2c">Velocidad del bus
+    <select id="e71-vi" aria-label="Velocidad del bus I2C"><option value="100000" selected>100 kHz (estándar)</option><option value="400000">400 kHz (rápido)</option></select></label>
+  <label class="e71-sub" data-p="i2c">Dirección que se llama
+    <select id="e71-ad" aria-label="Dirección I2C a la que se escribe"><option value="119" selected>0x77 (BMP180)</option><option value="60">0x3C (pantalla OLED)</option><option value="80">0x50 (no hay nadie)</option></select></label>
+  <label class="e71-sub" data-p="spi">Modo SPI
+    <select id="e71-mo" aria-label="Modo SPI, de 0 a 3"><option value="0" selected>0 (CPOL 0, CPHA 0)</option><option value="1">1 (CPOL 0, CPHA 1)</option><option value="2">2 (CPOL 1, CPHA 0)</option><option value="3">3 (CPOL 1, CPHA 1)</option></select></label>
+  <label class="e71-sub" data-p="spi">Reloj SCK
+    <select id="e71-fs" aria-label="Frecuencia del reloj SPI"><option value="1000000">1 MHz</option><option value="4000000" selected>4 MHz (la microSD)</option><option value="20000000">20 MHz</option></select></label>
+</div>
+<div class="btns">
+  <button type="button" id="e71-b1">A (0x41)</button>
+  <button type="button" id="e71-b2">0x55 (identidad del BMP180)</button>
+  <button type="button" id="e71-b3">0xFF</button>
+  <button type="button" id="e71-b4">0x00</button>
+</div>
+<figure class="e71-fig"><canvas id="e71-c" width="720" height="300" role="img" aria-label="Analizador lógico: las señales del protocolo elegido en función del tiempo, con una banda superior que muestra lo que decodifica cada tramo (inicio, dirección, datos, confirmación y parada) y un cursor sobre el bit elegido."></canvas>
+  <div class="e71-ley"><span><i class="e71-sw" style="background:var(--accent)"></i>lo maneja el ESP32</span><span><i class="e71-sw" style="background:var(--warm)"></i>lo maneja el otro chip</span><span><i class="e71-sw" style="background:var(--muted)"></i>reloj</span></div></figure>
+<div class="readout texto" id="e71-out" aria-live="polite"><span>Cargando…</span></div></div></section>
+<section><h2>CAN: arbitraje sin colisiones en el automóvil y la industria</h2><div class="prose"><p>Un automóvil moderno tiene decenas de módulos (motor, frenos, tablero, puertas) que necesitan hablar entre sí. Cablear cada par con su propio hilo es imposible: de ahí que Bosch desarrollara a mediados de los ochenta el <b>CAN</b>, presentado en 1986. Hoy está en autos, tractores, ascensores y automatización industrial.</p><p>CAN es un bus de <b>dos hilos</b> (un par trenzado, <b>CAN_H</b> y <b>CAN_L</b>, con una resistencia de terminación de 120 Ω en cada extremo) al que se conectan decenas de nodos. Tiene dos ideas notables:</p><ol class="steps"><li><span><b>Mensajes, no nodos.</b> Una trama no lleva «dirección de destino»: lleva un <b>identificador</b> (<i>identifier</i>) de 11 bits que dice <b>qué</b> contiene («temperatura del motor»), y cada nodo decide por filtro si le interesa. Agregar un nodo no obliga a cambiar los demás.</span></li><li><span><b>Arbitraje sin colisiones.</b> El bus tiene dos estados: <b>dominante</b> (0), un nodo lo fuerza con una diferencia de unos 2 V entre CAN_H y CAN_L, y <b>recesivo</b> (1), cuando nadie lo fuerza. Es una <b>Y cableada</b> (<i>wired-AND</i>): si <b>un solo</b> nodo pone un 0, el bus vale 0, sin importar cuántos pongan 1. Cuando dos nodos empiezan a transmitir a la vez, cada uno envía su identificador bit a bit <b>y lee el bus mientras tanto</b>. Si un nodo envía un 1 y lee un 0, sabe que otro con un identificador más bajo está transmitiendo: <b>se retira</b> y vuelve a intentar cuando el bus quede libre. Gana el <b>identificador numéricamente menor</b>, y lo notable es que su trama sigue sin perder un bit: no hubo colisión que destruir, solo una prioridad resuelta en el cable.</span></li></ol></div><figure class="fig fig-flujo" id="07-diagrama-5"><div class="lienzo"><svg viewBox="0 0 960 506" style="min-width:900px" role="img" aria-label="Arbitraje del bus CAN con tres nodos que empiezan a transmitir al mismo tiempo. Cada nodo envía el bit de inicio y luego su identificador de once bits, el más significativo primero: A es 0x123, B es 0x12B y C es 0x1F0. El bus se comporta como una Y lógica: si un nodo pone un 0, el bus vale 0. El nodo C envía un 1 en el cuarto bit del identificador y lee un 0, así que pierde y deja de transmitir. El nodo B envía un 1 en el octavo bit y también pierde. Gana A, el identificador numéricamente menor, y su trama sigue sin haberse perdido ningún bit. Abajo, los campos de una trama de datos estándar." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="f07d5-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="f07d5-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="f07d5-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="f07d5-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="f07d5-i" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker></defs>
+<text x="480" y="24" class="t t-xs t-b t-m" text-anchor="middle">ARBITRAJE EN CAN: EL IDENTIFICADOR MÁS BAJO GANA SIN DESTRUIR LA TRAMA</text>
+<text x="177" y="56" class="t t-xs t-m" text-anchor="middle">SOF</text>
+<text x="231" y="56" class="t t-xs t-m" text-anchor="middle">ID10</text>
+<text x="285" y="56" class="t t-xs t-m" text-anchor="middle">ID9</text>
+<text x="339" y="56" class="t t-xs t-m" text-anchor="middle">ID8</text>
+<text x="393" y="56" class="t t-xs t-m" text-anchor="middle">ID7</text>
+<text x="447" y="56" class="t t-xs t-m" text-anchor="middle">ID6</text>
+<text x="501" y="56" class="t t-xs t-m" text-anchor="middle">ID5</text>
+<text x="555" y="56" class="t t-xs t-m" text-anchor="middle">ID4</text>
+<text x="609" y="56" class="t t-xs t-m" text-anchor="middle">ID3</text>
+<text x="663" y="56" class="t t-xs t-m" text-anchor="middle">ID2</text>
+<text x="717" y="56" class="t t-xs t-m" text-anchor="middle">ID1</text>
+<text x="771" y="56" class="t t-xs t-m" text-anchor="middle">ID0</text>
+<text x="138" y="96" class="t t-s t-b" text-anchor="end">Nodo A</text>
+<text x="138" y="112" class="t t-xs t-mono t-m" text-anchor="end">0x123</text>
+<path d="M150 118L204 118L258 118L312 118L312 86L366 86L366 118L420 118L474 118L474 86L528 86L528 118L582 118L636 118L690 118L690 86L744 86L798 86" class="ln" style="stroke:var(--good);stroke-width:2.4;fill:none"/>
+<text x="177" y="134" class="t t-xs t-b t-mono" text-anchor="middle">0</text>
+<text x="231" y="134" class="t t-xs t-b t-mono" text-anchor="middle">0</text>
+<text x="285" y="134" class="t t-xs t-b t-mono" text-anchor="middle">0</text>
+<text x="339" y="134" class="t t-xs t-b t-mono" text-anchor="middle">1</text>
+<text x="393" y="134" class="t t-xs t-b t-mono" text-anchor="middle">0</text>
+<text x="447" y="134" class="t t-xs t-b t-mono" text-anchor="middle">0</text>
+<text x="501" y="134" class="t t-xs t-b t-mono" text-anchor="middle">1</text>
+<text x="555" y="134" class="t t-xs t-b t-mono" text-anchor="middle">0</text>
+<text x="609" y="134" class="t t-xs t-b t-mono" text-anchor="middle">0</text>
+<text x="663" y="134" class="t t-xs t-b t-mono" text-anchor="middle">0</text>
+<text x="717" y="134" class="t t-xs t-b t-mono" text-anchor="middle">1</text>
+<text x="771" y="134" class="t t-xs t-b t-mono" text-anchor="middle">1</text>
+<text x="138" y="176" class="t t-s t-b" text-anchor="end">Nodo B</text>
+<text x="138" y="192" class="t t-xs t-mono t-m" text-anchor="end">0x12B</text>
+<path d="M150 198L204 198L258 198L312 198L312 166L366 166L366 198L420 198L474 198L474 166L528 166L528 198L582 198L582 166L636 166" class="ln" style="stroke:var(--accent);stroke-width:2.4;fill:none"/>
+<text x="177" y="214" class="t t-xs t-b t-mono" text-anchor="middle">0</text>
+<text x="231" y="214" class="t t-xs t-b t-mono" text-anchor="middle">0</text>
+<text x="285" y="214" class="t t-xs t-b t-mono" text-anchor="middle">0</text>
+<text x="339" y="214" class="t t-xs t-b t-mono" text-anchor="middle">1</text>
+<text x="393" y="214" class="t t-xs t-b t-mono" text-anchor="middle">0</text>
+<text x="447" y="214" class="t t-xs t-b t-mono" text-anchor="middle">0</text>
+<text x="501" y="214" class="t t-xs t-b t-mono" text-anchor="middle">1</text>
+<text x="555" y="214" class="t t-xs t-b t-mono" text-anchor="middle">0</text>
+<text x="609" y="214" class="t t-xs t-b t-mono" text-anchor="middle">1</text>
+<path d="M636 198L798 198" class="ln" style="stroke:var(--muted);stroke-width:1.4" stroke-dasharray="4 4"/>
+<text x="642" y="184" class="t t-xs t-b" text-anchor="start" style="fill:var(--warm)">pierde: manda 1, lee 0 → pasa a escuchar</text>
+<circle cx="609" cy="154" r="9" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:1.4"/>
+<text x="609" y="158" class="t t-xs t-b" text-anchor="middle" style="fill:var(--warm)">✕</text>
+<text x="138" y="256" class="t t-s t-b" text-anchor="end">Nodo C</text>
+<text x="138" y="272" class="t t-xs t-mono t-m" text-anchor="end">0x1F0</text>
+<path d="M150 278L204 278L258 278L312 278L312 246L366 246L420 246" class="ln" style="stroke:var(--warm);stroke-width:2.4;fill:none"/>
+<text x="177" y="294" class="t t-xs t-b t-mono" text-anchor="middle">0</text>
+<text x="231" y="294" class="t t-xs t-b t-mono" text-anchor="middle">0</text>
+<text x="285" y="294" class="t t-xs t-b t-mono" text-anchor="middle">0</text>
+<text x="339" y="294" class="t t-xs t-b t-mono" text-anchor="middle">1</text>
+<text x="393" y="294" class="t t-xs t-b t-mono" text-anchor="middle">1</text>
+<path d="M420 278L798 278" class="ln" style="stroke:var(--muted);stroke-width:1.4" stroke-dasharray="4 4"/>
+<text x="426" y="264" class="t t-xs t-b" text-anchor="start" style="fill:var(--warm)">pierde: manda 1, lee 0 → pasa a escuchar</text>
+<circle cx="393" cy="234" r="9" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:1.4"/>
+<text x="393" y="238" class="t t-xs t-b" text-anchor="middle" style="fill:var(--warm)">✕</text>
+<text x="138" y="352" class="t t-s t-b" text-anchor="end">Bus</text>
+<text x="138" y="368" class="t t-xs t-m" text-anchor="end">(Y lógica)</text>
+<path d="M150 374L204 374L258 374L312 374L312 342L366 342L366 374L420 374L474 374L474 342L528 342L528 374L582 374L636 374L690 374L690 342L744 342L798 342" class="ln" style="stroke:var(--ink);stroke-width:2.8;fill:none"/>
+<text x="177" y="392" class="t t-xs t-b t-mono" text-anchor="middle">0</text>
+<text x="231" y="392" class="t t-xs t-b t-mono" text-anchor="middle">0</text>
+<text x="285" y="392" class="t t-xs t-b t-mono" text-anchor="middle">0</text>
+<text x="339" y="392" class="t t-xs t-b t-mono" text-anchor="middle">1</text>
+<text x="393" y="392" class="t t-xs t-b t-mono" text-anchor="middle">0</text>
+<text x="447" y="392" class="t t-xs t-b t-mono" text-anchor="middle">0</text>
+<text x="501" y="392" class="t t-xs t-b t-mono" text-anchor="middle">1</text>
+<text x="555" y="392" class="t t-xs t-b t-mono" text-anchor="middle">0</text>
+<text x="609" y="392" class="t t-xs t-b t-mono" text-anchor="middle">0</text>
+<text x="663" y="392" class="t t-xs t-b t-mono" text-anchor="middle">0</text>
+<text x="717" y="392" class="t t-xs t-b t-mono" text-anchor="middle">1</text>
+<text x="771" y="392" class="t t-xs t-b t-mono" text-anchor="middle">1</text>
+<text x="812" y="356" class="t t-xs t-b" text-anchor="start" style="fill:var(--good)">sigue la trama de A</text>
+<text x="812" y="370" class="t t-xs t-m" text-anchor="start">(sin perder un bit)</text>
+<path d="M150 66L150 378" class="ln" style="stroke:var(--line);stroke-width:1" stroke-dasharray="4 4"/>
+<path d="M204 66L204 378" class="ln" style="stroke:var(--line);stroke-width:1" stroke-dasharray="4 4"/>
+<path d="M258 66L258 378" class="ln" style="stroke:var(--line);stroke-width:1" stroke-dasharray="4 4"/>
+<path d="M312 66L312 378" class="ln" style="stroke:var(--line);stroke-width:1" stroke-dasharray="4 4"/>
+<path d="M366 66L366 378" class="ln" style="stroke:var(--line);stroke-width:1" stroke-dasharray="4 4"/>
+<path d="M420 66L420 378" class="ln" style="stroke:var(--line);stroke-width:1" stroke-dasharray="4 4"/>
+<path d="M474 66L474 378" class="ln" style="stroke:var(--line);stroke-width:1" stroke-dasharray="4 4"/>
+<path d="M528 66L528 378" class="ln" style="stroke:var(--line);stroke-width:1" stroke-dasharray="4 4"/>
+<path d="M582 66L582 378" class="ln" style="stroke:var(--line);stroke-width:1" stroke-dasharray="4 4"/>
+<path d="M636 66L636 378" class="ln" style="stroke:var(--line);stroke-width:1" stroke-dasharray="4 4"/>
+<path d="M690 66L690 378" class="ln" style="stroke:var(--line);stroke-width:1" stroke-dasharray="4 4"/>
+<path d="M744 66L744 378" class="ln" style="stroke:var(--line);stroke-width:1" stroke-dasharray="4 4"/>
+<path d="M798 66L798 378" class="ln" style="stroke:var(--line);stroke-width:1" stroke-dasharray="4 4"/>
+<text x="138" y="449" class="t t-xs t-b" text-anchor="end">Trama de datos:</text>
+<rect x="150" y="428" width="35" height="30" rx="4" class="caja" style="fill:var(--card);stroke:var(--muted)"/>
+<text x="167.5" y="447" class="t t-xs t-b" text-anchor="middle">SOF</text>
+<rect x="188" y="428" width="157" height="30" rx="4" class="caja" style="fill:var(--accent-soft);stroke:var(--accent)"/>
+<text x="266.5" y="447" class="t t-xs t-b" text-anchor="middle">Identificador (11 bits)</text>
+<rect x="348" y="428" width="35" height="30" rx="4" class="caja" style="fill:var(--card);stroke:var(--muted)"/>
+<text x="365.5" y="447" class="t t-xs t-b" text-anchor="middle">RTR</text>
+<rect x="386" y="428" width="35" height="30" rx="4" class="caja" style="fill:var(--card);stroke:var(--muted)"/>
+<text x="403.5" y="447" class="t t-xs t-b" text-anchor="middle">IDE</text>
+<rect x="424" y="428" width="27" height="30" rx="4" class="caja" style="fill:var(--card);stroke:var(--muted)"/>
+<text x="437.5" y="447" class="t t-xs t-b" text-anchor="middle">r0</text>
+<rect x="454" y="428" width="43" height="30" rx="4" class="caja" style="fill:var(--card);stroke:var(--muted)"/>
+<text x="475.5" y="447" class="t t-xs t-b" text-anchor="middle">DLC</text>
+<rect x="500" y="428" width="157" height="30" rx="4" class="caja" style="fill:var(--good-soft);stroke:var(--good)"/>
+<text x="578.5" y="447" class="t t-xs t-b" text-anchor="middle">Datos (0 a 8 bytes)</text>
+<rect x="660" y="428" width="77" height="30" rx="4" class="caja" style="fill:var(--warm-soft);stroke:var(--warm)"/>
+<text x="698.5" y="447" class="t t-xs t-b" text-anchor="middle">CRC (16)</text>
+<rect x="740" y="428" width="57" height="30" rx="4" class="caja" style="fill:var(--warm-soft);stroke:var(--warm)"/>
+<text x="768.5" y="447" class="t t-xs t-b" text-anchor="middle">ACK (2)</text>
+<rect x="800" y="428" width="63" height="30" rx="4" class="caja" style="fill:var(--card);stroke:var(--muted)"/>
+<text x="831.5" y="447" class="t t-xs t-b" text-anchor="middle">EOF (7)</text>
+<text x="150" y="478" class="t t-xs t-m" text-anchor="start">44 bits de estructura + 8 por cada byte de dato, sin contar los 3 bits de espacio entre tramas ni el relleno.</text>
+<text x="150" y="494" class="t t-xs t-m" text-anchor="start">Con 8 bytes: 108 bits, que a 500 kbit/s (2 µs por bit) son 216 µs.</text>
+</svg></div><figcaption><b>El arbitraje de CAN.</b> Tres nodos, A (0x123), B (0x12B) y C (0x1F0), empiezan a transmitir a la vez. El bus es la Y lógica de todos. C pone un 1 en el bit ID7 y lee un 0: pierde. B pone un 1 en ID3 y lee un 0: pierde. A llega al final y su trama sigue intacta. Debajo, los campos de una trama de datos estándar.</figcaption></figure><div class="prose"><p>La trama de datos estándar (<i>CAN 2.0A</i>) tiene: el bit de inicio (SOF, <i>start of frame</i>, 1 bit dominante), el identificador de 11 bits, el bit <b>RTR</b> (<i>remote transmission request</i>, solicitud de transmisión remota), dos bits de control (IDE, <i>identifier extension</i>, y r0, reservado), el <b>DLC</b> (<i>data length code</i>, 4 bits: cuántos bytes siguen, de 0 a 8), los datos, un <b>CRC</b> (<i>cyclic redundancy check</i>, verificación de redundancia cíclica) de 15 bits seguido de un delimitador, el <b>ACK</b> (dos bits: la casilla donde el receptor que recibió bien baja el bus, y su delimitador) y 7 bits recesivos de fin (EOF, <i>end of frame</i>); entre tramas van 3 bits más de espacio. Son <span class="math">44 + 8n</span> bits para <span class="math">n</span> bytes de dato, sin contar esos 3 de espacio ni el relleno: con 8 bytes, 108 bits, que a 500 kbit/s (un bit dura 2 µs) son 216 µs.</p><p><b>El relleno de bits</b> (<i>bit stuffing</i>). CAN no manda un reloj y los nodos se resincronizan con los flancos de la señal. Para que haya flancos incluso con datos como 0x00, el emisor <b>inserta un bit de valor contrario tras cinco bits iguales seguidos</b> (desde el inicio hasta el CRC), y el receptor lo quita. Eso hace la trama de longitud variable: en el peor caso, una trama de 8 bytes llega a 135 bits con el espacio entre tramas incluido. El laboratorio dibuja los bits de relleno en naranja.</p><p>Otras propiedades: cada nodo cuenta sus errores y se desconecta solo si falla demasiado, y la velocidad máxima clásica es de <b>1 Mbit/s</b> con unos 40 m de cable (a menor velocidad, mayor largo: 125 kbit/s sirven para cientos de metros), porque el bit debe tener tiempo de viajar al nodo más lejano y volver antes de que se lea. <b>CAN FD</b> (<i>Flexible Data-rate</i>, Bosch, 2012) sube a 64 bytes por trama y cambia a velocidad mayor durante los datos. El ESP32 incluye un controlador <b>TWAI</b> compatible con CAN 2.0 (no con FD), pero necesita un <b>transceptor</b> externo (<i>transceiver</i>) que convierta sus pines de 3,3 V en los niveles diferenciales del bus: no se puede conectar CAN a un par trenzado directamente a un pin.</p></div><div class="lab" id="07-lab-2"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Arbitraje de CAN: dos o tres nodos transmiten a la vez y mira cómo gana el identificador más bajo</h3></div><p class="hint">Los nodos A, B y C empiezan juntos con los identificadores que escribas (en hexadecimal, hasta 7FF). El bus vale la Y lógica de lo que envían. Avanza el arbitraje bit a bit con el control o con Iniciar. Pruebas guiadas: (1) con los valores iniciales, mira en qué bit pierde cada nodo y por qué; (2) pon A en 0x000 y B en 0x001: gana A, pero fíjate en los bits de relleno que inserta tras cinco ceros; (3) apaga A: ¿gana B o C?; (4) escribe el mismo identificador en dos nodos y mira que ninguno pierde (en un bus real, es un error de diseño); (5) cambia los bytes de datos y la velocidad, y mira cómo cambia lo que dura la trama.</p><style>
+[id="07-lab-2"] .e72-fig{margin:0;display:grid;gap:4px}
+[id="07-lab-2"] .e72-fig figcaption{font:600 .78rem var(--f-display);color:var(--muted)}
+[id="07-lab-2"] .e72-fig canvas{width:100%;max-width:720px;height:auto;display:block;border-radius:8px;border:1px solid var(--line);background:var(--paper)}
+[id="07-lab-2"] .e72-nodo{display:grid;grid-template-columns:auto 1fr;gap:4px 8px;align-items:center;font:600 .82rem var(--f-display);color:var(--muted)}
+[id="07-lab-2"] .e72-nodo input[type=text]{font:600 .95rem var(--f-mono);width:5.5ch;padding:4px 6px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink)}
+[id="07-lab-2"] .e72-nodo input[type=text][aria-invalid=true]{border-color:var(--warm)}
+[id="07-lab-2"] .e72-nodo label{display:flex;align-items:center;gap:6px}
+</style>
+<div class="opciones">
+  <div class="e72-nodo"><label><input type="checkbox" id="e72-ea" checked> Nodo A</label><span>identificador 0x<input type="text" id="e72-ia" value="123" maxlength="3" inputmode="text" aria-label="Identificador del nodo A en hexadecimal, hasta 7FF"></span></div>
+  <div class="e72-nodo"><label><input type="checkbox" id="e72-eb" checked> Nodo B</label><span>identificador 0x<input type="text" id="e72-ib" value="12B" maxlength="3" inputmode="text" aria-label="Identificador del nodo B en hexadecimal, hasta 7FF"></span></div>
+  <div class="e72-nodo"><label><input type="checkbox" id="e72-ec" checked> Nodo C</label><span>identificador 0x<input type="text" id="e72-ic" value="1F0" maxlength="3" inputmode="text" aria-label="Identificador del nodo C en hexadecimal, hasta 7FF"></span></div>
+</div>
+<div class="ctls">
+  <label class="ctl">Bytes de datos de la trama ganadora <output id="e72-n-o">2</output><input id="e72-n" type="range" min="0" max="8" step="1" value="2" aria-label="Número de bytes de datos, de 0 a 8"></label>
+  <label class="ctl">Bit del arbitraje que se muestra <output id="e72-s-o">12</output><input id="e72-s" type="range" min="0" max="12" step="1" value="12" aria-label="Cuántos bits del arbitraje se han transmitido"></label>
+</div>
+<div class="opciones">
+  <label>Velocidad del bus
+    <select id="e72-v" aria-label="Velocidad del bus CAN"><option value="125000">125 kbit/s</option><option value="500000" selected>500 kbit/s (típico en autos)</option><option value="1000000">1 Mbit/s (máximo clásico)</option></select></label>
+</div>
+<div class="btns">
+  <button type="button" id="e72-play" class="primary" aria-pressed="false">Iniciar</button>
+  <button type="button" id="e72-reset">Reiniciar</button>
+</div>
+<figure class="e72-fig"><canvas id="e72-c" width="720" height="360" role="img" aria-label="Arbitraje en CAN: una fila por nodo con los bits que envía hasta que pierde, una fila del bus que es la Y lógica de todos, y debajo los campos de la trama del nodo ganador."></canvas></figure>
+<div class="readout texto" id="e72-out" aria-live="polite"><span>Cargando…</span></div></div></section>
+<section><h2>Leer una hoja de datos y un diagrama de tiempos</h2><div class="prose"><p>Una hoja de datos (<i>datasheet</i>) tiene decenas de páginas, y un programador necesita solo cuatro cosas de ella. Se ve con el BMP180 (28 páginas):</p><ol class="steps"><li><span><b>Alimentación y niveles</b>: el BMP180 se alimenta de 1,8 a 3,6 V. Los 3,3 V del ESP32 caben; 5 V lo quemarían. Es la primera tabla que se mira.</span></li><li><span><b>Interfaz y dirección</b>: I2C hasta 3,4 MHz, dirección de 7 bits <b>0x77</b> (escritura 0xEE, lectura 0xEF), fija.</span></li><li><span><b>El mapa de registros</b>: aquí está casi todo el protocolo. El registro de identidad <b>0xD0</b> contiene siempre 0x55 («si lo lees y es otro valor, la comunicación no funciona»); el de control <b>0xF4</b> recibe la orden (escribir 0x2E arranca una medición de temperatura); los de resultado, <b>0xF6 y 0xF7</b>, guardan la lectura cruda de 16 bits; y los <b>calibración</b>, de <b>0xAA a 0xBF</b> (11 coeficientes de 16 bits grabados en fábrica), sirven para convertir la lectura cruda en °C y Pa con las fórmulas de la hoja.</span></li><li><span><b>Los tiempos</b>: después de escribir 0x2E hay que esperar a que termine la conversión antes de leer el resultado. La hoja da 4,5 ms para la temperatura, y para la presión 4,5; 7,5; 13,5 o 25,5 ms según la sobremuestra (<i>oversampling</i>, <i>oss</i> de 0 a 3): más sobremuestras, menos ruido y más espera.</span></li></ol><p>Con eso, el programa del sensor es una secuencia: <code>escribir(0xF4, 0x2E)</code>, esperar 4,5 ms, <code>leer(0xF6, 2 bytes)</code>, aplicar la calibración. La biblioteca de Adafruit hace justo esto.</p><p>Un <b>diagrama de tiempos</b> (<i>timing diagram</i>) es una gráfica de varias señales contra el tiempo, con <b>flechas rotuladas</b> que acotan intervalos, y una tabla al lado con el valor mínimo o máximo de cada uno. La regla para leerlo: cada nombre con forma <span class="math">t_{SU}</span> (de <i>set-up</i>, preparación: la señal debe estar estable <b>antes</b> del flanco), <span class="math">t_{HD}</span> (<i>hold</i>, retención: debe seguir estable <b>después</b>) o <span class="math">t_{LOW}</span> y <span class="math">t_{HIGH}</span> (cuánto dura el reloj en bajo y en alto) es una promesa que el diseñador debe cumplir. Si el dato cambia menos de <span class="math">t_{SU;DAT}</span> antes de que suba SCL, el chip puede leer el bit anterior: una lectura intermitente que nadie reproduce.</p></div><figure class="fig fig-comparacion" id="07-diagrama-6"><div class="lienzo"><svg viewBox="0 0 1000 470" style="min-width:960px" role="img" aria-label="Cómo leer un diagrama de tiempos de I2C en modo estándar. Arriba, SCL y SDA con la condición de inicio, dos pulsos de reloj y la condición de parada, con las marcas de los parámetros: tiempo de retención del inicio, tiempo en bajo y en alto del reloj, tiempo de preparación y de retención del dato, tiempo de preparación de la parada y tiempo libre del bus. Abajo, una tabla con los valores mínimos de la especificación de I2C para el modo estándar, el rápido y el rápido plus." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="f07d6-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="f07d6-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="f07d6-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="f07d6-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="f07d6-i" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker></defs>
+<text x="500" y="24" class="t t-xs t-b t-m" text-anchor="middle">LEER UN DIAGRAMA DE TIEMPOS: I2C (NO ESTÁ A ESCALA)</text>
+<text x="40" y="96" class="t t-s t-b" text-anchor="start" style="fill:var(--warm)">SCL</text>
+<text x="40" y="186" class="t t-s t-b" text-anchor="start" style="fill:var(--accent)">SDA</text>
+<path d="M80 70L230 70L230 110L330 110L330 70L430 70L430 110L530 110L530 70L630 70L630 110L730 110L730 70L950 70" class="ln" style="stroke:var(--warm);stroke-width:2.2;fill:none"/>
+<path d="M80 160L200 160L200 200L450 200L450 160L650 160L650 200L800 200L800 160L940 160L940 200L960 200" class="ln" style="stroke:var(--accent);stroke-width:2.2;fill:none"/>
+<path d="M200 55L200 215" class="ln" style="stroke:var(--line);stroke-width:1" stroke-dasharray="4 4"/>
+<path d="M230 55L230 215" class="ln" style="stroke:var(--line);stroke-width:1" stroke-dasharray="4 4"/>
+<path d="M450 55L450 215" class="ln" style="stroke:var(--line);stroke-width:1" stroke-dasharray="4 4"/>
+<path d="M530 55L530 215" class="ln" style="stroke:var(--line);stroke-width:1" stroke-dasharray="4 4"/>
+<path d="M730 55L730 215" class="ln" style="stroke:var(--line);stroke-width:1" stroke-dasharray="4 4"/>
+<path d="M800 55L800 215" class="ln" style="stroke:var(--line);stroke-width:1" stroke-dasharray="4 4"/>
+<path d="M940 55L940 215" class="ln" style="stroke:var(--line);stroke-width:1" stroke-dasharray="4 4"/>
+<path d="M200 124L230 124" class="ln" style="stroke:var(--ink);stroke-width:1.2" marker-end="url(#f07d6-i)"/>
+<path d="M230 124L200 124" class="ln" style="stroke:var(--ink);stroke-width:1.2" marker-end="url(#f07d6-i)"/>
+<text x="215" y="120" class="t t-xs t-b" text-anchor="middle">tHD;STA</text>
+<path d="M230 134L330 134" class="ln" style="stroke:var(--ink);stroke-width:1.2" marker-end="url(#f07d6-i)"/>
+<path d="M330 134L230 134" class="ln" style="stroke:var(--ink);stroke-width:1.2" marker-end="url(#f07d6-i)"/>
+<text x="280" y="130" class="t t-xs t-b" text-anchor="middle">tLOW</text>
+<path d="M330 56L430 56" class="ln" style="stroke:var(--ink);stroke-width:1.2" marker-end="url(#f07d6-i)"/>
+<path d="M430 56L330 56" class="ln" style="stroke:var(--ink);stroke-width:1.2" marker-end="url(#f07d6-i)"/>
+<text x="380" y="52" class="t t-xs t-b" text-anchor="middle">tHIGH</text>
+<path d="M450 144L530 144" class="ln" style="stroke:var(--ink);stroke-width:1.2" marker-end="url(#f07d6-i)"/>
+<path d="M530 144L450 144" class="ln" style="stroke:var(--ink);stroke-width:1.2" marker-end="url(#f07d6-i)"/>
+<text x="490" y="140" class="t t-xs t-b" text-anchor="middle">tSU;DAT</text>
+<path d="M430 214L450 214" class="ln" style="stroke:var(--ink);stroke-width:1.2" marker-end="url(#f07d6-i)"/>
+<path d="M450 214L430 214" class="ln" style="stroke:var(--ink);stroke-width:1.2" marker-end="url(#f07d6-i)"/>
+<text x="440" y="230" class="t t-xs t-b" text-anchor="middle">tHD;DAT</text>
+<path d="M730 148L800 148" class="ln" style="stroke:var(--ink);stroke-width:1.2" marker-end="url(#f07d6-i)"/>
+<path d="M800 148L730 148" class="ln" style="stroke:var(--ink);stroke-width:1.2" marker-end="url(#f07d6-i)"/>
+<text x="765" y="144" class="t t-xs t-b" text-anchor="middle">tSU;STO</text>
+<path d="M800 214L940 214" class="ln" style="stroke:var(--ink);stroke-width:1.2" marker-end="url(#f07d6-i)"/>
+<path d="M940 214L800 214" class="ln" style="stroke:var(--ink);stroke-width:1.2" marker-end="url(#f07d6-i)"/>
+<text x="870" y="230" class="t t-xs t-b" text-anchor="middle">tBUF</text>
+<text x="215" y="148" class="t t-xs t-m" text-anchor="end">INICIO</text>
+<text x="870" y="148" class="t t-xs t-m" text-anchor="middle">PARADA</text>
+<rect x="30" y="238" width="940" height="184" rx="8" class="caja" style="fill:card;stroke:var(--line)"/>
+<text x="40" y="258" class="t t-xs t-b" text-anchor="start">Parámetro (mínimo, salvo fSCL y tr)</text>
+<text x="390" y="258" class="t t-xs t-b" text-anchor="middle">Estándar</text>
+<text x="530" y="258" class="t t-xs t-b" text-anchor="middle">Rápido</text>
+<text x="670" y="258" class="t t-xs t-b" text-anchor="middle">Rápido plus</text>
+<path d="M40 266L960 266" class="ln" style="stroke:var(--line);stroke-width:1"/>
+<text x="40" y="282" class="t t-xs" text-anchor="start">fSCL: frecuencia del reloj (máx.)</text>
+<text x="390" y="282" class="t t-xs t-b t-mono" text-anchor="middle">100 kHz</text>
+<text x="530" y="282" class="t t-xs t-b t-mono" text-anchor="middle">400 kHz</text>
+<text x="670" y="282" class="t t-xs t-b t-mono" text-anchor="middle">1.000 kHz</text>
+<path d="M40 292L960 292" class="ln" style="stroke:var(--line);stroke-width:1"/>
+<text x="40" y="308" class="t t-xs" text-anchor="start">tLOW: SCL en bajo</text>
+<text x="390" y="308" class="t t-xs t-b t-mono" text-anchor="middle">4,7 µs</text>
+<text x="530" y="308" class="t t-xs t-b t-mono" text-anchor="middle">1,3 µs</text>
+<text x="670" y="308" class="t t-xs t-b t-mono" text-anchor="middle">0,5 µs</text>
+<path d="M40 318L960 318" class="ln" style="stroke:var(--line);stroke-width:1"/>
+<text x="40" y="334" class="t t-xs" text-anchor="start">tHIGH: SCL en alto</text>
+<text x="390" y="334" class="t t-xs t-b t-mono" text-anchor="middle">4,0 µs</text>
+<text x="530" y="334" class="t t-xs t-b t-mono" text-anchor="middle">0,6 µs</text>
+<text x="670" y="334" class="t t-xs t-b t-mono" text-anchor="middle">0,26 µs</text>
+<path d="M40 344L960 344" class="ln" style="stroke:var(--line);stroke-width:1"/>
+<text x="40" y="360" class="t t-xs" text-anchor="start">tHD;STA: retención del inicio</text>
+<text x="390" y="360" class="t t-xs t-b t-mono" text-anchor="middle">4,0 µs</text>
+<text x="530" y="360" class="t t-xs t-b t-mono" text-anchor="middle">0,6 µs</text>
+<text x="670" y="360" class="t t-xs t-b t-mono" text-anchor="middle">0,26 µs</text>
+<path d="M40 370L960 370" class="ln" style="stroke:var(--line);stroke-width:1"/>
+<text x="40" y="386" class="t t-xs" text-anchor="start">tSU;DAT: dato estable antes de subir SCL</text>
+<text x="390" y="386" class="t t-xs t-b t-mono" text-anchor="middle">250 ns</text>
+<text x="530" y="386" class="t t-xs t-b t-mono" text-anchor="middle">100 ns</text>
+<text x="670" y="386" class="t t-xs t-b t-mono" text-anchor="middle">50 ns</text>
+<path d="M40 396L960 396" class="ln" style="stroke:var(--line);stroke-width:1"/>
+<text x="40" y="412" class="t t-xs" text-anchor="start">tr: subida de SDA y SCL (máx.)</text>
+<text x="390" y="412" class="t t-xs t-b t-mono" text-anchor="middle">1.000 ns</text>
+<text x="530" y="412" class="t t-xs t-b t-mono" text-anchor="middle">300 ns</text>
+<text x="670" y="412" class="t t-xs t-b t-mono" text-anchor="middle">120 ns</text>
+<text x="40" y="456" class="t t-xs t-m" text-anchor="start">Valores de la especificación UM10204 de NXP (tabla 10). Una frecuencia que no deje esos mínimos, o una resistencia de pull-up muy grande que alargue tr, rompe el bus.</text>
+</svg></div><figcaption><b>Un diagrama de tiempos de I2C y su tabla.</b> Arriba, SCL y SDA en un inicio, dos pulsos y una parada, con los parámetros: <span class="math">t_{HD;STA}</span> (cuánto debe mantenerse SCL en alto tras bajar SDA), <span class="math">t_{LOW}</span> y <span class="math">t_{HIGH}</span> (duración del reloj), <span class="math">t_{SU;DAT}</span> y <span class="math">t_{HD;DAT}</span> (el dato estable antes y después del flanco), <span class="math">t_{SU;STO}</span> (preparación de la parada) y <span class="math">t_{BUF}</span> (tiempo libre entre una parada y el siguiente inicio). Abajo, los mínimos de la especificación para tres velocidades. El dibujo no está a escala.</figcaption></figure></section>
+<section><h2>El monitor de plantas suma un sensor de temperatura y una pantalla OLED por I2C, y una tarjeta microSD por SPI</h2><div class="prose"><p>El monitor ya usa los pines de los capítulos anteriores (LED en el 2, botón en el 14, humedad en el 34, luz en el 35, relé en el 25). Este capítulo ocupa los que faltaban:</p><div class="tbl"><table><thead><tr><th>Chip</th><th>Bus</th><th>Pines del ESP32</th><th>Dirección o línea</th></tr></thead><tbody><tr><td>BMP180 (temperatura y presión)</td><td>I2C</td><td>SDA 21, SCL 22</td><td>0x77</td></tr><tr><td>Pantalla OLED SSD1306 de 128 × 64</td><td>I2C</td><td>SDA 21, SCL 22</td><td>0x3C</td></tr><tr><td>microSD</td><td>SPI (VSPI)</td><td>SCK 18, MISO 19, MOSI 23</td><td>CS 5</td></tr><tr><td>Consola</td><td>UART0</td><td>TX 1, RX 3</td><td>115200 baudios, 8N1</td></tr></tbody></table></div><p>Dos chips comparten los mismos dos pines de I2C, y la dirección es lo que los distingue. Una vez que están conectados, el <i>sketch</i> del monitor suma tres funciones: leer la temperatura (que irá en el <b>JSON</b>, texto con pares nombre-valor, de <b>MQTT</b>, el protocolo de mensajes del <a href="08-protocolos-de-iot.html">capítulo 8</a>), mostrar la humedad y la temperatura en la pantalla, y <b>guardar una línea en <code>/lecturas.csv</code></b> de la tarjeta por cada lectura. Este es el fragmento de la tarjeta; se agrega a lo que ya tiene el monitor:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">#include &lt;SD.h&gt;</span>
+<span class="ln"></span>
+<span class="ln">bool sdListo = false;</span>
+<span class="ln"></span>
+<span class="ln">void iniciarSD() {</span>
+<span class="ln">  sdListo = SD.begin(5);              // CS = GPIO 5; SCK 18, MISO 19 y MOSI 23 son los del SPI por omisión</span>
+<span class="ln">  if (!sdListo) Serial.println("microSD no responde");</span>
+<span class="ln">}</span>
+<span class="ln"></span>
+<span class="ln">void registrar(float humedad, float temp, int luz) {</span>
+<span class="ln">  if (!sdListo) return;</span>
+<span class="ln">  File f = SD.open("/lecturas.csv", FILE_APPEND);</span>
+<span class="ln">  if (!f) return;</span>
+<span class="ln">  f.printf("%lu,%.0f,%.1f,%d\n", millis() / 1000, humedad, temp, luz);   // segundos, humedad %, °C, luz %</span>
+<span class="ln">  f.close();</span>
+<span class="ln">}</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div></div><div class="practica"><div class="practica-title"><span class="tag">En el navegador</span><h3>Conecta el BMP180 y la pantalla OLED por I2C en Wokwi, escanea el bus y mira las tramas en un analizador lógico</h3></div><p>Necesitas un navegador y PulseView, el programa libre que decodifica las capturas. Todo corre en Wokwi sin cuenta; si quieres conservar el proyecto, guarda una copia en <code>embebidos/cap07/</code> (los archivos <code>sketch.ino</code> y <code>diagram.json</code>).</p><ol class="steps"><li><span>Instala PulseView (en macOS no hay paquete de Homebrew: descarga el instalador de <a href="https://sigrok.org/wiki/Downloads" target="_blank" rel="noopener">sigrok.org</a>):</span></li></ol><div class="cmds"><div class="cmd-tabs" role="tablist" aria-label="Sistema operativo"><button type="button" role="tab" data-so="win">Windows</button><button type="button" role="tab" data-so="linux">Linux</button></div><div class="cmd-panel" role="tabpanel" data-so="win"><div class="cmd-l"><code>winget install Sigrok.PulseView</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="linux"><div class="cmd-l"><code>sudo apt install pulseview</code><button type="button" class="copiar">Copiar</button></div></div></div><ol class="steps" start="2" style="counter-reset:st 1"><li><span>Abre <code>https://wokwi.com/projects/new/esp32</code>. En la pestaña <code>diagram.json</code>, reemplaza todo por este, que es el montaje del curso con el BMP180, la pantalla y un analizador lógico (<code>logic1</code>) conectado a SDA, SCL y GND:</span></li></ol><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">{</span>
+<span class="ln">  "version": 1,</span>
+<span class="ln">  "author": "Curso Sistemas embebidos e IoT",</span>
+<span class="ln">  "editor": "wokwi",</span>
+<span class="ln">  "parts": [</span>
+<span class="ln">    { "type": "board-esp32-devkit-c-v4", "id": "esp", "top": 0, "left": 0, "attrs": {} },</span>
+<span class="ln">    { "type": "board-bmp180", "id": "bmp", "top": 60, "left": -200, "attrs": {} },</span>
+<span class="ln">    { "type": "board-ssd1306", "id": "oled", "top": 150, "left": -220, "attrs": { "i2cAddress": "0x3c" } },</span>
+<span class="ln">    { "type": "wokwi-logic-analyzer", "id": "logic1", "top": -140, "left": 160, "attrs": { "channelNames": "SDA,SCL,GPIO2,TX,SCK,MOSI,CS,BTN" } }</span>
+<span class="ln">  ],</span>
+<span class="ln">  "connections": [</span>
+<span class="ln">    [ "esp:TX", "$serialMonitor:RX", "", [] ],</span>
+<span class="ln">    [ "esp:RX", "$serialMonitor:TX", "", [] ],</span>
+<span class="ln">    [ "bmp:VCC", "esp:3V3", "red", [] ],</span>
+<span class="ln">    [ "bmp:GND", "esp:GND.1", "black", [] ],</span>
+<span class="ln">    [ "bmp:SDA", "esp:21", "green", [] ],</span>
+<span class="ln">    [ "bmp:SCL", "esp:22", "blue", [] ],</span>
+<span class="ln">    [ "oled:VCC", "esp:3V3", "red", [] ],</span>
+<span class="ln">    [ "oled:GND", "esp:GND.1", "black", [] ],</span>
+<span class="ln">    [ "oled:SDA", "esp:21", "green", [] ],</span>
+<span class="ln">    [ "oled:SCL", "esp:22", "blue", [] ],</span>
+<span class="ln">    [ "logic1:D0", "esp:21", "green", [] ],</span>
+<span class="ln">    [ "logic1:D1", "esp:22", "blue", [] ],</span>
+<span class="ln">    [ "logic1:GND", "esp:GND.1", "black", [] ]</span>
+<span class="ln">  ],</span>
+<span class="ln">  "dependencies": {}</span>
+<span class="ln">}</span></code></pre><button type="button" class="ver-todo" aria-expanded="false">Ver las 27 líneas</button><button type="button" class="copiar copiar-todo">Copiar</button></div><ol class="steps" start="3" style="counter-reset:st 2"><li><span>En el archivo <code>libraries.txt</code> del proyecto (si no aparece, créalo con el botón de archivo nuevo) escribe una biblioteca por línea:</span></li></ol><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">Adafruit BMP085 Library</span>
+<span class="ln">Adafruit SSD1306</span>
+<span class="ln">Adafruit GFX Library</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><ol class="steps" start="4" style="counter-reset:st 3"><li><span>Pega este <i>sketch</i> en <code>sketch.ino</code>. Escanea las 126 direcciones posibles, lee el registro de identidad del BMP180 «a mano» y luego usa la biblioteca y la pantalla:</span></li></ol><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">#include &lt;Wire.h&gt;</span>
+<span class="ln">#include &lt;Adafruit_BMP085.h&gt;      // sirve para el BMP180</span>
+<span class="ln">#include &lt;Adafruit_GFX.h&gt;</span>
+<span class="ln">#include &lt;Adafruit_SSD1306.h&gt;</span>
+<span class="ln"></span>
+<span class="ln">Adafruit_BMP085 bmp;</span>
+<span class="ln">const uint32_t FREC = 100000UL;                 // reloj del bus: 100 kHz, modo estándar</span>
+<span class="ln">Adafruit_SSD1306 oled(128, 64, &amp;Wire, -1, FREC, FREC);   // reloj durante y después de cada transferencia</span>
+<span class="ln"></span>
+<span class="ln">void escanear() {</span>
+<span class="ln">  Serial.println("Escaneando el bus I2C...");</span>
+<span class="ln">  int n = 0;</span>
+<span class="ln">  for (uint8_t dir = 1; dir &lt; 127; dir++) {</span>
+<span class="ln">    Wire.beginTransmission(dir);</span>
+<span class="ln">    if (Wire.endTransmission() == 0) {          // 0 = alguien contestó con ACK</span>
+<span class="ln">      Serial.printf("  responde 0x%02X\n", dir);</span>
+<span class="ln">      n++;</span>
+<span class="ln">    }</span>
+<span class="ln">  }</span>
+<span class="ln">  Serial.printf("%d dispositivos\n", n);</span>
+<span class="ln">}</span>
+<span class="ln"></span>
+<span class="ln">uint8_t leerRegistro(uint8_t dir, uint8_t reg) {</span>
+<span class="ln">  Wire.beginTransmission(dir);</span>
+<span class="ln">  Wire.write(reg);</span>
+<span class="ln">  Wire.endTransmission(false);                  // inicio repetido, sin parada</span>
+<span class="ln">  Wire.requestFrom(dir, (uint8_t)1);</span>
+<span class="ln">  return Wire.read();</span>
+<span class="ln">}</span>
+<span class="ln"></span>
+<span class="ln">void setup() {</span>
+<span class="ln">  Serial.begin(115200);</span>
+<span class="ln">  Wire.begin(21, 22);                           // SDA, SCL</span>
+<span class="ln">  Wire.setClock(FREC);</span>
+<span class="ln">  escanear();</span>
+<span class="ln">  Serial.printf("Identidad del BMP180 (registro 0xD0): 0x%02X\n", leerRegistro(0x77, 0xD0));</span>
+<span class="ln">  if (!bmp.begin()) { Serial.println("BMP180 no responde"); while (true) delay(1000); }</span>
+<span class="ln">  if (!oled.begin(SSD1306_SWITCHCAPVCC, 0x3C)) { Serial.println("OLED no responde"); while (true) delay(1000); }</span>
+<span class="ln">}</span>
+<span class="ln"></span>
+<span class="ln">void loop() {</span>
+<span class="ln">  float t = bmp.readTemperature();</span>
+<span class="ln">  long p = bmp.readPressure();</span>
+<span class="ln">  oled.clearDisplay();</span>
+<span class="ln">  oled.setTextSize(1);</span>
+<span class="ln">  oled.setTextColor(SSD1306_WHITE);</span>
+<span class="ln">  oled.setCursor(0, 0);</span>
+<span class="ln">  oled.printf("T %.1f C\nP %ld Pa", t, p);</span>
+<span class="ln">  oled.display();</span>
+<span class="ln">  Serial.printf("T = %.1f C   P = %ld Pa\n", t, p);</span>
+<span class="ln">  delay(2000);</span>
+<span class="ln">}</span></code></pre><button type="button" class="ver-todo" aria-expanded="false">Ver las 52 líneas</button><button type="button" class="copiar copiar-todo">Copiar</button></div><ol class="steps" start="5" style="counter-reset:st 4"><li><span>Pulsa el botón verde de simulación. Mira la consola serie y haz clic en el BMP180 para cambiar la temperatura con el control deslizante. Detén la simulación: Wokwi descarga <code>wokwi-logic.vcd</code> (VCD es <i>Value Change Dump</i>, un formato de texto con los cambios de cada señal).</span></li><li><span>Abre PulseView, usa la flecha junto a «Open», elige «Import Value Change Dump data...» y, en las opciones, un factor de submuestreo (<i>downsampling factor</i>) de 50, como recomienda la guía del analizador de Wokwi. Agrega el decodificador <b>I2C</b> con SCL y SDA en los canales que correspondan (los nombres que pusiste en el diagrama).</span></li><li><span>Cambia <code>FREC</code> a <code>400000UL</code>, repite y compara el periodo de SCL.</span></li></ol><p><b>Qué observar:</b> la consola debe mostrar exactamente dos direcciones, <b>0x3C</b> (la pantalla) y <b>0x77</b> (el BMP180), y la identidad <b>0x55</b>. En PulseView, el escaneo son 126 tramas cortas de «inicio, dirección, NACK, parada» y solo dos con ACK; son las del 0x3C y el 0x77. La lectura de la identidad aparece como «escribir 0x77: 0xD0», un inicio repetido y «leer 0x77: 0x55». Mide el periodo de SCL con los cursores: unos 10 µs a 100 kHz y unos 2,5 µs a 400 kHz. Y mira cada refresco de la pantalla: un bloque largo de tramas hacia 0x3C, de la duración que calculó la sección de I2C. La pantalla sigue <code>FREC</code> porque se creó con él en los dos relojes de su constructor: por omisión, <code>Adafruit_SSD1306</code> sube el bus a 400 kHz al transferir y lo devuelve a 100 kHz.</p></div><div class="practica"><div class="practica-title"><span class="tag">En el navegador</span><h3>Mira la «A» de la UART y los bytes que el monitor escribe en la microSD por SPI</h3></div><p>Parte del proyecto anterior (guárdalo antes como <code>embebidos/cap07/</code>). Agrega la tarjeta y tres canales más del analizador, y una letra por la consola.</p><ol class="steps"><li><span>En <code>diagram.json</code>, agrega estas piezas dentro de <code>"parts"</code> y estas conexiones dentro de <code>"connections"</code> (los demás elementos quedan igual):</span></li></ol><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">{ "type": "wokwi-microsd-card", "id": "sd", "top": 260, "left": -180, "attrs": {} }</span>
+<span class="ln"></span>
+<span class="ln">[ "sd:VCC", "esp:3V3", "red", [] ],</span>
+<span class="ln">[ "sd:GND", "esp:GND.1", "black", [] ],</span>
+<span class="ln">[ "sd:CS", "esp:5", "cyan", [] ],</span>
+<span class="ln">[ "sd:SCK", "esp:18", "white", [] ],</span>
+<span class="ln">[ "sd:DO", "esp:19", "yellow", [] ],</span>
+<span class="ln">[ "sd:DI", "esp:23", "magenta", [] ],</span>
+<span class="ln">[ "logic1:D3", "esp:TX", "orange", [] ],</span>
+<span class="ln">[ "logic1:D4", "esp:18", "white", [] ],</span>
+<span class="ln">[ "logic1:D5", "esp:23", "magenta", [] ],</span>
+<span class="ln">[ "logic1:D6", "esp:5", "cyan", [] ]</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><ol class="steps" start="2" style="counter-reset:st 1"><li><span>En el <i>sketch</i>, agrega <code>#include &lt;SD.h&gt;</code> arriba, pega el fragmento <code>iniciarSD()</code> y <code>registrar()</code> de esta sección, llama a <code>iniciarSD()</code> al final de <code>setup()</code> y, dentro de <code>loop()</code>, antes del <code>delay</code>, agrega las dos líneas siguientes. <code>Serial.write('A')</code> manda un solo byte 0x41 sin formato:</span></li></ol><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">Serial.write('A');</span>
+<span class="ln">registrar(42, t, 61);</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><ol class="steps" start="3" style="counter-reset:st 2"><li><span>Simula unos segundos, detén y abre el VCD en PulseView. Agrega tres decodificadores: <b>UART</b> sobre el canal TX con 115200 baudios, 8 bits de datos, sin paridad y 1 bit de parada; <b>SPI</b> con CLK = SCK, MOSI = MOSI y CS = CS (modo 0, CPOL 0 y CPHA 0); y deja el I2C del paso anterior.</span></li><li><span>Con los cursores de PulseView, mide el ancho de un bit de la UART y el periodo de SCK en una escritura a la tarjeta.</span></li></ol><p><b>Qué observar:</b> la UART debe mostrar cada «A» (0x41) con un bit de inicio, ocho datos y una parada, con un bit de unos 8,68 µs y la trama completa de unos 86,8 µs (el resto de los caracteres de la consola, como las líneas de <code>Serial.printf</code>, aparecen entre una «A» y otra). El decodificador SPI debe ver, al arrancar, una ráfaga lenta (con CS en alto, los primeros pulsos de la inicialización) y, después, comandos y bloques de datos con un reloj más rápido; si la biblioteca de Wokwi usa 4 MHz, el periodo debe ser de 250 ns. Verifica en los bytes de MOSI, dentro del bloque que se escribe, el texto de tu línea de CSV (<code>42,...</code>).</p></div><div class="caso"><b>Un caso real</b><p><b>El bus que sobrevive al ruido.</b> Un fabricante de equipos agrícolas de la región conecta con CAN el motor, la transmisión y la cabina de un tractor, con decenas de metros de cable junto a motores y bobinas. El mismo módulo habla por I2C con un sensor de temperatura a tres centímetros y por SPI con una memoria de eventos soldada al lado: cada bus se escoge según la distancia, el ruido y el número de nodos. En el puerto de diagnóstico, el técnico mira el tráfico de CAN: tramas con su identificador y sus ocho bytes.</p></div><div class="ml"><b>En la práctica</b><p><b>Dónde vive esto hoy.</b> En Linux, <code>i2cdetect -y 1</code> (paquete <code>i2c-tools</code>) hace lo que el escáner del capítulo: prueba cada dirección y muestra las que contestan; las tarjetas SD, los sensores y las pantallas llegan al <i>kernel</i> (el núcleo del sistema operativo) por controladores de I2C y SPI; y <b>SocketCAN</b> (la parte del <i>kernel</i> que muestra el bus CAN como una interfaz de red, <code>can0</code>) trae <code>candump</code> y <code>cansend</code> para mirarla y escribirle. En el ESP32, <b>ESP-IDF</b> (el entorno oficial de desarrollo de Espressif) trae los controladores <code>i2c_master</code>, <code>spi_master</code>, <code>uart</code> y <code>twai</code>; en Zephyr, I2C y SPI se declaran en el <b>árbol de dispositivos</b> (<i>devicetree</i>, el archivo que describe el hardware de la placa). Los analizadores lógicos baratos de 8 canales y programas como PulseView, de <b>sigrok</b> (un proyecto libre de análisis de señales), decodifican I2C, SPI, UART y CAN con un clic.</p></div></section>
+<section><h2>La idea clave</h2><div class="prose"><p><b>Dentro de la placa se elige el bus por hilos, velocidad y número de dispositivos: I2C para muchos y lentos, SPI para pocos y rápidos.</b> La UART es punto a punto y sin reloj: se sincroniza con un bit de inicio (10 bits por byte, 86,81 µs para la «A» a 115200 baudios). I2C comparte dos hilos con direcciones de 7 bits y un ACK por byte, y obliga a un <i>pull-up</i> calculado entre 1 y 12 kΩ. SPI usa cuatro hilos, un CS por periférico y registros que se intercambian a cada pulso. CAN pone el arbitraje en el cable: gana el identificador menor sin perder un bit. Para elegir un chip nuevo se lee su hoja de datos: alimentación, dirección, registros y tiempos. El monitor ya tiene temperatura, pantalla y memoria; el <a href="08-protocolos-de-iot.html">capítulo 8</a> le pone la radio a hablar con el mundo.</p></div></section>
+<section><h2>Pruébate</h2><div class="quiz"><h3>Pruébate</h3><details><summary>¿Cuánto tarda la «A» (0x41) a 9.600 baudios y cuáles son sus 10 bits en orden?</summary><p>Cada bit dura <span class="math">1/9600 = 104{,}2\ \mu s</span> y la trama <span class="math">10 \times 104{,}2 = 1{,}04</span> ms. Los bits, con el menos significativo primero: 0 (inicio), 1, 0, 0, 0, 0, 0, 1, 0 (datos de 0x41) y 1 (parada).</p></details><details><summary>Dos placas hablan por UART a 115200 baudios y el reloj de una va 4 % más lento que el de la otra. ¿Se leen bien los bytes?</summary><p>Es probable que sí: el límite teórico es <span class="math">0{,}5/9{,}5 = 5{,}26\,\%</span> (medio bit tras 9,5 bits), pero con 4 % queda muy poco margen para el ruido y las diferencias de muestreo, y un error de unos puntos más ya produce bytes corruptos. Se diseña con mucha menos diferencia.</p></details><details><summary>Un escáner I2C encuentra «0x77» y «0x3C». ¿Qué bytes envía el controlador para escribir en la pantalla y cuántos pulsos de SCL usa una transacción de dirección más un byte?</summary><p>Para la pantalla, 0x3C con R/W = 0 es 0x78 (<span class="math">0x3C \ll 1</span>). Una transacción de un byte son 9 pulsos para la dirección y su ACK y 9 más para el dato y su ACK: 18 pulsos, a los que se suman el inicio y la parada.</p></details><details><summary>Un bus I2C de 100 pF a 100 kHz tiene un <i>pull-up</i> de 22 kΩ. ¿Cumple el tiempo de subida?</summary><p>No: <span class="math">t_r = 0{,}8473 \times 22.000 \times 100\ \text{pF} = 1{,}86\ \mu s</span>, y el modo estándar pide menos de 1 µs. El máximo para esa capacitancia es 11,8 kΩ; con 4,7 kΩ da 398 ns.</p></details><details><summary>¿A cuánto tiempo equivale transferir un bloque de 512 bytes por SPI a 20 MHz, y por I2C a 400 kHz?</summary><p>Por SPI, <span class="math">512 \times 8 / 20\ \text{MHz} = 205\ \mu s</span>. Por I2C a 400 kHz, <span class="math">512 \times 9 / 400\ \text{kHz} = 11{,}5</span> ms, unas 56 veces más (sin contar la dirección y las esperas del objetivo).</p></details><details><summary>Tres nodos CAN transmiten a la vez los identificadores 0x2A0, 0x1F5 y 0x7FF. ¿Cuál gana y en qué bit pierden los otros?</summary><p>Gana 0x1F5 (001 1111 0101), el menor. En binario 0x2A0 es 010 1010 0000 y pierde en el segundo bit del identificador, ID9 (manda 1, lee 0); 0x7FF es 111 1111 1111 y pierde en el primero, ID10.</p></details></div></section>
+<section><h2>Para investigar</h2><div class="investiga"><h3>Para investigar</h3><p class="hint">Estas preguntas no se responden en el capítulo: búscalas por tu cuenta.</p><ol><li>¿Por qué CAN usa un par trenzado diferencial y qué pasa en el bus si falta una de las dos resistencias de terminación de 120 Ω?<small>Pista: busca «CAN bus termination reflections 120 ohm».</small></li><li>¿Qué es RS-485, por qué usa un par diferencial y cómo se evita que dos nodos hablen a la vez en un bus de «dos hilos»?<small>Pista: busca «RS-485 half duplex direction control».</small></li><li>¿Qué cambia en una trama de CAN FD durante la fase de datos y por qué no puede mezclarse con un nodo de CAN clásico?<small>Pista: busca «CAN FD BRS bit rate switch».</small></li><li>I3C se presenta como el sucesor de I2C. ¿Qué agrega y por qué es compatible hacia atrás con muchos chips I2C?<small>Pista: busca «MIPI I3C vs I2C».</small></li><li>Un bus SPI con varios periféricos a veces se arma en cadena (<i>daisy chain</i>) en vez de con un CS por chip. ¿Cómo funciona y para qué chips se usa?<small>Pista: busca «SPI daisy chain 74HC595».</small></li></ol></div></section>
+<section><h2>Para saber más</h2><div class="vids"><span>Para saber más</span><a class="vid" href="https://www.pololu.com/file/0J435/UM10204.pdf" target="_blank" rel="noopener">Especificación y manual de usuario de I2C, UM10204 (NXP) <small>el documento original con los tiempos y el cálculo del <i>pull-up</i>, en inglés</small></a><a class="vid" href="https://cdn-shop.adafruit.com/datasheets/BST-BMP180-DS000-09.pdf" target="_blank" rel="noopener">Hoja de datos del BMP180 (Bosch Sensortec) <small>un ejemplo de hoja de datos corta y completa, con su mapa de registros, en inglés</small></a><a class="vid" href="https://www.kvaser.com/can-protocol-tutorial/" target="_blank" rel="noopener">Kvaser, «CAN Protocol Tutorial» <small>el arbitraje, las tramas y la capa física de CAN, en inglés</small></a><a class="vid" href="https://docs.wokwi.com/guides/logic-analyzer" target="_blank" rel="noopener">Guía del analizador lógico de Wokwi <small>cómo capturar y abrir un VCD en PulseView, en inglés</small></a><a class="vid" href="https://sigrok.org/doc/pulseview/unstable/manual.html" target="_blank" rel="noopener">Manual de PulseView (sigrok) <small>los decodificadores de protocolos, en inglés</small></a><a class="vid" href="https://ptolemy.berkeley.edu/books/leeseshia/" target="_blank" rel="noopener">Lee y Seshia, <i>Introduction to Embedded Systems</i> <small>el libro de referencia del curso, gratis, en inglés</small></a></div></section>
+<label class="got"><input type="checkbox" id="got"> Lo tengo claro</label>
+<nav class="pager" id="pager" aria-label="Capítulo anterior y siguiente"></nav>
+</main>
+</div>
+<footer><span>Generado, editado y curado por <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">Alexander A. Ramírez M.</a></span><span>El contenido se comparte bajo la licencia <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.es" target="_blank" rel="noopener">CC BY-SA 4.0, Atribución/Reconocimiento-CompartirIgual 4.0 Internacional</a>.</span><span>© 2002–<span data-anio>2026</span> Alexander A. Ramírez M. · <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">LinkedIn</a> · <a href="https://github.com/aaramirez" target="_blank" rel="noopener">GitHub</a></span><script>document.querySelectorAll('[data-anio]').forEach(function (e) { e.textContent = new Date().getFullYear(); });</script></footer>
+</div>
+<script src="assets/lab.js"></script>
+<script>
+(function(){
+  var raiz=document.querySelector('[id="07-lab-1"]');
+  function $(id){return raiz.querySelector('#e71-'+id);}
+  function nf(n,d){var s=Math.abs(n).toFixed(d).split('.');s[0]=s[0].replace(/\B(?=(\d{3})+(?!\d))/g,'.');return (n<0?'−':'')+s.join(',');}
+  function hex(v,n){var s=v.toString(16).toUpperCase();while(s.length<n)s='0'+s;return '0x'+s;}
+  function colores(){
+    var g=function(n,d){return getComputedStyle(raiz).getPropertyValue(n).trim()||d;};
+    return {ink:g('--ink','#172036'),muted:g('--muted','#56607a'),line:g('--line','#d2d9e6'),card:g('--card','#fff'),paper:g('--paper','#f4f6fa'),accent:g('--accent','#2a4fd6'),soft:g('--accent-soft','#e4eaff'),good:g('--good','#16845a'),warm:g('--warm','#d4492f'),wsoft:g('--warm-soft','#fde7e1')};
+  }
+  /* ===== Núcleo común del curso: la trama UART 8N1, LSB primero ===== */
+  function tramaUART(byte,baudios){var bits=[0];for(var i=0;i<8;i++)bits.push((byte>>i)&1);bits.push(1);return {bits:bits,duracion_us:bits.length*1e6/baudios};}
+  function proto(){return raiz.querySelector('input[name="e71-pr"]:checked').value;}
+  /* Una señal es una lista de tramos [t0,t1,valor] en «celdas» de reloj */
+  function Senal(v0){this.v0=v0;this.cambios=[];}
+  Senal.prototype.en=function(t,v){this.cambios.push([t,v]);return this;};
+  Senal.prototype.puntos=function(tfin){
+    var p=[[0,this.v0]],v=this.v0,c=this.cambios.slice().sort(function(a,b){return a[0]-b[0];});
+    c.forEach(function(x){if(x[1]!==v){p.push([x[0],v]);p.push([x[0],x[1]]);v=x[1];}});
+    p.push([tfin,v]);return p;
+  };
+  function modelo(){
+    var b=+$('by').value,P=proto(),m={P:P,b:b,bandas:[],canales:[],cursor:null,tfin:0,cel_us:0,texto:''};
+    if(P==='uart'){
+      var bd=+$('bd').value,u=tramaUART(b,bd),tx=new Senal(1);
+      u.bits.forEach(function(v,i){tx.en(1+i,v);});tx.en(11,1);
+      m.tfin=12;m.cel_us=1e6/bd;
+      m.canales=[{n:'D3 · TX (GPIO 1)',s:tx,c:'accent'}];
+      m.bandas=[{t0:1,t1:2,t:'inicio',k:'muted'}];
+      for(var i=0;i<8;i++)m.bandas.push({t0:2+i,t1:3+i,t:'D'+i+'='+((b>>i)&1),k:'accent'});
+      m.bandas.push({t0:10,t1:11,t:'parada',k:'muted'});
+      m.bandas.push({t0:2,t1:10,t:'',k:'ink',dato:true});
+      m.cur=function(i){return [2+i,3+i];};
+      var ch=b>=32&&b<127?' «'+String.fromCharCode(b)+'»':'';
+      m.texto='Trama UART 8N1 de <b>'+hex(b,2)+ch+'</b> a '+nf(bd,0)+' baudios: 10 bits de '+nf(1e6/bd,2)+' µs, <b>'+nf(u.duracion_us,2)+' µs</b> en total. Se envía el bit menos significativo primero, y solo 8 de los 10 bits son dato (máximo '+nf(bd/10,0)+' bytes por segundo). El receptor no tiene reloj propio con el emisor: cuenta el tiempo desde el flanco de bajada del bit de inicio.';
+    }else if(P==='i2c'){
+      var f=+$('vi').value,ad=+$('ad').value,existe=(ad===119||ad===60);
+      var scl=new Senal(1),sda=new Senal(1),sdaT=new Senal(1);
+      var celdas=[],k=1;
+      function celda(v,quien){celdas.push({v:v,q:quien});}
+      for(var i=6;i>=0;i--)celda((ad>>i)&1,'c');celda(0,'c');celda(existe?0:1,'t');
+      var abort=!existe;
+      if(!abort){for(i=7;i>=0;i--)celda((b>>i)&1,'c');celda(0,'t');}
+      sda.en(0.5,0);scl.en(0.75,0);
+      var prev=0;
+      celdas.forEach(function(c,i){
+        var t=1+i;
+        scl.en(t+0.25,1).en(t+0.75,0);
+        if(c.v!==prev||i===0){sda.en(t,c.v);}
+        prev=c.v;
+        if(c.q==='t'&&c.v===0)sdaT.en(t,1);
+      });
+      var n=celdas.length,tend=1+n;
+      if(prev===1)sda.en(tend,0);
+      scl.en(tend+0.25,1);sda.en(tend+0.5,1);
+      m.tfin=tend+1.2;m.cel_us=1e6/f;
+      m.canales=[{n:'D1 · SCL (22)',s:scl,c:'muted'},{n:'D0 · SDA (21)',s:sda,c:'accent',ack:celdas.map(function(c,i){return c.q==='t'?[1+i,c.v]:null;}).filter(Boolean)}];
+      m.bandas=[{t0:0.5,t1:1,t:'S',k:'ink'},{t0:1,t1:8,t:'dir. '+hex(ad,2),k:'accent'},{t0:8,t1:9,t:'W',k:'accent'},{t0:9,t1:10,t:existe?'ACK':'NACK',k:existe?'warm':'ink'}];
+      if(!abort){m.bandas.push({t0:10,t1:18,t:'dato '+hex(b,2),k:'accent'});m.bandas.push({t0:18,t1:19,t:'ACK',k:'warm'});m.bandas.push({t0:19,t1:19.9,t:'P',k:'ink'});}
+      else m.bandas.push({t0:10,t1:11,t:'P',k:'ink'});
+      m.cur=function(i){return [10+i,11+i];};
+      m.sinDato=abort;
+      var cl=n,us=(cl+1.5)*1e6/f;
+      m.texto=abort?'Nadie contesta en <b>'+hex(ad,2)+'</b>: el noveno pulso queda con SDA en alto (<b>NACK</b>), el controlador abandona y cierra con la parada. Es lo que hace el <i>escáner I2C</i> con cada dirección vacía: '+nf(9*1e6/f*1,0)+' µs de intento a '+nf(f/1000,0)+' kHz.':
+        'Escribir <b>'+hex(b,2)+'</b> en '+hex(ad,2)+' ('+(ad===119?'el BMP180':'la pantalla OLED')+'): inicio, 7 bits de dirección, bit de escritura, ACK del objetivo, 8 bits de dato, ACK y parada. Son <b>'+cl+' pulsos de SCL</b> para 1 byte útil: a '+nf(f/1000,0)+' kHz dura unos <b>'+nf(us,0)+' µs</b>, es decir, '+nf(1e6/us,0)+' bytes por segundo de dato útil. Las líneas SDA y SCL son «colector abierto»: en una escritura, el ACK es el objetivo bajando SDA, no el ESP32.';
+    }else{
+      var md=+$('mo').value,fs=+$('fs').value,cpol=md>>1,cpha=md&1;
+      var T=function(t){return t;};
+      var cs=new Senal(1),sck=new Senal(cpol),mosi=new Senal(0),miso=new Senal(0);
+      var mb=(255-b)&255;
+      cs.en(0.5,0).en(9.5,1);
+      for(var j=0;j<8;j++){
+        var t0=1+j;
+        // reloj: pulso en la mitad de la celda (flancos en .25 y .75)
+        sck.en(t0+0.25,1-cpol).en(t0+0.75,cpol);
+        var inicio=cpha?t0+0.25:t0;
+        var bm=(b>>(7-j))&1,bs=(mb>>(7-j))&1;
+        mosi.en(inicio,bm);miso.en(inicio,bs);
+      }
+      m.tfin=10.5;m.cel_us=1e6/fs;
+      m.canales=[{n:'D6 · CS (5)',s:cs,c:'accent'},{n:'D4 · SCK (18)',s:sck,c:'muted'},{n:'D5 · MOSI (23)',s:mosi,c:'accent'},{n:'MISO (19)*',s:miso,c:'warm'}];
+      var ini=cpha?1.25:1;
+      m.bandas=[{t0:ini,t1:ini+8,t:'MOSI '+hex(b,2)+' · MISO '+hex(mb,2),k:'accent'}];
+      m.cur=function(i){return [ini+i,ini+i+1];};
+      m.muestreo=function(i){return 1+i+(cpha?0.75:0.25);};
+      m.texto='Modo SPI <b>'+md+'</b> (CPOL '+cpol+', CPHA '+cpha+'): el reloj reposa '+(cpol?'alto':'bajo')+' y los dos lados leen el bit en el flanco de '+((cpol^cpha)?'bajada':'subida')+' (los puntos). Mientras sale <b>'+hex(b,2)+'</b> por MOSI entra por MISO lo que el periférico tenga preparado (aquí su complemento, <b>'+hex(mb,2)+'</b>): SPI siempre intercambia bytes. A '+nf(fs/1e6,0)+' MHz el byte dura <b>'+nf(8e6/fs,2)+' µs</b>. *MISO es el GPIO 19: no está entre los 8 canales del analizador del curso, se muestra para ver el intercambio.';
+    }
+    return m;
+  }
+  var cv=$('c'),cx=cv.getContext('2d');
+  function dibujar(){
+    var m=modelo(),c=colores(),W=720,fila=64,top=64,nfil=m.canales.length;
+    var H=top+nfil*fila+56;
+    cv.width=W;cv.height=H;
+    cx.clearRect(0,0,W,H);cx.fillStyle=c.paper;cx.fillRect(0,0,W,H);
+    var x0=130,pw=W-x0-14;
+    function X(t){return x0+pw*t/m.tfin;}
+    var cu=+$('cu').value,rng=m.cur(cu);
+    // cursor (columna)
+    cx.fillStyle=c.soft;cx.fillRect(X(rng[0]),8,X(rng[1])-X(rng[0]),H-30);
+    // regla de tiempo
+    cx.strokeStyle=c.line;cx.lineWidth=1;cx.fillStyle=c.muted;cx.font='11px sans-serif';
+    var totus=m.tfin*m.cel_us;
+    for(var i=0;i<=4;i++){var t=m.tfin*i/4;cx.beginPath();cx.moveTo(X(t),H-26);cx.lineTo(X(t),H-20);cx.stroke();var us=t*m.cel_us;cx.textAlign='center';cx.fillText((us<1000?nf(us,us<10?2:1)+' µs':nf(us/1000,2)+' ms'),Math.min(W-26,Math.max(x0+10,X(t))),H-6);}
+    cx.beginPath();cx.moveTo(x0,H-26);cx.lineTo(W-14,H-26);cx.stroke();
+    // banda del decodificador
+    cx.textAlign='left';cx.fillStyle=c.muted;cx.font='600 11px sans-serif';cx.fillText('Decodificador',8,40);
+    m.bandas.forEach(function(bd){
+      if(bd.dato)return;
+      var xa=X(bd.t0)+1,xb=X(bd.t1)-1,col=c[bd.k]||c.ink;
+      cx.fillStyle=c.card;cx.strokeStyle=col;cx.lineWidth=1.4;
+      cx.beginPath();cx.rect(xa,24,xb-xa,24);cx.fill();cx.stroke();
+      cx.fillStyle=col;cx.font='600 11px sans-serif';cx.textAlign='center';
+      var txt=bd.t;while(cx.measureText(txt).width>xb-xa-4&&txt.length>2)txt=txt.slice(0,-1);
+      cx.fillText(txt,(xa+xb)/2,40);
+    });
+    // canales
+    m.canales.forEach(function(ch,k){
+      var yb=top+k*fila,yh=yb+8,yl=yb+40,col=c[ch.c];
+      cx.fillStyle=c.ink;cx.font='600 11px sans-serif';cx.textAlign='right';cx.fillText(ch.n,x0-8,yb+28);
+      cx.strokeStyle=c.line;cx.lineWidth=1;cx.setLineDash([3,4]);cx.beginPath();cx.moveTo(x0,yl+8);cx.lineTo(W-14,yl+8);cx.stroke();cx.setLineDash([]);
+      var p=ch.s.puntos(m.tfin);
+      cx.strokeStyle=col;cx.lineWidth=2.2;cx.beginPath();
+      p.forEach(function(q,i){var x=X(q[0]),y=q[1]?yh:yl;if(i)cx.lineTo(x,y);else cx.moveTo(x,y);});cx.stroke();
+      if(ch.ack){ch.ack.forEach(function(a){ if(a[1]===0){cx.strokeStyle=c.warm;cx.lineWidth=4;cx.beginPath();cx.moveTo(X(a[0])+2,yl);cx.lineTo(X(a[0]+1)-2,yl);cx.stroke();}});}
+      if(m.muestreo&&k===2){for(var j=0;j<8;j++){var tx=X(m.muestreo(j)),bm=(m.b>>(7-j))&1;cx.fillStyle=c.warm;cx.beginPath();cx.arc(tx,bm?yh:yl,3.4,0,6.3);cx.fill();}}
+      if(m.muestreo&&k===3){for(j=0;j<8;j++){var ty=X(m.muestreo(j)),bs=(((255-m.b)&255)>>(7-j))&1;cx.fillStyle=c.warm;cx.beginPath();cx.arc(ty,bs?yh:yl,3.4,0,6.3);cx.fill();}}
+    });
+    // número de cada bit del dato
+    cx.fillStyle=c.muted;cx.font='10px sans-serif';cx.textAlign='center';
+    for(var q=0;q<8;q++){var r=m.cur(q);if(m.sinDato)break;cx.fillText(m.P==='spi'?String(7-q):(m.P==='uart'?'D'+q:String(7-q)),X((r[0]+r[1])/2),top-4);}
+  }
+  function actualizar(){
+    var P=proto(),b=+$('by').value;
+    raiz.querySelectorAll('.e71-sub').forEach(function(e){e.classList.toggle('e71-on',e.getAttribute('data-p')===P);});
+    var ch=b>=32&&b<127?' «'+String.fromCharCode(b)+'»':'';
+    $('by-o').textContent=hex(b,2)+ch;
+    var cu=+$('cu').value;
+    $('cu-o').textContent=P==='uart'?'D'+cu:'bit '+(7-cu);
+    var m=modelo();
+    var bit=P==='uart'?((b>>cu)&1):((b>>(7-cu))&1);
+    $('out').innerHTML='<span>'+m.texto+' <br>Cursor: '+(P==='uart'?'D'+cu:'bit '+(7-cu))+' = <b>'+bit+'</b>, a '+nf(m.cur(cu)[0]*m.cel_us,1)+' µs del origen de la captura.</span>';
+    dibujar();
+  }
+  function poner(v){$('by').value=v;actualizar();}
+  ['by','cu'].forEach(function(id){$(id).addEventListener('input',actualizar);});
+  ['bd','vi','ad','mo','fs'].forEach(function(id){$(id).addEventListener('change',actualizar);});
+  raiz.querySelectorAll('input[name="e71-pr"]').forEach(function(r){r.addEventListener('change',actualizar);});
+  $('b1').addEventListener('click',function(){poner(65);});
+  $('b2').addEventListener('click',function(){poner(85);});
+  $('b3').addEventListener('click',function(){poner(255);});
+  $('b4').addEventListener('click',function(){poner(0);});
+  window.addEventListener('resize',dibujar);
+  var mq=window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)');if(mq&&mq.addEventListener)mq.addEventListener('change',dibujar);
+  new MutationObserver(dibujar).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+  actualizar();
+})();
+</script>
+<script>
+(function(){
+  var raiz=document.querySelector('[id="07-lab-2"]');
+  function $(id){return raiz.querySelector('#e72-'+id);}
+  function nf(n,d){var s=Math.abs(n).toFixed(d).split('.');s[0]=s[0].replace(/\B(?=(\d{3})+(?!\d))/g,'.');return (n<0?'−':'')+s.join(',');}
+  function colores(){
+    var g=function(n,d){return getComputedStyle(raiz).getPropertyValue(n).trim()||d;};
+    return {ink:g('--ink','#172036'),muted:g('--muted','#56607a'),line:g('--line','#d2d9e6'),card:g('--card','#fff'),paper:g('--paper','#f4f6fa'),accent:g('--accent','#2a4fd6'),soft:g('--accent-soft','#e4eaff'),good:g('--good','#16845a'),warm:g('--warm','#d4492f'),wsoft:g('--warm-soft','#fde7e1'),gsoft:g('--good-soft','#dff3ea')};
+  }
+  /* CRC-15 del bus CAN (polinomio 0x4599); comprobado: «123456789» da 0x059E */
+  function crc15(bits){var crc=0;bits.forEach(function(b){var nx=b^((crc>>14)&1);crc=(crc<<1)&0x7FFF;if(nx)crc^=0x4599;});return crc;}
+  function bitsDe(v,n){var r=[];for(var i=n-1;i>=0;i--)r.push((v>>i)&1);return r;}
+  /* relleno de bits: tras 5 iguales seguidos se inserta el contrario */
+  function rellenar(bits){var r=[],mk=[],n=0,u=-1;bits.forEach(function(x){r.push(x);mk.push(false);if(x===u)n++;else{n=1;u=x;}if(n===5){r.push(1-x);mk.push(true);u=1-x;n=1;}});return {bits:r,rel:mk};}
+  var NOMBRES=['A','B','C'];
+  function leer(){
+    var nodos=[];
+    ['a','b','c'].forEach(function(k,i){
+      var txt=$('i'+k).value.trim(),ok=/^[0-9a-fA-F]{1,3}$/.test(txt)&&parseInt(txt,16)<=0x7FF;
+      $('i'+k).setAttribute('aria-invalid',ok?'false':'true');
+      if($('e'+k).checked&&ok)nodos.push({n:NOMBRES[i],id:parseInt(txt,16),k:i});
+    });
+    return nodos;
+  }
+  function simular(nodos){
+    nodos.forEach(function(nd){var r=rellenar([0].concat(bitsDe(nd.id,11)));nd.flujo=r.bits;nd.mk=r.rel;nd.activo=true;nd.pierde=-1;});
+    var N=0;nodos.forEach(function(nd){N=Math.max(N,nd.flujo.length);});
+    var bus=[];
+    for(var t=0;t<N;t++){
+      var v=1;nodos.forEach(function(nd){if(nd.activo&&t<nd.flujo.length)v&=nd.flujo[t];});
+      bus.push(v);
+      nodos.forEach(function(nd){if(nd.activo&&t<nd.flujo.length&&nd.flujo[t]===1&&v===0){nd.activo=false;nd.pierde=t;}});
+    }
+    var ganadores=nodos.filter(function(nd){return nd.pierde<0;});
+    return {nodos:nodos,bus:bus,N:N,ganadores:ganadores};
+  }
+  var cv=$('c'),cx=cv.getContext('2d'),paso=99,tmr=null,sim=null;
+  function trama(id,nb){
+    var d=[];for(var i=0;i<nb;i++)d.push(0x11*(i+1));
+    var b=[0].concat(bitsDe(id,11),[0,0,0],bitsDe(nb,4));
+    d.forEach(function(x){b=b.concat(bitsDe(x,8));});
+    var c=crc15(b);b=b.concat(bitsDe(c,15));
+    var r=rellenar(b);
+    return {sin:b.length,con:r.bits.length,rel:r.bits.length-b.length,crc:c,datos:d};
+  }
+  function nombreHex(v,n){var s=v.toString(16).toUpperCase();while(s.length<n)s='0'+s;return s;}
+  function recalcular(){
+    var nodos=leer();sim=simular(nodos);
+    var N=sim.N;$('s').max=Math.max(N,1);
+    if(paso>N)paso=N;$('s').value=paso;
+    dibujar();
+  }
+  function dibujar(){
+    var c=colores(),nodos=sim.nodos,N=Math.max(sim.N,1),W=720,fila=64,top=30,x0=96;
+    var nf_=Math.max(nodos.length,1),H=top+(nf_+1)*fila+90;
+    cv.width=W;cv.height=H;cx.clearRect(0,0,W,H);cx.fillStyle=c.paper;cx.fillRect(0,0,W,H);
+    var cw=Math.min(40,(W-x0-12)/N);
+    function X(i){return x0+cw*i;}
+    var col={A:c.good,B:c.accent,C:c.warm};
+    cx.font='10px sans-serif';cx.fillStyle=c.muted;cx.textAlign='center';
+    for(var i=0;i<N;i++){cx.fillText(i===0?'SOF':'b'+i,X(i)+cw/2,18);}
+    // columnas
+    cx.strokeStyle=c.line;cx.lineWidth=1;cx.setLineDash([3,4]);
+    for(i=0;i<=N;i++){cx.beginPath();cx.moveTo(X(i),24);cx.lineTo(X(i),top+(nf_+1)*fila-10);cx.stroke();}
+    cx.setLineDash([]);
+    function onda(bits,y0,color,desde,hasta){
+      var yh=y0+6,yl=y0+36;cx.strokeStyle=color;cx.lineWidth=2.4;cx.beginPath();
+      var prev=null;
+      for(var k=desde;k<hasta;k++){var y=bits[k]?yh:yl;if(prev===null)cx.moveTo(X(k),y);else if(bits[k]!==prev){cx.lineTo(X(k),prev?yh:yl);cx.lineTo(X(k),y);}cx.lineTo(X(k+1),y);prev=bits[k];}
+      cx.stroke();
+    }
+    nodos.forEach(function(nd,r){
+      var y0=top+r*fila;
+      cx.fillStyle=col[nd.n];cx.font='600 12px sans-serif';cx.textAlign='right';cx.fillText('Nodo '+nd.n,x0-10,y0+24);
+      cx.fillStyle=c.muted;cx.font='11px monospace';cx.fillText('0x'+nombreHex(nd.id,3),x0-10,y0+40);
+      var hasta=Math.min(paso,nd.pierde>=0?nd.pierde+1:nd.flujo.length);
+      onda(nd.flujo,y0,col[nd.n],0,hasta);
+      cx.font='600 10px monospace';cx.textAlign='center';
+      for(var k=0;k<hasta;k++){cx.fillStyle=nd.mk[k]?c.warm:c.ink;cx.fillText(nd.mk[k]?'R'+nd.flujo[k]:String(nd.flujo[k]),X(k)+cw/2,y0+58);}
+      if(nd.pierde>=0&&paso>nd.pierde){
+        var xp=X(nd.pierde)+cw/2;cx.fillStyle=c.wsoft;cx.strokeStyle=c.warm;cx.lineWidth=1.4;cx.beginPath();cx.arc(xp,y0-2,8,0,6.3);cx.fill();cx.stroke();
+        cx.fillStyle=c.warm;cx.font='700 11px sans-serif';cx.fillText('✕',xp,y0+2);
+        cx.setLineDash([4,3]);cx.strokeStyle=c.muted;cx.lineWidth=1.2;cx.beginPath();cx.moveTo(X(nd.pierde+1),y0+36);cx.lineTo(X(Math.min(paso,N)),y0+36);cx.stroke();cx.setLineDash([]);
+      }
+    });
+    // bus
+    var yb=top+nodos.length*fila;
+    cx.fillStyle=c.ink;cx.font='600 12px sans-serif';cx.textAlign='right';cx.fillText('Bus',x0-10,yb+24);
+    cx.fillStyle=c.muted;cx.font='10px sans-serif';cx.fillText('(Y lógica)',x0-10,yb+38);
+    onda(sim.bus,yb,c.ink,0,Math.min(paso,sim.bus.length));
+    cx.font='600 10px monospace';cx.textAlign='center';cx.fillStyle=c.ink;
+    for(var q=0;q<Math.min(paso,sim.bus.length);q++)cx.fillText(String(sim.bus[q]),X(q)+cw/2,yb+58);
+    // trama ganadora
+    var g=sim.ganadores,yt=yb+fila+8;
+    cx.textAlign='left';cx.fillStyle=c.muted;cx.font='600 11px sans-serif';
+    if(g.length===1&&paso>=N){
+      var tr=trama(g[0].id,+$('n').value);
+      cx.fillText('Trama del nodo '+g[0].n+' (bits sin relleno)',8,yt);
+      var campos=[['SOF',1,c.card,c.muted],['ID',11,c.soft,c.accent],['RTR',1,c.card,c.muted],['IDE',1,c.card,c.muted],['r0',1,c.card,c.muted],['DLC',4,c.card,c.muted],['datos',8*(+$('n').value),c.gsoft,c.good],['CRC',15,c.wsoft,c.warm]];
+      var tot=0;campos.forEach(function(f){tot+=f[1];});
+      var xs=8,ancho=W-16;
+      campos.forEach(function(f){var w=ancho*f[1]/tot;if(f[1]===0)return;cx.fillStyle=f[2];cx.strokeStyle=f[3];cx.lineWidth=1.2;cx.fillRect(xs,yt+8,w-2,28);cx.strokeRect(xs,yt+8,w-2,28);cx.fillStyle=c.ink;cx.font='600 10px sans-serif';cx.textAlign='center';if(w>26)cx.fillText(f[0],xs+w/2-1,yt+26);xs+=w;});
+    }else{
+      cx.fillText(g.length>1?'Más de un nodo con el mismo identificador: no hay ganador':(g.length===0?'Sin nodos activos':'Avanza el bit del arbitraje hasta el final para ver la trama del ganador'),8,yt);
+    }
+  }
+  function informar(){
+    var nodos=sim.nodos,g=sim.ganadores,v=+$('v').value,nb=+$('n').value,t='';
+    $('s-o').textContent=paso;$('n-o').textContent=nb;
+    if(!nodos.length){$('out').innerHTML='<span><b class="warn">Ningún nodo participa</b> (o los identificadores no son hexadecimales de hasta 7FF). El bus queda en reposo, en 1.</span>';return;}
+    nodos.forEach(function(nd){
+      if(nd.pierde>=0&&paso>nd.pierde){
+        var u=0;for(var k=0;k<=nd.pierde;k++)if(!nd.mk[k])u++;
+        var campo=nd.mk[nd.pierde]?'un bit de relleno':(u===1?'el SOF':'el bit ID'+(12-u));
+        t+='El nodo <b>'+nd.n+'</b> (0x'+nombreHex(nd.id,3)+') envió 1 y leyó 0 en '+campo+' (bit '+nd.pierde+' de la captura): <b>pierde</b> y pasa a escuchar. ';
+      }
+    });
+    if(g.length===1&&paso>=sim.N){
+      var tr=trama(g[0].id,nb),bitus=1e6/v;
+      var libre=tr.con+1+2+7+3;
+      t+='<br><b>Gana el nodo '+g[0].n+'</b> (0x'+nombreHex(g[0].id,3)+', el identificador más bajo): su trama no se interrumpió ni se perdió un bit. Con '+nb+' bytes de datos son '+tr.sin+' bits de trama más '+tr.rel+' de relleno, y con el ACK, el EOF y el espacio entre tramas ocupa '+libre+' bits = <b>'+nf(libre*bitus,0)+' µs</b> a '+nf(v/1000,0)+' kbit/s (el CRC-15 de esta trama vale 0x'+nombreHex(tr.crc,4)+'). Los demás reintentan apenas el bus queda libre.';
+    }else if(g.length>1&&paso>=sim.N){
+      t+='<br><b class="warn">Dos nodos con el mismo identificador</b>: ninguno pierde el arbitraje y los dos siguen. CAN exige que cada identificador lo use un solo nodo; si los datos difieren, uno verá un bit distinto del que mandó y se produce un error de bit.';
+    }else if(paso<sim.N){
+      t+='<br>Bit '+paso+' de '+sim.N+': el bus vale <b>'+(sim.bus[paso-1]===undefined?'—':sim.bus[paso-1])+'</b> (0 = dominante gana siempre). Los bits <b style="color:var(--warm)">R</b> son de relleno: tras 5 bits iguales el emisor inserta el contrario.';
+    }
+    $('out').innerHTML='<span>'+t+'</span>';
+  }
+  function todo(){recalcular();informar();}
+  function parar(){if(tmr){clearInterval(tmr);tmr=null;}$('play').textContent='Iniciar';$('play').setAttribute('aria-pressed','false');}
+  ['ea','eb','ec'].forEach(function(k){$(k).addEventListener('change',function(){parar();paso=99;todo();});});
+  ['ia','ib','ic'].forEach(function(k){$(k).addEventListener('input',function(){parar();todo();});});
+  $('n').addEventListener('input',function(){dibujar();informar();});
+  $('v').addEventListener('change',informar);
+  $('s').addEventListener('input',function(){parar();paso=+$('s').value;dibujar();informar();});
+  $('play').addEventListener('click',function(){
+    if(tmr){parar();return;}
+    $('play').textContent='Pausa';$('play').setAttribute('aria-pressed','true');
+    if(paso>=sim.N)paso=0;
+    tmr=setInterval(function(){paso++;$('s').value=paso;dibujar();informar();if(paso>=sim.N)parar();},550);
+    paso++;$('s').value=paso;dibujar();informar();
+  });
+  $('reset').addEventListener('click',function(){parar();paso=0;$('s').value=0;dibujar();informar();});
+  window.addEventListener('resize',dibujar);
+  new MutationObserver(function(){dibujar();}).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+  todo();
+})();
+</script>
+</body>
+</html>

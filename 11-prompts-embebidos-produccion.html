@@ -1,0 +1,906 @@
+<!doctype html>
+<html lang="es">
+<head>
+<!-- Google Tag Manager -->
+<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+})(window,document,'script','dataLayer','GTM-KX76XF8R');</script>
+<!-- End Google Tag Manager -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Prompts de producción · Sistemas embebidos e IoT · Sistemas embebidos e IoT</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="Computadores pequeños que miden y actúan sobre el mundo: microcontroladores, entradas y salidas, interrupciones, tiempo real, sensores, energía, los buses I2C y SPI, MQTT y LoRa, seguridad y actualizaciones remotas, de la placa a la nube.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;600&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400;1,8..60,600&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous" referrerpolicy="no-referrer">
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<!-- Google Tag Manager (noscript) -->
+<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-KX76XF8R"
+height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+<!-- End Google Tag Manager (noscript) -->
+<div class="wrap" data-page="prompts-embebidos-produccion">
+<header class="topbar"><a class="brand" href="index.html">Sistemas embebidos e <b>IoT</b></a><span class="eyebrow">Curso visual e interactivo · Computación</span><a class="al-sitio" href="https://aaramirez.github.io/">← Todos los cursos</a></header>
+<div class="layout">
+<nav class="toc" id="toc" aria-label="Ruta de aprendizaje"></nav>
+<main>
+<header class="page-head"><span class="num">CAPÍTULO 11 DE 11</span><h1>Prompts para generar firmware de producción</h1><p class="lede">Pídele a un asistente de inteligencia artificial «un programa que lea la humedad y la publique por MQTT» y en diez segundos tendrás un firmware que funciona en tu mesa. No dormirá, así que la batería durará 20,8 horas; no tendrá plazo para reconectar, así que el primer corte de red lo dejará esperando para siempre; llevará la clave del Wi-Fi escrita en el código, publicará sin cifrar y no habrá manera de arreglarlo sin un cable. Nada de eso falla en la demo, porque en la demo la red es perfecta y siempre hay un USB. Este capítulo convierte lo que enseñó el curso (interrupciones, tiempo real, energía, cifrado y actualizaciones) en instrucciones por escrito: un archivo de instrucciones del monitor, un prompt para cada pieza y una lista de criterios con pruebas en el simulador para revisar lo que el asistente entregue.</p></header>
+<p class="aviso-curado" role="note">El material de Computación está en proceso de curado: puede tener errores.</p>
+<section><div class="prose"><p><b>El hilo del curso.</b> El monitor ya mide, decide, duerme, habla por MQTT, se cuenta en un panel y sabe quién es y cómo actualizarse (<a href="10-seguridad-y-actualizaciones.html">capítulos 1 a 10</a>). Falta una pregunta práctica: hoy buena parte del código inicial lo escribe un asistente de inteligencia artificial (IA), y un asistente solo produce lo que se le pide. Este capítulo recoge lo que aprendiste y lo deja por escrito, con los pines, las tareas, las cifras de energía, los temas y las versiones del monitor.</p></div></section>
+<section><h2>La distancia entre una demo y un firmware en el campo: lo que el asistente omite si no se pide</h2><div class="analogia"><b>Imagínalo así</b><p>Un auto de exhibición y un auto de reparto arrancan igual, y en la feria se ven iguales. Pero el de reparto aguanta la lluvia, los baches, un conductor distraído y doce meses sin taller. Nadie lo diseña así por casualidad: alguien escribió, antes de construirlo, qué tenía que aguantar. Un asistente al que le pides «un auto» te entrega el de exhibición.</p></div><div class="prose"><p>Pides: «escribe el firmware de un monitor de plantas con un ESP32 que lea la humedad y la publique por MQTT (<i>Message Queuing Telemetry Transport</i>, el protocolo de mensajes de los capítulos 8 y 9)». Recibes algo parecido a esto. Está escrito a mano, imitando lo que suele devolver un asistente con un pedido así; lo importante es el patrón:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">#include &lt;WiFi.h&gt;</span>
+<span class="ln">#include &lt;PubSubClient.h&gt;</span>
+<span class="ln"></span>
+<span class="ln">const char *ssid = "MiCasa";</span>
+<span class="ln">const char *clave = "miClave123";</span>
+<span class="ln">WiFiClient red;</span>
+<span class="ln">PubSubClient mqtt(red);</span>
+<span class="ln"></span>
+<span class="ln">void setup() {</span>
+<span class="ln">  Serial.begin(115200);</span>
+<span class="ln">  pinMode(25, OUTPUT);</span>
+<span class="ln">  WiFi.begin(ssid, clave);</span>
+<span class="ln">  while (WiFi.status() != WL_CONNECTED) delay(500);</span>
+<span class="ln">  mqtt.setServer("test.mosquitto.org", 1883);</span>
+<span class="ln">}</span>
+<span class="ln"></span>
+<span class="ln">void loop() {</span>
+<span class="ln">  while (!mqtt.connected()) { mqtt.connect("monitor-01"); delay(1000); }</span>
+<span class="ln">  int crudo = analogRead(34);</span>
+<span class="ln">  float h = (3200 - crudo) * 100.0 / 1800;</span>
+<span class="ln">  digitalWrite(25, h &lt; 30);</span>
+<span class="ln">  char js[64];</span>
+<span class="ln">  sprintf(js, "{\"humedad\": %.0f}", h);</span>
+<span class="ln">  mqtt.publish("curso-iot/abc123/monitor-01/telemetria", js);</span>
+<span class="ln">  delay(5000);</span>
+<span class="ln">}</span></code></pre><button type="button" class="ver-todo" aria-expanded="false">Ver las 26 líneas</button><button type="button" class="copiar copiar-todo">Copiar</button></div><p>En el simulador funciona: conecta, publica cada 5 segundos y riega cuando la perilla baja de 30 %. Es <b>correcto y no sirve para el campo</b>, y cada defecto es una lección de un capítulo anterior que el asistente no aplicó porque no se la pediste:</p><ul><li><b><code>delay()</code> en todas partes y la radio encendida.</b> El monitor no duerme: a 120 mA, la batería de 2.500 mAh dura <b>20,8 horas</b>, no los 235 días que prometía el <a href="06-consumo-de-energia.html">capítulo 6</a>.</li><li><b>Reconexión que bloquea.</b> El <code>while</code> de <code>connect</code> no tiene plazo ni espera creciente y no alimenta a ningún perro guardián (<i>watchdog</i>, <a href="03-interrupciones-y-temporizadores.html">capítulo 3</a>): un corte de red es un cuelgue, y el cuelgue nadie lo reinicia.</li><li><b>Credenciales en el código y sin cifrar</b> (sin seguridad de la capa de transporte, <i>Transport Layer Security</i>, TLS)<b>.</b> La clave del Wi-Fi queda en el repositorio, el puerto 1883 manda todo en claro y el identificador <code>monitor-01</code> es el mismo en todas las unidades (<a href="10-seguridad-y-actualizaciones.html">capítulo 10</a>).</li><li><b>Una lectura cruda es una lectura creíble.</b> Con el cable del sensor suelto, <code>h</code> sale cerca de cero, el programa «ve» suelo seco y el relé riega sin fin, porque no hay histéresis, ni tiempo máximo, ni falla (<a href="04-sensores-y-actuadores.html">capítulo 4</a>).</li><li><b>Sin pensar en el tiempo real.</b> Todo va en un solo bucle; si mañana se agrega una interrupción, nadie decidió qué hace la ISR (rutina de servicio de interrupción, <i>interrupt service routine</i>) ni a quién protege el bus (<a href="05-tiempo-real.html">capítulos 3 y 5</a>).</li><li><b>Sin versión y sin OTA</b> (<i>over-the-air</i>, actualización remota)<b>.</b> Un error en una unidad colgada en un invernadero se arregla yendo con un cable USB (<a href="10-seguridad-y-actualizaciones.html">capítulo 10</a>).</li></ul><p>Nada de esto es un descuido del asistente: sale cuando el pedido no lo menciona. El patrón se vio en <a href="https://aaramirez.github.io/sistemas-distribuidos/14-prompts-distribuidos-produccion.html" target="_blank" rel="noopener">Sistemas distribuidos</a> y en <a href="https://aaramirez.github.io/seguridad-informatica/13-prompts-seguridad-produccion.html" target="_blank" rel="noopener">Seguridad informática</a>. En un firmware hay una diferencia más: lo que no se pide <b>no se puede arreglar después</b> desde un escritorio, porque el aparato está colgado de una pared.</p></div><figure class="fig fig-comparacion" id="11-diagrama-1"><div class="lienzo"><svg viewBox="0 0 880 440" style="min-width:880px" role="img" aria-label="Lo que se ve y lo que falta cuando el prompt es corto. Sobre la línea de flotación, lo que el asistente produce y funciona en la demo: conecta al Wi-Fi, lee el sensor y publica por MQTT. Bajo la línea, seis cosas que no se pidieron y que solo fallan en el campo: la radio siempre encendida con un delay (120 miliamperios, 20,8 horas de batería), la reconexión que bloquea para siempre y sin perro guardián, las credenciales y el broker escritos en el código, el mismo identificador de cliente en todas las unidades y el puerto sin TLS, las lecturas sin calibrar ni detección de fallas, un solo bucle sin plazos de tiempo real y la ausencia de actualización remota." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="f11diagrama1-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="f11diagrama1-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="f11diagrama1-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="f11diagrama1-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="f11diagrama1-i" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker></defs>
+<text x="20" y="24" class="t t-xs t-b t-m" text-anchor="start">EL PROMPT CORTO PRODUCE UNA DEMO: LO QUE FALTA SOLO SE VE EN EL CAMPO</text>
+<rect x="20" y="44" width="840" height="78" rx="8" class="caja" style="fill:var(--accent-soft);stroke:var(--accent);stroke-width:2"/>
+<text x="440" y="79" class="t t-s t-b" text-anchor="middle">Lo que el asistente entrega y funciona en tu mesa</text>
+<text x="440" y="95" class="t t-xs t-m" text-anchor="middle">conecta al Wi-Fi · lee el pin 34 · publica el valor en MQTT cada 5 s con delay(5000)</text>
+<path d="M20 140L860 140" class="ln" style="stroke-width:2;stroke:var(--accent); stroke-dasharray:6 4;"/>
+<text x="24" y="134" class="t t-xs t-m" text-anchor="start" style="fill:var(--accent)">línea de flotación</text>
+<rect x="20" y="160" width="270" height="90" rx="8" class="caja" style="stroke:var(--warm);stroke-width:2"/>
+<text x="155" y="201" class="t t-s t-b" text-anchor="middle">delay() y radio siempre encendida</text>
+<text x="155" y="217" class="t t-xs t-m" text-anchor="middle">120 mA: la batería dura 20,8 h</text>
+<rect x="305" y="160" width="270" height="90" rx="8" class="caja" style="stroke:var(--warm);stroke-width:2"/>
+<text x="440" y="201" class="t t-s t-b" text-anchor="middle">Reconexión que bloquea, sin watchdog</text>
+<text x="440" y="217" class="t t-xs t-m" text-anchor="middle">un corte de red lo cuelga</text>
+<rect x="590" y="160" width="270" height="90" rx="8" class="caja" style="stroke:var(--warm);stroke-width:2"/>
+<text x="725" y="201" class="t t-s t-b" text-anchor="middle">Credenciales, id repetido, sin TLS</text>
+<text x="725" y="217" class="t t-xs t-m" text-anchor="middle">puerto 1883; dos monitores se expulsan</text>
+<rect x="20" y="270" width="270" height="90" rx="8" class="caja" style="stroke:var(--warm);stroke-width:2"/>
+<text x="155" y="311" class="t t-s t-b" text-anchor="middle">Lectura cruda, sin calibrar</text>
+<text x="155" y="327" class="t t-xs t-m" text-anchor="middle">cable suelto = «suelo seco»</text>
+<rect x="305" y="270" width="270" height="90" rx="8" class="caja" style="stroke:var(--warm);stroke-width:2"/>
+<text x="440" y="311" class="t t-s t-b" text-anchor="middle">Un solo bucle, sin plazos</text>
+<text x="440" y="327" class="t t-xs t-m" text-anchor="middle">nadie decidió qué hace la ISR</text>
+<rect x="590" y="270" width="270" height="90" rx="8" class="caja" style="stroke:var(--warm);stroke-width:2"/>
+<text x="725" y="311" class="t t-s t-b" text-anchor="middle">Sin OTA ni versión</text>
+<text x="725" y="327" class="t t-xs t-m" text-anchor="middle">un error no se puede arreglar</text>
+<rect x="20" y="380" width="840" height="40" rx="8" class="caja" style="fill:var(--paper);stroke-dasharray:5 4"/>
+<text x="440" y="404" class="t t-s t-b" text-anchor="middle">Cada recuadro de abajo funciona en la demo y falla en el campo: por eso se pide por escrito y se comprueba con fallas inyectadas.</text>
+</svg></div><figcaption><b>Lo que se ve y lo que falta.</b> Sobre la línea de flotación, lo que el asistente entrega y funciona en la mesa. Debajo, seis cosas que no se pidieron y que solo fallan en el campo: la radio siempre encendida, la reconexión que bloquea sin perro guardián, las credenciales, el identificador repetido y el puerto sin cifrar, la lectura cruda sin detección de fallas, un solo bucle sin plazos de tiempo real y la falta de actualización.</figcaption></figure><div class="lab" id="11-lab-1"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Demo o producción: el monitor generado con un prompt corto y con uno completo, corriendo una semana</h3></div><p class="hint">La línea de tiempo tiene 1.008 cuadros, uno por cada lectura de 10 minutos en una semana. La barra de arriba es el firmware de la demo y la de abajo, el de producción. Elige la alimentación, la carga de la batería, cuántos cortes de red hay y si el firmware se cuelga una vez; «Correr la semana» la reproduce y la tabla cuenta lecturas y criterios. Pruebas guiadas: (1) con la batería llena y la semilla 42, la demo se queda sin carga a las 20,8 horas y entrega 125 lecturas; (2) con USB, la demo vive pero pierde 217 lecturas, porque el primer corte o el cuelgue no tienen remedio; (3) con la batería casi vacía (300 mAh), el firmware de producción pasa al modo ahorro a las 114 horas, entrega 737 de las 738 lecturas que se propuso y llega al final de la semana; (4) sin cortes y sin cuelgue, mira cuántos de los cuatro criterios cumple todavía la demo con USB (tres).</p><style>
+[id="11-lab-1"] .e111-sel{display:grid;gap:4px;font:600 .82rem var(--f-display);color:var(--muted)}
+[id="11-lab-1"] .e111-sel select,[id="11-lab-1"] .e111-sel input[type=number]{font:500 .85rem var(--f-display);padding:6px 8px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);min-width:0;max-width:100%}
+[id="11-lab-1"] .e111-fig{margin:0;display:grid;gap:4px}
+[id="11-lab-1"] .e111-fig canvas{width:100%;max-width:640px;height:auto;display:block;border-radius:8px;border:1px solid var(--line);background:var(--paper)}
+[id="11-lab-1"] .e111-ley{display:flex;flex-wrap:wrap;gap:2px 14px;font:500 .76rem var(--f-display);color:var(--muted)}
+[id="11-lab-1"] .e111-sw{display:inline-block;width:11px;height:11px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+[id="11-lab-1"] .e111-tb{width:100%;max-width:640px;border-collapse:collapse;font:500 .8rem var(--f-display);margin:8px 0}
+[id="11-lab-1"] .e111-tb th,[id="11-lab-1"] .e111-tb td{border-bottom:1px solid var(--line);padding:4px 6px;text-align:left;vertical-align:top;color:var(--ink)}
+[id="11-lab-1"] .e111-tb th{font-weight:700;color:var(--muted)}
+[id="11-lab-1"] .e111-tb td.n{text-align:center;white-space:nowrap}
+[id="11-lab-1"] .e111-tb .si{color:var(--good);font-weight:700}
+[id="11-lab-1"] .e111-tb .no{color:var(--warm);font-weight:700}
+[id="11-lab-1"] .e111-tb .na{color:var(--muted)}
+[id="11-lab-1"] .e111-tb tr.tot td{font-weight:700;border-top:2px solid var(--line)}
+</style>
+<div class="opciones">
+  <label class="e111-sel">Alimentación
+    <select id="e111-fuente" aria-label="Alimentación del monitor">
+      <option value="bat">Batería 18650 de 3,7 V</option>
+      <option value="usb">USB (sin límite de energía)</option>
+    </select>
+  </label>
+  <label class="e111-sel">Batería al empezar
+    <select id="e111-mah" aria-label="Carga de la batería al empezar la semana">
+      <option value="2500">2.500 mAh (llena)</option>
+      <option value="300">300 mAh (casi vacía)</option>
+    </select>
+  </label>
+  <label class="e111-sel">Cortes de red en la semana
+    <select id="e111-cortes" aria-label="Cantidad de cortes de red en la semana">
+      <option value="0">Ninguno</option>
+      <option value="2">2</option>
+      <option value="4" selected>4</option>
+      <option value="8">8</option>
+    </select>
+  </label>
+  <label><span><input type="checkbox" id="e111-cuelga" checked> El firmware se cuelga una vez</span></label>
+  <label class="e111-sel">Semilla
+    <input type="number" id="e111-sem" value="42" min="1" max="99999" step="1" aria-label="Semilla del azar de los cortes">
+  </label>
+</div>
+<div class="btns">
+  <button type="button" id="e111-play" class="primary" aria-pressed="false">Correr la semana</button>
+  <button type="button" id="e111-otra">Otra semilla</button>
+  <button type="button" id="e111-reset">Mostrar la semana completa</button>
+</div>
+<figure class="e111-fig">
+  <canvas id="e111-c" width="640" height="236" role="img" aria-label="Línea de tiempo de una semana, un cuadro por cada lectura de 10 minutos. La barra de arriba es el firmware de la demo y la de abajo, el de producción. Debajo, las franjas de los cortes de red y la marca del cuelgue."></canvas>
+  <div class="e111-ley"><span><i class="e111-sw" id="e111-s1"></i>llegó a tiempo</span><span><i class="e111-sw" id="e111-s2"></i>llegó tarde, del búfer</span><span><i class="e111-sw" id="e111-s3"></i>se perdió</span><span><i class="e111-sw" id="e111-s4"></i>ahorro: una por hora</span><span><i class="e111-sw" id="e111-s5"></i>sin batería</span></div>
+</figure>
+<table class="e111-tb" id="e111-tb" aria-live="off"></table>
+<div class="readout texto" id="e111-out" aria-live="polite"><span>Cargando…</span></div></div></section>
+<section><h2>El archivo de instrucciones del proyecto: placa, tareas, presupuesto y reglas que no se negocian</h2><div class="prose"><p>Repetir en cada pedido «usa el ESP32, los pines son estos» cansa y se olvida. La solución es un <b>archivo de instrucciones del proyecto</b> (<i>project instructions file</i>) que la herramienta del asistente lee al empezar cada sesión: se llama <code>AGENTS.md</code> en el formato abierto que varias herramientas aceptan, o <code>CLAUDE.md</code> en Claude Code. Es una nota para un colega nuevo: no explica la teoría, dice <b>qué hay, qué se espera y qué no se toca</b>. El método general pertenece a Ingeniería de software; aquí va lo propio de un firmware, que un asistente suele ignorar: la plataforma exacta, los plazos y los presupuestos.</p><p>Este es el del monitor. Cada línea sale de un capítulo del curso:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln"># AGENTS.md: monitor-01 (firmware del monitor de plantas)</span>
+<span class="ln"></span>
+<span class="ln">## Plataforma</span>
+<span class="ln">- Placa: ESP32-DevKitC V4. Se simula en Wokwi. Núcleo Arduino-ESP32 (sobre ESP-IDF y FreeRTOS).</span>
+<span class="ln">  Lee la versión instalada, no la supongas, y di qué API cambia entre la 2.x y la 3.x.</span>
+<span class="ln">- Lenguaje: C++. Bibliotecas aprobadas: WiFi, WiFiClientSecure, PubSubClient, Wire, SD,</span>
+<span class="ln">  Preferences, esp_task_wdt y esp_ota_ops. Cualquier otra, se pregunta.</span>
+<span class="ln"></span>
+<span class="ln">## Hardware (no se cambia)</span>
+<span class="ln">- LED 2 · botón 14 (INPUT_PULLUP, a GND) · humedad 34 (ADC1: 3200 = 0 %, 1400 = 100 %) · luz 35</span>
+<span class="ln">- I2C: SDA 21, SCL 22 (BMP180 en 0x77, OLED en 0x3C) · SPI: SCK 18, MISO 19, MOSI 23, CS 5 (microSD)</span>
+<span class="ln">- Bomba: relé en el 25, apagado al arrancar, al dormir y cuando el sensor falla.</span>
+<span class="ln"></span>
+<span class="ln">## Tareas (FreeRTOS, fijadas al núcleo 1)</span>
+<span class="ln">- medir: prioridad 3, T = 4 ms · mostrar: 2, T = 10 ms · comunicar: 1, T = 20 ms.</span>
+<span class="ln">- Prioridades por tasa monotónica; U = 0,65 frente a la cota de 0,7798 para 3 tareas.</span>
+<span class="ln">- ISR mínimas: IRAM_ATTR, sin Serial, sin memoria dinámica; solo banderas o colas FromISR.</span>
+<span class="ln"></span>
+<span class="ln">## Presupuesto</span>
+<span class="ln">- Batería 18650 de 2.500 mAh. Ciclo de 600 s: medir 0,5 s a 40 mA, publicar 2 s a 120 mA,</span>
+<span class="ln">  dormir a 10 µA. Meta: 0,443 mA y 235 días; con TLS (+1 s por ciclo) 0,643 mA y 162 días.</span>
+<span class="ln">- Ranuras A/B de 0x140000 bytes: el firmware compilado debe caber en una.</span>
+<span class="ln"></span>
+<span class="ln">## Conectividad</span>
+<span class="ln">- Broker test.mosquitto.org, puerto 8883 con TLS y la CA (Certificate Authority) mosquitto.org.crt.</span>
+<span class="ln">- Identificador de cliente MQTT: monitor-01-&lt;sufijo&gt;.</span>
+<span class="ln">- Temas: curso-iot/&lt;sufijo&gt;/monitor-01/{telemetria,estado,comando,deseado,reportado}.</span>
+<span class="ln">- estado es retenido ("en linea") y su última voluntad es "desconectado".</span>
+<span class="ln">- Telemetría: {"humedad": 42, "temp": 23.5, "luz": 61, "bateria": 3.92, "bomba": false}</span>
+<span class="ln">  y, además, "t" (marca de tiempo) y "v" (la versión): la versión va en la telemetría.</span>
+<span class="ln"></span>
+<span class="ln">## Reglas que no se negocian</span>
+<span class="ln">- Ningún delay() de más de 10 ms fuera de una espera con plazo. Ninguna espera sin plazo.</span>
+<span class="ln">- Perro guardián de tareas de 20 s; se alimenta solo desde el código que prueba que todo va bien.</span>
+<span class="ln">- Cero secretos en el código: van en secretos.h (fuera del repositorio) o en la partición nvs.</span>
+<span class="ln">- Nada de setInsecure(). Se valida la CA y se fija la hora antes del TLS.</span>
+<span class="ln">- Una lectura imposible es una falla, no un dato.</span>
+<span class="ln"></span>
+<span class="ln">## Terminado significa</span>
+<span class="ln">- Compila sin advertencias, publica la versión (1.1.0) en el campo v y pasa las pruebas con la red</span>
+<span class="ln">  cortada, el sensor desconectado y un reinicio a mitad del ciclo.</span>
+<span class="ln">- Antes del código, el asistente lista los supuestos que hizo.</span></code></pre><button type="button" class="ver-todo" aria-expanded="false">Ver las 42 líneas</button><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Mira lo que <b>no</b> está: la teoría, la historia y las preferencias de estilo. Está lo que un asistente no puede adivinar (los pines, las cifras de energía) y lo que cambia el diseño (las prioridades, el presupuesto). Tres reglas de oficio. <b>Se versiona</b>, como el código, porque si cambia la placa o el broker cambia el firmware que se genera. <b>Se lee entero al revisar un resultado</b>, porque revisar es compararlo con él. Y <b>se mantiene corto</b>: un archivo largo se ignora en parte.</p></div><figure class="fig fig-esquema" id="11-diagrama-2"><div class="lienzo"><svg viewBox="0 0 880 450" style="min-width:880px" role="img" aria-label="Tres capas de instrucciones y una de comprobación. Arriba, el archivo de instrucciones del proyecto, con la placa y el SDK, los pines, las tareas y prioridades, el presupuesto de memoria y energía y las reglas que no se negocian. Después, un prompt por pieza: controladores, tareas de tiempo real, energía, conectividad y seguridad con OTA. Luego, lo que entrega el asistente: código, pruebas y la lista de supuestos. Abajo, la comprobación, que no es del asistente sino tuya: la lista de criterios, las pruebas con fallas inyectadas en el simulador y la prueba de larga duración." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="f11diagrama2-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="f11diagrama2-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="f11diagrama2-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="f11diagrama2-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="f11diagrama2-i" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker></defs>
+<text x="20" y="24" class="t t-xs t-b t-m" text-anchor="start">INSTRUCCIONES DE ARRIBA ABAJO, COMPROBACIÓN TUYA ABAJO DEL TODO</text>
+<rect x="20" y="44" width="840" height="76" rx="8" class="caja" style="fill:var(--accent-soft);stroke:var(--accent);stroke-width:2"/>
+<text x="440" y="78" class="t t-s t-b" text-anchor="middle">Archivo de instrucciones del proyecto (AGENTS.md)</text>
+<text x="440" y="94" class="t t-xs t-m" text-anchor="middle">placa y SDK · pines · tareas y prioridades · presupuesto de memoria y energía · reglas que no se negocian</text>
+<path d="M440 120L440 142" class="ln" style="stroke-width:2;stroke:var(--muted);" marker-end="url(#f11diagrama2-m)"/>
+<rect x="20" y="144" width="160" height="66" rx="8" class="caja"/>
+<text x="100" y="181" class="t t-s t-b" text-anchor="middle">Controladores</text>
+<rect x="190" y="144" width="160" height="66" rx="8" class="caja"/>
+<text x="270" y="181" class="t t-s t-b" text-anchor="middle">Tiempo real</text>
+<rect x="360" y="144" width="160" height="66" rx="8" class="caja"/>
+<text x="440" y="181" class="t t-s t-b" text-anchor="middle">Energía</text>
+<rect x="530" y="144" width="160" height="66" rx="8" class="caja"/>
+<text x="610" y="181" class="t t-s t-b" text-anchor="middle">Conectividad</text>
+<rect x="700" y="144" width="160" height="66" rx="8" class="caja"/>
+<text x="780" y="181" class="t t-s t-b" text-anchor="middle">Seguridad y OTA</text>
+<text x="20" y="232" class="t t-xs t-m" text-anchor="start">un prompt por pieza: contexto, objetivo, restricciones, «antes del código dime los supuestos» y «terminado significa»</text>
+<path d="M440 244L440 266" class="ln" style="stroke-width:2;stroke:var(--muted);" marker-end="url(#f11diagrama2-m)"/>
+<rect x="20" y="268" width="840" height="66" rx="8" class="caja"/>
+<text x="440" y="297" class="t t-s t-b" text-anchor="middle">Lo que entrega el asistente</text>
+<text x="440" y="313" class="t t-xs t-m" text-anchor="middle">código · pruebas · la lista de supuestos que hizo</text>
+<path d="M440 334L440 356" class="ln" style="stroke-width:2;stroke:var(--warm);" marker-end="url(#f11diagrama2-w)"/>
+<rect x="20" y="358" width="840" height="76" rx="8" class="caja" style="fill:var(--paper);stroke:var(--good);stroke-width:2"/>
+<text x="440" y="392" class="t t-s t-b" text-anchor="middle">La comprobación es tuya, no del asistente</text>
+<text x="440" y="408" class="t t-xs t-m" text-anchor="middle">lista de criterios de producción · pruebas con fallas en Wokwi (red, sensor, reinicio) · prueba de larga duración</text>
+</svg></div><figcaption><b>Instrucciones de arriba abajo y comprobación al final.</b> El archivo de instrucciones fija la plataforma, los pines, las tareas, el presupuesto y las reglas. Cada pieza (controladores, tiempo real, energía, conectividad, seguridad y OTA) tiene su propio prompt, con «antes del código dime los supuestos» y «terminado significa». Lo que entrega el asistente lo comprueba una persona con la lista de criterios y las pruebas con fallas, no el propio asistente.</figcaption></figure><div class="prose"><p>Cada prompt de las secciones siguientes tiene la misma forma, para que se pueda comparar y reutilizar: <b>contexto</b> (dónde vive, con una referencia al archivo), <b>objetivo</b> (una frase), <b>restricciones</b> (lo que no se negocia), <b>«antes del código, dime los supuestos»</b> y <b>«terminado significa»</b>. Esta última frase es la más importante: convierte un deseo en una prueba.</p></div></section>
+<section><h2>Prompt para los controladores: I2C y SPI con tiempos de espera, reintentos y detección de fallas</h2><div class="prose"><p>Un controlador de sensor escrito para la demo asume que el chip siempre contesta. En el campo un chip se desconecta, el cable se afloja o un dispositivo deja SDA en bajo y el bus queda trabado (lo vio el <a href="07-buses-de-la-placa.html">capítulo 7</a>). Hay tres cosas que un asistente no pondrá solo: un <b>plazo</b> en cada transacción (<code>Wire.setTimeOut</code>, para que <code>endTransmission</code> no espere para siempre), <b>reintentos acotados</b> y una <b>falla</b> distinta de un dato. Para liberar un bus trabado, el maestro da hasta <b>nueve pulsos de SCL</b>: con ellos el esclavo termina el byte que había dejado a medias, suelta SDA y una condición de parada cierra la transacción.</p></div><div class="prompt"><div class="prompt-title"><span class="tag">Prompt para la IA</span><h3>Prompt para los controladores del BMP180, la pantalla OLED y la microSD</h3></div><div class="code-copia"><pre><code>Contexto: monitor-01, sigue AGENTS.md. BMP180 en 0x77 y OLED SSD1306 en 0x3C, ambos en el I2C de SDA 21 y SCL 22; microSD por SPI con CS 5. Núcleo Arduino-ESP32.
+Objetivo: tres módulos (bmp, pantalla y tarjeta), cada uno con begin() y una función que devuelve un estado (OK, REINTENTO o FALLA) además del valor.
+- Cada transacción I2C con plazo de 50 ms (Wire.setTimeOut). Si endTransmission devuelve un código distinto de 0, es una falla: ante un NACK reintenta hasta 2 veces con 5 ms de pausa; ante un plazo vencido, intenta liberar el bus con hasta 9 pulsos de SCL y reintenta una vez.
+- Una lectura imposible (temperatura fuera de −20 a 60 °C, o humedad cruda menor de 300 o mayor de 3900) es una falla del sensor, no un dato: no se publica como medida y la bomba se apaga.
+- Tres fallas seguidas marcan el sensor como caído y se reporta en el estado; el monitor sigue sin él.
+- El bus I2C se comparte entre medir y mostrar: un mutex con herencia de prioridad y 20 ms de plazo en xSemaphoreTake. Nunca se bloquea sin plazo.
+- La microSD es opcional: si SD.begin(5) falla, se sigue sin registro. Cada línea de /lecturas.csv se abre, escribe y cierra.
+Restricciones: sin bibliotecas nuevas; ningún delay() de más de 10 ms fuera de los reintentos.
+Antes del código, dime los supuestos (por ejemplo, qué versión de Wire usas) y espera mi respuesta.
+Terminado: compila, y con el BMP180 quitado del diagrama el monitor reporta la falla en lugar de inventar un valor.</code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div></div><div class="prose"><p>Quitar el sensor es una <b>falla inyectada</b>: la comprobación no es leer el código, es provocar la falla y ver qué hace el monitor.</p></div></section>
+<section><h2>Prompt para las tareas de tiempo real: ISR mínimas, colas entre tareas, prioridades justificadas y <i>watchdog</i></h2><div class="prose"><p>Un asistente reparte el trabajo en tareas si se lo pides, pero elige las prioridades «a ojo»: todas en 1, o la de la red sobre la que mide. Lo que enseñó el <a href="05-tiempo-real.html">capítulo 5</a> es que las prioridades se <b>calculan</b>: por tasa monotónica el periodo menor recibe la prioridad mayor, y la utilización se compara con una cota. El prompt le pide el cálculo y lo deja a la vista.</p></div><figure class="fig fig-esquema" id="11-diagrama-3"><div class="lienzo"><svg viewBox="0 0 900 470" style="min-width:900px" role="img" aria-label="La estructura de tareas que se le pide al asistente. El botón del GPIO 14 dispara una ISR mínima que solo manda un evento a una cola de ocho; la tarea del botón filtra el rebote. La tarea medir, de mayor prioridad, escribe la lectura en una cola de largo uno con xQueueOverwrite; mostrar y comunicar la leen con xQueuePeek sin quitarla. El bus I2C, que comparten medir (BMP180) y mostrar (OLED), se protege con un mutex con herencia de prioridad. Cada tarea alimenta al perro guardián solo cuando completó su trabajo." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="f11diagrama3-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="f11diagrama3-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="f11diagrama3-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="f11diagrama3-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="f11diagrama3-i" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker></defs>
+<text x="20" y="24" class="t t-xs t-b t-m" text-anchor="start">TAREAS DEL MONITOR: ISR MÍNIMAS, COLAS QUE NO BLOQUEAN Y UN MUTEX PARA EL BUS</text>
+<rect x="20" y="60" width="150" height="56" rx="8" class="caja" style="fill:var(--paper)"/>
+<text x="95" y="84" class="t t-s t-b" text-anchor="middle">Botón GPIO 14</text>
+<text x="95" y="100" class="t t-xs t-m" text-anchor="middle">INPUT_PULLUP</text>
+<rect x="210" y="60" width="170" height="56" rx="8" class="caja" style="stroke:var(--warm);stroke-width:2"/>
+<text x="295" y="84" class="t t-s t-b" text-anchor="middle">ISR mínima</text>
+<text x="295" y="100" class="t t-xs t-m" text-anchor="middle">IRAM_ATTR, sin Serial</text>
+<rect x="420" y="60" width="170" height="56" rx="8" class="caja"/>
+<text x="505" y="84" class="t t-s t-b" text-anchor="middle">Cola de eventos</text>
+<text x="505" y="100" class="t t-xs t-m" text-anchor="middle">largo 8</text>
+<rect x="630" y="60" width="170" height="56" rx="8" class="caja"/>
+<text x="715" y="84" class="t t-s t-b" text-anchor="middle">Tarea botón</text>
+<text x="715" y="100" class="t t-xs t-m" text-anchor="middle">filtra el rebote, 50 ms</text>
+<path d="M170 88L206 88" class="ln" style="stroke-width:2;stroke:var(--muted);" marker-end="url(#f11diagrama3-m)"/>
+<path d="M380 88L416 88" class="ln" style="stroke-width:2;stroke:var(--warm);" marker-end="url(#f11diagrama3-w)"/>
+<text x="398" y="70" class="t t-xs t-m" text-anchor="middle">FromISR</text>
+<path d="M590 88L626 88" class="ln" style="stroke-width:2;stroke:var(--muted);" marker-end="url(#f11diagrama3-m)"/>
+<rect x="20" y="190" width="190" height="70" rx="8" class="caja" style="fill:var(--accent-soft);stroke:var(--accent);stroke-width:2"/>
+<text x="115" y="213" class="t t-s t-b" text-anchor="middle">medir</text>
+<text x="115" y="229" class="t t-xs t-m" text-anchor="middle">prioridad 3 · T = 4 ms</text>
+<text x="115" y="245" class="t t-xs t-m" text-anchor="middle">ADC y BMP180</text>
+<rect x="300" y="190" width="220" height="70" rx="8" class="caja"/>
+<text x="410" y="213" class="t t-s t-b" text-anchor="middle">Cola de largo 1</text>
+<text x="410" y="229" class="t t-xs t-m" text-anchor="middle">xQueueOverwrite: nunca bloquea</text>
+<text x="410" y="245" class="t t-xs t-m" text-anchor="middle">guarda siempre el último valor</text>
+<rect x="620" y="170" width="180" height="50" rx="8" class="caja"/>
+<text x="710" y="191" class="t t-s t-b" text-anchor="middle">mostrar</text>
+<text x="710" y="207" class="t t-xs t-m" text-anchor="middle">prioridad 2 · T = 10 ms</text>
+<rect x="620" y="240" width="180" height="50" rx="8" class="caja"/>
+<text x="710" y="261" class="t t-s t-b" text-anchor="middle">comunicar</text>
+<text x="710" y="277" class="t t-xs t-m" text-anchor="middle">prioridad 1 · T = 20 ms</text>
+<path d="M210 225L296 225" class="ln" style="stroke-width:2;stroke:var(--accent);" marker-end="url(#f11diagrama3-a)"/>
+<path d="M520 205L616 195" class="ln" style="stroke-width:2;stroke:var(--muted);" marker-end="url(#f11diagrama3-m)"/>
+<path d="M520 245L616 265" class="ln" style="stroke-width:2;stroke:var(--muted);" marker-end="url(#f11diagrama3-m)"/>
+<text x="568" y="238" class="t t-xs t-m" text-anchor="middle">xQueuePeek</text>
+<rect x="20" y="330" width="310" height="60" rx="8" class="caja"/>
+<text x="175" y="348" class="t t-s t-b" text-anchor="middle">Mutex del bus I2C</text>
+<text x="175" y="364" class="t t-xs t-m" text-anchor="middle">lo comparten medir (BMP180) y mostrar (OLED)</text>
+<text x="175" y="380" class="t t-xs t-m" text-anchor="middle">herencia de prioridad y plazo en xSemaphoreTake</text>
+<path d="M115 260L115 330" class="ln" style="stroke-width:1.6;stroke:var(--muted); stroke-dasharray:6 4;"/>
+<rect x="420" y="330" width="380" height="60" rx="8" class="caja" style="stroke:var(--good);stroke-width:2"/>
+<text x="610" y="356" class="t t-s t-b" text-anchor="middle">Perro guardián de tareas: 20 s</text>
+<text x="610" y="372" class="t t-xs t-m" text-anchor="middle">cada tarea lo alimenta solo después de completar su trabajo</text>
+<text x="20" y="430" class="t t-xs t-m" text-anchor="start">Prioridades por tasa monotónica: el periodo menor, la prioridad mayor. Con C = 1, 2 y 4 ms, U = 0,65, bajo la cota 0,7798.</text>
+</svg></div><figcaption><b>La estructura que se le pide al asistente.</b> La interrupción del botón solo manda un evento a una cola. La tarea medir, de mayor prioridad, escribe en una cola de largo uno que nunca bloquea, y mostrar y comunicar leen sin quitar. El bus I2C se protege con un mutex con herencia de prioridad. Cada tarea alimenta al perro guardián solo cuando completó su trabajo.</figcaption></figure><div class="prompt"><div class="prompt-title"><span class="tag">Prompt para la IA</span><h3>Prompt para las tareas de tiempo real del monitor</h3></div><div class="code-copia"><pre><code>Contexto: monitor-01, sigue AGENTS.md. Tres tareas FreeRTOS fijadas al núcleo 1 con xTaskCreatePinnedToCore: medir (prioridad 3, T = 4 ms, C = 1 ms), mostrar (2, T = 10 ms, C = 2 ms) y comunicar (1, T = 20 ms, C = 4 ms).
+Objetivo: la estructura de tareas, colas y sincronización; la lógica de cada tarea va después.
+- Prioridades por tasa monotónica. En un comentario, muestra U = Σ C/T = 0,65 frente a la cota de Liu y Layland para 3 tareas, 0,7798.
+- Cada tarea usa vTaskDelayUntil (no vTaskDelay ni delay), para no acumular deriva.
+- ISR del botón del GPIO 14: IRAM_ATTR, sin Serial y sin memoria dinámica; solo xQueueSendFromISR a una cola de 8 eventos. Una tarea filtra el rebote (50 ms).
+- medir deja la lectura en una cola de largo 1 con xQueueOverwrite; mostrar y comunicar la leen con xQueuePeek. Ninguna cola puede bloquear a medir.
+- El bus I2C compartido va con mutex con herencia de prioridad y plazo en xSemaphoreTake.
+- Perro guardián de tareas de 20 s con esp_task_wdt_add por tarea. Cada tarea lo alimenta solo tras completar su trabajo; comunicar, tras cada paso de red. Nunca desde una ISR ni desde un temporizador.
+- Cuenta los plazos vencidos de cada tarea y publícalos en el estado.
+Restricciones: comprueba el valor de retorno de cada xTaskCreatePinnedToCore, xQueueCreate y xSemaphoreCreateMutex; sin variables compartidas sin protección.
+Antes del código, dime los supuestos y espera mi respuesta.
+Terminado: compila; una prueba fuerza que mostrar tarde 30 ms y medir no pierde ningún plazo; otra deja una tarea sin alimentar al perro y la placa se reinicia.</code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div></div><div class="prose"><p>Dos comprobaciones merecen subrayarse. El asistente debe <b>mostrar el cálculo de la utilización</b>: si no sale 0,65, o si cambió los tiempos para que salga, inventó. Y «una prueba deja una tarea sin alimentar al perro» obliga a que el <i>watchdog</i> esté <b>conectado</b>, no solo declarado.</p></div></section>
+<section><h2>Prompt para la energía: ciclo de trabajo, sueño profundo y presupuesto de batería calculado</h2><div class="prose"><p>El asistente casi nunca duerme al microcontrolador si no se le dice: un <code>delay(600000)</code> es, para la batería, diez minutos con la radio y la CPU encendidas. El <a href="06-consumo-de-energia.html">capítulo 6</a> dio las cifras del monitor y el prompt las repite. Dos detalles hacen la diferencia: pedirle que <b>calcule antes de programar</b> y que sepa <b>qué sobrevive al sueño</b>.</p><p>Las tareas del capítulo 5 y el sueño profundo conviven así: las tareas corren <b>dentro de la ventana despierta</b> y la de menor prioridad, comunicar, avisa al terminar y da la orden de dormir. Un ciclo normal dura unos 2,5 s despierto; uno con riego dura más (30 s de bomba en el esqueleto) y su costo va aparte, porque la bomba tiene su propia fuente (<a href="04-sensores-y-actuadores.html">capítulo 4</a>). Lo que sobrevive al sueño vive en la memoria RTC (<i>Real-Time Clock</i>, reloj de tiempo real: una zona que sigue alimentada al dormir) y la hora se fija por NTP (<i>Network Time Protocol</i>, protocolo de hora de red). En batería, <code>mostrar</code> se apaga: una pantalla encendida cuesta más que todo el sueño.</p></div><figure class="fig fig-flujo" id="11-diagrama-4"><div class="lienzo"><svg viewBox="0 0 900 460" style="min-width:900px" role="img" aria-label="La ventana despierta del monitor, con sus plazos y su camino de falla. El temporizador RTC despierta el chip; se apaga la bomba y se libera el pin retenido; se mide y la lectura entra al búfer circular de la memoria RTC. Si toca intentar la red, se conecta al Wi-Fi en menos de 8 segundos, se fija la hora por NTP en menos de 5 y se abre la sesión TLS y MQTT en menos de 5. Si todo sale bien, se publica el búfer completo en orden y se vacía; si algo falla, se cuenta el fallo y se saltan 1, 3 o 7 ciclos con espera exponencial. En los dos casos, se apaga la bomba y se duerme en sueño profundo hasta el próximo ciclo." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="f11diagrama4-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="f11diagrama4-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="f11diagrama4-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="f11diagrama4-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="f11diagrama4-i" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker></defs>
+<text x="20" y="24" class="t t-xs t-b t-m" text-anchor="start">UNA VENTANA DE POCOS SEGUNDOS: CADA PASO CON SU PLAZO Y UN CAMINO DE FALLA</text>
+<rect x="20" y="50" width="150" height="64" rx="8" class="caja" style="fill:var(--accent-soft)"/>
+<text x="95" y="70" class="t t-s t-b" text-anchor="middle">Despierta</text>
+<text x="95" y="86" class="t t-xs t-m" text-anchor="middle">temporizador de la RTC</text>
+<text x="95" y="102" class="t t-xs t-m" text-anchor="middle">bomba apagada</text>
+<rect x="200" y="50" width="150" height="64" rx="8" class="caja"/>
+<text x="275" y="70" class="t t-s t-b" text-anchor="middle">Mide</text>
+<text x="275" y="86" class="t t-xs t-m" text-anchor="middle">0,5 s a 40 mA</text>
+<text x="275" y="102" class="t t-xs t-m" text-anchor="middle">va al búfer RTC</text>
+<rect x="380" y="50" width="150" height="64" rx="8" class="caja"/>
+<text x="455" y="70" class="t t-s t-b" text-anchor="middle">¿Toca intentar?</text>
+<text x="455" y="86" class="t t-xs t-m" text-anchor="middle">según los ciclos saltados</text>
+<text x="455" y="102" class="t t-xs t-m" text-anchor="middle">no: guarda y duerme</text>
+<rect x="560" y="50" width="150" height="64" rx="8" class="caja"/>
+<text x="635" y="70" class="t t-s t-b" text-anchor="middle">Wi-Fi</text>
+<text x="635" y="86" class="t t-xs t-m" text-anchor="middle">plazo 8 s</text>
+<text x="635" y="102" class="t t-xs t-m" text-anchor="middle">120 mA</text>
+<rect x="740" y="50" width="140" height="64" rx="8" class="caja"/>
+<text x="810" y="70" class="t t-s t-b" text-anchor="middle">Hora (NTP)</text>
+<text x="810" y="86" class="t t-xs t-m" text-anchor="middle">plazo 5 s</text>
+<text x="810" y="102" class="t t-xs t-m" text-anchor="middle">la hora antes del TLS</text>
+<path d="M170 82L196 82" class="ln" style="stroke-width:2;stroke:var(--muted);" marker-end="url(#f11diagrama4-m)"/>
+<path d="M350 82L376 82" class="ln" style="stroke-width:2;stroke:var(--muted);" marker-end="url(#f11diagrama4-m)"/>
+<path d="M530 82L556 82" class="ln" style="stroke-width:2;stroke:var(--good);" marker-end="url(#f11diagrama4-g)"/>
+<text x="543" y="70" class="t t-xs t-m" text-anchor="middle">sí</text>
+<path d="M710 82L736 82" class="ln" style="stroke-width:2;stroke:var(--good);" marker-end="url(#f11diagrama4-g)"/>
+<rect x="740" y="170" width="140" height="64" rx="8" class="caja"/>
+<text x="810" y="190" class="t t-s t-b" text-anchor="middle">TLS y MQTT</text>
+<text x="810" y="206" class="t t-xs t-m" text-anchor="middle">plazo 5 s</text>
+<text x="810" y="222" class="t t-xs t-m" text-anchor="middle">CA validada</text>
+<path d="M810 114L810 166" class="ln" style="stroke-width:2;stroke:var(--good);" marker-end="url(#f11diagrama4-g)"/>
+<rect x="560" y="170" width="150" height="64" rx="8" class="caja" style="stroke:var(--good);stroke-width:2"/>
+<text x="635" y="190" class="t t-s t-b" text-anchor="middle">Publica el búfer</text>
+<text x="635" y="206" class="t t-xs t-m" text-anchor="middle">todo en orden</text>
+<text x="635" y="222" class="t t-xs t-m" text-anchor="middle">y lo vacía</text>
+<path d="M740 202L714 202" class="ln" style="stroke-width:2;stroke:var(--good);" marker-end="url(#f11diagrama4-g)"/>
+<rect x="380" y="170" width="150" height="64" rx="8" class="caja" style="fill:var(--accent-soft);stroke:var(--good);stroke-width:2"/>
+<text x="455" y="190" class="t t-s t-b" text-anchor="middle">Éxito</text>
+<text x="455" y="206" class="t t-xs t-m" text-anchor="middle">fallos = 0</text>
+<text x="455" y="222" class="t t-xs t-m" text-anchor="middle">salta 0 ciclos</text>
+<path d="M560 202L534 202" class="ln" style="stroke-width:2;stroke:var(--good);" marker-end="url(#f11diagrama4-g)"/>
+<rect x="20" y="290" width="250" height="76" rx="8" class="caja" style="stroke:var(--warm);stroke-width:2"/>
+<text x="145" y="316" class="t t-s t-b" text-anchor="middle">Falla (Wi-Fi, NTP o MQTT)</text>
+<text x="145" y="332" class="t t-xs t-m" text-anchor="middle">la lectura sigue en el búfer</text>
+<text x="145" y="348" class="t t-xs t-m" text-anchor="middle">fallos + 1; salta 2^fallos − 1 ciclos (tope 7)</text>
+<path d="M600 114L600 150L145 150L145 290" class="ln" style="stroke-width:1.6;stroke:var(--warm); stroke-dasharray:6 4;" marker-end="url(#f11diagrama4-w)"/>
+<text x="372" y="144" class="t t-xs t-m" text-anchor="middle" style="fill:var(--warm)">si falla un paso</text>
+<rect x="380" y="290" width="500" height="76" rx="8" class="caja" style="fill:var(--paper);stroke:var(--accent);stroke-width:2"/>
+<text x="630" y="316" class="t t-s t-b" text-anchor="middle">Siempre: bomba apagada y pin retenido, y a dormir</text>
+<text x="630" y="332" class="t t-xs t-m" text-anchor="middle">esp_deep_sleep_start(): 10 µA durante unos 597 s</text>
+<text x="630" y="348" class="t t-xs t-m" text-anchor="middle">el perro guardián reinicia si pasan 20 s sin alimentarlo</text>
+<path d="M270 328L376 328" class="ln" style="stroke-width:2;stroke:var(--warm);" marker-end="url(#f11diagrama4-w)"/>
+<path d="M455 234L455 286" class="ln" style="stroke-width:2;stroke:var(--good);" marker-end="url(#f11diagrama4-g)"/>
+<text x="20" y="410" class="t t-xs t-m" text-anchor="start">Los plazos de red suman 18 s como máximo; el ciclo normal dura unos 2,5 s y uno con riego dura más (+30 s), con el perro alimentado.</text>
+</svg></div><figcaption><b>Una ventana despierta de pocos segundos.</b> El temporizador despierta el chip, se mide y la lectura entra al búfer de la memoria RTC. Si toca intentar la red, se conecta al Wi-Fi (8 s de plazo), se fija la hora (5 s) y se abre el TLS y el MQTT (5 s). Si todo sale bien, se publica el búfer; si algo falla, se cuenta el fallo y se saltan ciclos con espera exponencial. En los dos casos, bomba apagada, pin retenido y sueño profundo. El perro guardián mide tiempo sin alimentarlo: un riego largo lo alimenta cada segundo.</figcaption></figure><div class="prompt"><div class="prompt-title"><span class="tag">Prompt para la IA</span><h3>Prompt para el ciclo de energía del monitor</h3></div><div class="code-copia"><pre><code>Contexto: monitor-01, sigue AGENTS.md. Batería 18650 de 2.500 mAh; sueño profundo con temporizador 10 µA; medir 0,5 s a 40 mA; conectar y publicar 2 s a 120 mA (picos de 240 mA); ciclo de 600 s.
+Objetivo: el ciclo despertar, medir, publicar y dormir, con su presupuesto calculado.
+- Antes del código, calcula el promedio en mA y los días de batería con esas cifras. El resultado esperado es 0,443 mA y 235 días; repite con 1 s extra por el saludo TLS. Si tus números difieren, di qué supuesto cambió.
+- Entre ciclos: esp_sleep_enable_timer_wakeup y esp_deep_sleep_start. delay() nunca sustituye al sueño.
+- Antes de dormir: bomba apagada, gpio_hold_en((gpio_num_t)25) y gpio_deep_sleep_hold_en(). Al despertar: primero el pin de la bomba como salida en bajo y recién entonces gpio_hold_dis((gpio_num_t)25) y gpio_deep_sleep_hold_dis().
+- Lo que debe sobrevivir al sueño (contador de ciclos, búfer, fallos y estado de la bomba) va en RTC_DATA_ATTR; lo demás se da por perdido.
+- Plazos de la ventana: Wi-Fi 8 s, NTP 5 s, TLS y MQTT 5 s; si vencen, se duerme igual. Guarda el canal y el BSSID del Wi-Fi para reconectar rápido.
+- Con la batería baja (la tensión de umbral la fijas tú, por ejemplo 3,4 V, y se mide con la celda real) pasa a un ciclo de 60 minutos.
+- OLED apagada en batería. Bluetooth sin iniciar. El riego se cuenta aparte: la bomba tiene su fuente.
+Antes del código, dime los supuestos y espera mi respuesta.
+Terminado: el código y una tabla con el promedio, los días y qué pasa con cada supuesto (con TLS, con un ciclo de 20 minutos, con 0,25 s de medición).</code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div></div><div class="prose"><p>La tabla que pide el último renglón es una comprobación barata: coincide con la del capítulo 6 o no. Quien responde «durará más de un año» sin su cuenta está adivinando.</p></div></section>
+<section><h2>Prompt para la conectividad: MQTT con TLS, reconexión con espera exponencial y mensajes guardados mientras no hay red</h2><div class="prose"><p>La red falla, y mucho más en un campo que en un laboratorio. La reacción ingenua es reintentar en un bucle, que gasta batería (hasta 8 s a 120 mA por intento) y, si miles de unidades lo hacen a la vez, tumba al <i>broker</i>. La reacción de producción es la <b>espera exponencial</b> (<i>exponential backoff</i>): tras cada fallo se espera el doble, con un tope, y se agrega un poco de azar (<i>jitter</i>) para que las unidades no vuelvan sincronizadas. En el monitor que duerme, «esperar» significa <b>saltar ciclos</b>: tras 1, 2 o 3 fallos seguidos se saltan 1, 3 o 7 ciclos y el tope es 7 (70 minutos).</p><p>Las cuentas del laboratorio 2 de este capítulo muestran el costo. Con 8 s de Wi-Fi por intento, un corte de red cuesta <b>1,643 mA</b> de promedio si se reintenta en cada ciclo, y <b>0,243 mA</b> si se espera con tope de 7 ciclos (un intento cada 8). Mientras tanto, las lecturas no se pierden: se guardan en un búfer en la memoria RTC (24 lecturas, 4 horas) y, al volver la red, se publican en orden con su marca de tiempo.</p></div><div class="prompt"><div class="prompt-title"><span class="tag">Prompt para la IA</span><h3>Prompt para la conectividad MQTT con TLS</h3></div><div class="code-copia"><pre><code>Contexto: monitor-01, sigue AGENTS.md. Biblioteca PubSubClient (publica con QoS 0) sobre WiFiClientSecure; broker test.mosquitto.org, puerto 8883; la CA (mosquitto.org.crt) está en ca.h.
+Objetivo: una función publicarBufer() y la lógica de reintento por ciclos.
+- Valida el servidor con setCACert y fija la hora por NTP antes de conectar (sin hora, el certificado parece caducado). Prohibido setInsecure().
+- Identificador de cliente único: monitor-01-&lt;sufijo&gt;. El broker expulsa al cliente anterior si dos usan el mismo.
+- Última voluntad: curso-iot/&lt;sufijo&gt;/monitor-01/estado, "desconectado", retenida. Al conectar, publica "en linea" retenido. Un disconnect() limpio no la dispara y "en linea" quedaría retenido: antes de dormir publica "desconectado" retenido.
+- Keep alive de 15 s y plazo de socket de 5 s. Ninguna espera sin plazo.
+- Cada fallo suma uno, con tope de 3 antes de desplazar (1 &lt;&lt; fallos); se saltan 2^fallos − 1 ciclos (1, 3 o 7), más un ciclo extra al azar. Un éxito pone los fallos en 0.
+- Sin red, cada lectura va a un búfer circular de 24 en la memoria RTC; si se llena, se descarta la más vieja y se cuenta.
+- Al volver la red, publica el búfer completo en orden, con el campo t, y vacía solo lo que se publicó con éxito.
+- Suscríbete a comando; ejecuta {"regar": s} solo si no pasó valido_hasta y nunca más de 60 s seguidos, aunque la nube pida más. Un comando retenido se entrega en cada despertar: tras ejecutarlo, borra el retenido (publica uno vacío) o guarda en RTC el id del último ejecutado y no lo repitas.
+Antes del código, dime los supuestos y espera mi respuesta.
+Terminado: pruebas que (1) cortan la red durante 6 ciclos y muestran 6 lecturas guardadas y publicadas en orden, (2) devuelven un certificado inválido y la conexión se rechaza, (3) repiten un comando ya ejecutado y otro vencido y la bomba no se mueve.</code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div></div></section>
+<section><h2>Prompt para la seguridad y la OTA: secretos fuera del código, identidad por dispositivo e imagen firmada con reversión</h2><div class="prose"><p>La seguridad es donde el asistente es más generoso con lo equivocado: te entrega la clave del Wi-Fi como un literal, un certificado de ejemplo pegado en el código y un <code>setInsecure()</code> «para que funcione». Con una OTA el riesgo es otro: puede escribir la imagen <b>sobre la ranura que corre</b> o confirmar la versión nueva en la primera línea de <code>setup()</code>, lo que anula la reversión (el <a href="10-seguridad-y-actualizaciones.html">laboratorio 1 del capítulo 10</a> lo mostró). Por eso el prompt fija el <b>orden</b>: descargar, verificar, activar, arrancar a prueba, comprobar la salud y confirmar antes de dormir.</p></div><div class="prompt"><div class="prompt-title"><span class="tag">Prompt para la IA</span><h3>Prompt para los secretos, la identidad y la actualización remota</h3></div><div class="code-copia"><pre><code>Contexto: monitor-01, sigue AGENTS.md. Tabla de particiones con ota_0 y ota_1 de 0x140000. Versiones: 1.0.0 de fábrica, 1.1.0 buena y 1.2.0 que falla al arrancar.
+Objetivo: la gestión de secretos y la actualización OTA con reversión.
+- Secretos: la clave del Wi-Fi y el sufijo, en secretos.h (en .gitignore, con un secretos.h.ejemplo en el repositorio) o en Preferences. Ningún literal en el .ino y ningún secreto en los mensajes de log.
+- Identidad: el identificador y el certificado del dispositivo vienen de la partición nvs, uno por unidad; no hay una clave común para toda la flota.
+- Versión: const char *VERSION en un solo lugar y se publica en el campo v de la telemetría.
+- OTA: la imagen llega solo por HTTPS validado y se escribe en la ranura inactiva con esp_ota_begin, esp_ota_write y esp_ota_end. Se verifica la imagen antes de esp_ota_set_boot_partition. Nunca se escribe sobre la ranura que corre.
+- Reversión: la imagen nueva arranca en PENDING_VERIFY. Confirma en la primera ventana, antes de dormir, con esp_ota_mark_app_valid_cancel_rollback(): tras publicar bien o, sin red, tras una prueba de salud local (sensor y hora). Nunca duermas en PENDING_VERIFY: despertar es un reinicio y la imagen pasa a ABORTED. Si la prueba falla, esp_ota_mark_app_invalid_rollback_and_reboot().
+- No instales una versión menor que la actual.
+Restricciones: sin servicios de red abiertos (Telnet, FTP, HTTP) en producción.
+Antes del código, dime los supuestos y espera mi respuesta.
+Terminado: una prueba instala la 1.1.0, otra instala la 1.2.0 y el monitor vuelve a la 1.1.0; con el .gitignore puesto, git status no muestra secretos.h.</code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div></div><div class="prose"><p>Un matiz honesto: la reversión necesita que el cargador se haya compilado con ella activada. En Arduino-ESP32 eso depende de cómo se construyó el núcleo; comprueba en tu versión si lo trae y, si no, pide ESP-IDF (como se explicó en el capítulo 10).</p></div><div class="lab" id="11-lab-2"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Arma el prompt por piezas: activa cada criterio (perro guardián, sueño profundo, TLS, OTA) y mira el código y el consumo que cambian</h3></div><p class="hint">Cada casilla agrega al prompt la frase que corresponde, cambia una línea del código generado (en rojo lo que hace la demo, en verde lo que pide la pieza) y recalcula el consumo con el modelo del curso (2.500 mAh, 10 µA, 0,5 s a 40 mA y 2 s a 120 mA). Los dos deslizadores son supuestos tuyos: los segundos extra del saludo TLS y el tamaño del firmware compilado. Pruebas guiadas: (1) quita todo: 120 mA y 20,8 horas; (2) activa solo el sueño: 0,443 mA y 235 días; (3) suma el TLS con 1 s extra: 0,643 mA y 162 días; (4) activa la OTA y sube el firmware a 1.400 KiB: ya no cabe en una ranura A/B de 1.280 KiB.</p><style>
+[id="11-lab-2"] .e112-sel{display:grid;gap:4px;font:600 .82rem var(--f-display);color:var(--muted)}
+[id="11-lab-2"] .e112-sel input[type=range]{width:100%;min-width:0}
+[id="11-lab-2"] .e112-col{display:grid;gap:10px;margin:10px 0}
+[id="11-lab-2"] .e112-box{min-width:0;border:1px solid var(--line);border-radius:10px;background:var(--card);padding:8px 10px}
+[id="11-lab-2"] .e112-box h4{margin:0 0 6px;font:700 .85rem var(--f-display);color:var(--ink)}
+[id="11-lab-2"] .e112-pre{margin:0;font:500 .76rem/1.45 var(--f-mono);color:var(--ink);white-space:pre-wrap;overflow-wrap:anywhere}
+[id="11-lab-2"] .e112-pre .mal{color:var(--warm)}
+[id="11-lab-2"] .e112-pre .bien{color:var(--good)}
+[id="11-lab-2"] .e112-pre .com{color:var(--muted)}
+[id="11-lab-2"] .e112-tb{width:100%;border-collapse:collapse;font:500 .8rem var(--f-display)}
+[id="11-lab-2"] .e112-tb th,[id="11-lab-2"] .e112-tb td{border-bottom:1px solid var(--line);padding:4px 6px;text-align:left;vertical-align:top;color:var(--ink)}
+[id="11-lab-2"] .e112-tb th{font-weight:700;color:var(--muted)}
+[id="11-lab-2"] .e112-tb td.n{white-space:nowrap}
+[id="11-lab-2"] .e112-barra{height:12px;border-radius:6px;background:var(--paper);border:1px solid var(--line);overflow:hidden;margin:4px 0}
+[id="11-lab-2"] .e112-barra i{display:block;height:100%;background:var(--good)}
+[id="11-lab-2"] .e112-barra i.mal{background:var(--warm)}
+@media (min-width:760px){[id="11-lab-2"] .e112-col{grid-template-columns:1fr 1fr}}
+</style>
+<div class="opciones">
+  <label><span><input type="checkbox" id="e112-wd"> Perro guardián de tareas (20 s)</span></label>
+  <label><span><input type="checkbox" id="e112-sl"> Sueño profundo cada 10 min</span></label>
+  <label><span><input type="checkbox" id="e112-rc"> Búfer en la memoria RTC y espera exponencial</span></label>
+  <label><span><input type="checkbox" id="e112-tl"> TLS al puerto 8883 con la CA</span></label>
+  <label><span><input type="checkbox" id="e112-se"> Secretos fuera del código</span></label>
+  <label><span><input type="checkbox" id="e112-ot"> Actualización A/B con reversión</span></label>
+  <label><span><input type="checkbox" id="e112-is"> ISR mínima, cola y tareas con prioridades</span></label>
+</div>
+<div class="opciones">
+  <label class="e112-sel">Tiempo extra por el apretón de manos TLS <output id="e112-x-o">1,0 s</output>
+    <input id="e112-x" type="range" min="0.5" max="3" step="0.5" value="1" aria-label="Segundos extra que añade el apretón de manos TLS a cada ventana despierta">
+  </label>
+  <label class="e112-sel">Tamaño del firmware compilado <output id="e112-k-o">1000 KiB</output>
+    <input id="e112-k" type="range" min="600" max="1600" step="50" value="1000" aria-label="Tamaño del firmware compilado en kibibytes">
+  </label>
+</div>
+<div class="btns">
+  <button type="button" id="e112-todo" class="primary">Activar todo</button>
+  <button type="button" id="e112-nada">Quitar todo (el prompt corto)</button>
+</div>
+<div class="e112-col">
+  <div class="e112-box"><h4>El prompt que armaste</h4><pre class="e112-pre" id="e112-pr"></pre></div>
+  <div class="e112-box"><h4>Lo que cambia en el código generado</h4><pre class="e112-pre" id="e112-co"></pre></div>
+</div>
+<div class="e112-box">
+  <h4>Lo que cambia en el consumo y en la memoria</h4>
+  <table class="e112-tb" id="e112-tb"></table>
+  <div class="e112-barra" aria-hidden="true"><i id="e112-b"></i></div>
+</div>
+<div class="readout texto" id="e112-out" aria-live="polite"><span>Cargando…</span></div></div></section>
+<section><h2>Revisar lo generado: la lista de criterios de producción, las pruebas en el simulador y las pruebas de larga duración</h2><div class="prose"><p>Cuando el asistente entrega, empieza el <b>revisor</b>. Revisar firmware no es leer el código buscando errores: es comprobar una <b>lista de criterios</b>, cada uno con una prueba, y la lista sale del archivo de instrucciones. Estos son los doce del monitor; el laboratorio 1 mide cuatro de ellos en la línea de tiempo (el 6, el 7, el 8 y el 9) y los otros ocho dependen de lo que se pidió.</p><div class="tbl"><table><thead><tr><th>#</th><th>Criterio</th><th>Cómo se comprueba</th><th>Cap.</th></tr></thead><tbody><tr><td>1</td><td>Ninguna espera sin plazo; ningún <code>delay()</code> largo en el camino principal</td><td>Buscar <code>delay(</code> y <code>while</code> sin salida; cortar la red y ver que el ciclo termina</td><td>3, 5</td></tr><tr><td>2</td><td>ISR mínimas: <code>IRAM_ATTR</code>, sin <code>Serial</code>, solo bandera o cola <code>FromISR</code></td><td>Leer cada ISR; pulsar el botón 50 veces seguidas y comprobar que no se pierde ni se bloquea nada</td><td>3</td></tr><tr><td>3</td><td>Prioridades justificadas: tasa monotónica y U calculada</td><td>El comentario con U = 0,65 y 0,7798 y los tiempos de cada tarea</td><td>5</td></tr><tr><td>4</td><td>Lecturas con plazo, reintento acotado y falla distinta de un dato</td><td>Quitar el BMP180 del diagrama; llevar el potenciómetro al tope</td><td>4, 7</td></tr><tr><td>5</td><td>Bomba segura: apagada al arrancar y al dormir, con tiempo máximo y límite local aunque la nube pida más</td><td>Reiniciar a mitad del riego; publicar un comando de 300 s y otro retenido que no se repita</td><td>4, 9</td></tr><tr><td>6</td><td>Perro guardián alimentado solo desde el código que prueba que todo va bien</td><td>Dejar una tarea sin alimentarlo y ver el reinicio</td><td>3</td></tr><tr><td>7</td><td>Presupuesto calculado y medido: promedio en mA y días</td><td>La tabla coincide con el capítulo 6; con un amperímetro en la placa real, también</td><td>6</td></tr><tr><td>8</td><td>Sueño profundo y estado en <code>RTC_DATA_ATTR</code></td><td>El contador de ciclos sigue tras el sueño; <code>delay</code> no aparece entre ciclos</td><td>6</td></tr><tr><td>9</td><td>Reconexión con espera exponencial y búfer de lecturas</td><td>Cortar la red 6 ciclos; contar lecturas guardadas y publicadas en orden</td><td>11</td></tr><tr><td>10</td><td>TLS validado: CA, hora y 8883, sin <code>setInsecure()</code></td><td>Buscar <code>setInsecure</code>; apuntar a otro certificado y ver el rechazo</td><td>10</td></tr><tr><td>11</td><td>Secretos fuera del código e identificador único por unidad</td><td><code>git grep</code> de la clave del Wi-Fi; dos monitores con el mismo id</td><td>10</td></tr><tr><td>12</td><td>OTA A/B con versión visible y confirmación antes de dormir, tras una prueba de salud</td><td>Instalar la 1.2.0 y ver el regreso a la 1.1.0</td><td>10</td></tr></tbody></table></div></div><figure class="fig fig-flujo" id="11-diagrama-5"><div class="lienzo"><svg viewBox="0 0 880 400" style="min-width:880px" role="img" aria-label="El circuito de la revisión. Cinco cajas en ciclo: el prompt con el archivo de instrucciones; el plan y los supuestos del asistente, que tú apruebas; el código; las pruebas con fallas inyectadas en el simulador junto con la lista de criterios; y la decisión de aprobar o volver a pedir. Una flecha de falló un criterio vuelve de las pruebas al prompt con la frase de corrección. Solo lo que pasa por todas las cajas llega al campo." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="f11diagrama5-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="f11diagrama5-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="f11diagrama5-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="f11diagrama5-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="f11diagrama5-i" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker></defs>
+<text x="20" y="24" class="t t-xs t-b t-m" text-anchor="start">SOLO LO QUE PASA POR TODAS LAS CAJAS LLEGA AL CAMPO</text>
+<rect x="20" y="60" width="150" height="70" rx="8" class="caja" style="fill:var(--accent-soft)"/>
+<text x="95" y="91" class="t t-s t-b" text-anchor="middle">Prompt</text>
+<text x="95" y="107" class="t t-xs t-m" text-anchor="middle">+ AGENTS.md</text>
+<rect x="215" y="60" width="170" height="70" rx="8" class="caja"/>
+<text x="300" y="91" class="t t-s t-b" text-anchor="middle">Plan y supuestos</text>
+<text x="300" y="107" class="t t-xs t-m" text-anchor="middle">los apruebas tú</text>
+<rect x="430" y="60" width="150" height="70" rx="8" class="caja"/>
+<text x="505" y="91" class="t t-s t-b" text-anchor="middle">Código</text>
+<text x="505" y="107" class="t t-xs t-m" text-anchor="middle">y sus pruebas</text>
+<rect x="625" y="60" width="235" height="70" rx="8" class="caja" style="stroke:var(--good);stroke-width:2"/>
+<text x="742.5" y="83" class="t t-s t-b" text-anchor="middle">Pruebas con fallas</text>
+<text x="742.5" y="99" class="t t-xs t-m" text-anchor="middle">red, sensor, reinicio, batería</text>
+<text x="742.5" y="115" class="t t-xs t-m" text-anchor="middle">+ lista de criterios</text>
+<path d="M170 95L211 95" class="ln" style="stroke-width:2;stroke:var(--muted);" marker-end="url(#f11diagrama5-m)"/>
+<path d="M385 95L426 95" class="ln" style="stroke-width:2;stroke:var(--muted);" marker-end="url(#f11diagrama5-m)"/>
+<path d="M580 95L621 95" class="ln" style="stroke-width:2;stroke:var(--muted);" marker-end="url(#f11diagrama5-m)"/>
+<rect x="625" y="220" width="235" height="70" rx="8" class="caja" style="fill:var(--accent-soft);stroke:var(--good);stroke-width:2"/>
+<text x="742.5" y="251" class="t t-s t-b" text-anchor="middle">¿Cumple los 12?</text>
+<text x="742.5" y="267" class="t t-xs t-m" text-anchor="middle">sí: al campo por oleadas</text>
+<path d="M742 130L742 216" class="ln" style="stroke-width:2;stroke:var(--good);" marker-end="url(#f11diagrama5-g)"/>
+<path d="M625 255L95 255L95 134" class="ln" style="stroke-width:1.6;stroke:var(--warm);" marker-end="url(#f11diagrama5-w)"/>
+<text x="360" y="246" class="t t-xs t-m" text-anchor="middle" style="fill:var(--warm)">falló un criterio: vuelves al prompt con la frase de corrección</text>
+<rect x="20" y="320" width="840" height="50" rx="8" class="caja" style="fill:var(--paper);stroke-dasharray:5 4"/>
+<text x="440" y="349" class="t t-s t-b" text-anchor="middle">Las pruebas del asistente reflejan su código, no la falla: pídele que fallen primero contra la versión ingenua.</text>
+</svg></div><figcaption><b>El circuito de la revisión.</b> El prompt con el archivo de instrucciones produce un plan y los supuestos, que aprueba una persona; luego el código y sus pruebas; luego las pruebas con fallas y la lista de criterios. Si falla un criterio, se vuelve al prompt con la frase de corrección. Solo lo que cumple los doce llega al campo, por oleadas.</figcaption></figure><div class="prose"><p><b>Las pruebas del simulador son de fallas, no de éxito.</b> La demo ya publicaba bien; lo que se comprueba es el camino malo: la red cortada (cambia el SSID a uno que no existe o usa el modo de prueba del esqueleto de abajo), el sensor desconectado (el potenciómetro en un tope, que equivale a un cable suelto), un reinicio a mitad del ciclo y un cuelgue provocado. Cada falla tiene su resultado esperado: lecturas guardadas, bomba apagada, reinicio del perro guardián.</p><p><b>Las pruebas del asistente reflejan su código, no la falla.</b> Pídele que la prueba <b>falle primero contra la versión ingenua</b> (la de la demo): si pasa contra el código malo, no prueba nada.</p><p><b>Las pruebas de larga duración</b> buscan lo que una corrida corta no ve: una fuga de memoria de unos bytes por ciclo, un contador que desborda, una deriva del reloj o un búfer que crece. En el simulador se acorta el ciclo (de 600 s a 20 s, una semana equivale a 5,6 horas) y se registran <code>ESP.getFreeHeap()</code>, <code>esp_reset_reason()</code> y el contador de reinicios. En la placa real se mide la corriente durante días. Si algo falla, se corrige y se vuelve a pedir <b>con la frase de la falla</b>: «el monitor se cuelga en el ciclo 3 si el NTP no responde; agrega un plazo y una prueba que lo reproduzca».</p></div><div class="practica"><div class="practica-title"><span class="tag">En el navegador</span><h3>Pide el firmware del monitor a un asistente con los prompts del capítulo, córrelo en Wokwi y provoca fallas</h3></div><p>Parte del proyecto de Wokwi del <a href="10-seguridad-y-actualizaciones.html">capítulo 10</a> (ESP32, potenciómetro de humedad en el GPIO 34, relé en el 25, LED en el 2). Guarda una copia en <code>embebidos/cap11/</code>.</p><ol class="steps"><li><span>Abre un asistente de inteligencia artificial de tu elección. Pégale el archivo de instrucciones de la sección 2 y el prompt de energía, el de conectividad y el de seguridad. Pide primero el plan y los supuestos; léelos y corrige lo que haya inventado. Luego pide el código.</span></li><li><span>Si no tienes un asistente, usa este esqueleto de referencia. Crea además <code>secretos.h</code> (<code>WIFI_SSID "Wokwi-GUEST"</code>, <code>WIFI_CLAVE ""</code>, <code>WIFI_CANAL 6</code>, <code>SUFIJO "abc123"</code> con el tuyo) y <code>ca.h</code> (<code>const char CA_MOSQUITTO[] = R"EOF(...)EOF";</code> con el certificado <code>mosquitto.org.crt</code> del capítulo 10 en formato PEM (<i>Privacy-Enhanced Mail</i>)). En <code>libraries.txt</code> agrega <code>PubSubClient</code>. No se suscribe a <code>comando</code>: ese comportamiento solo lo pide el prompt de conectividad. No lo compilé en este texto: léelo, mídelo y no lo des por bueno.</span></li></ol><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">// Capítulo 11: esqueleto de producción de monitor-01 (referencia; una sola tarea, sin las del capítulo 5)</span>
+<span class="ln">#include &lt;WiFi.h&gt;</span>
+<span class="ln">#include &lt;WiFiClientSecure.h&gt;</span>
+<span class="ln">#include &lt;PubSubClient.h&gt;</span>
+<span class="ln">#include &lt;esp_task_wdt.h&gt;</span>
+<span class="ln">#include &lt;esp_ota_ops.h&gt;</span>
+<span class="ln">#include &lt;time.h&gt;</span>
+<span class="ln">#include "secretos.h"   // WIFI_SSID, WIFI_CLAVE, WIFI_CANAL, SUFIJO (fuera del repositorio)</span>
+<span class="ln">#include "ca.h"         // CA_MOSQUITTO: el PEM de mosquitto.org.crt</span>
+<span class="ln"></span>
+<span class="ln">#define PRUEBA 1        // 1: ciclo de 20 s, red cortada en los ciclos 3 a 8 y cuelgue en el 12; 0: producción</span>
+<span class="ln">const char *VERSION = "1.1.0";</span>
+<span class="ln">const int PIN_LED = 2, PIN_HUMEDAD = 34, PIN_LUZ = 35, PIN_BOMBA = 25;</span>
+<span class="ln">const int CRUDO_SECO = 3200, CRUDO_MOJADO = 1400;</span>
+<span class="ln">const float UMBRAL_ON = 30, UMBRAL_OFF = 60;</span>
+<span class="ln">const uint64_t CICLO_US = (PRUEBA ? 20ULL : 600ULL) * 1000000ULL;</span>
+<span class="ln">const int MAX_BUFER = 24, RIEGO_S = 30;</span>
+<span class="ln">const float TEMP_FIJA = 23.5, BATERIA_FIJA = 3.92;   // simuladas: el esqueleto no lee el BMP180 ni la celda</span>
+<span class="ln"></span>
+<span class="ln">struct Lectura { uint32_t t; float humedad; int luz; bool bomba; };</span>
+<span class="ln">RTC_DATA_ATTR Lectura bufer[MAX_BUFER];</span>
+<span class="ln">RTC_DATA_ATTR int nBufer = 0, fallos = 0, saltar = 0, descartadas = 0;</span>
+<span class="ln">RTC_DATA_ATTR bool bomba = false;</span>
+<span class="ln">RTC_DATA_ATTR uint32_t ciclo = 0;</span>
+<span class="ln"></span>
+<span class="ln">WiFiClientSecure red;</span>
+<span class="ln">PubSubClient mqtt(red);</span>
+<span class="ln"></span>
+<span class="ln">float humedadPct(int crudo) {</span>
+<span class="ln">  float p = (CRUDO_SECO - crudo) * 100.0 / (CRUDO_SECO - CRUDO_MOJADO);</span>
+<span class="ln">  return constrain(p, 0.0, 100.0);</span>
+<span class="ln">}</span>
+<span class="ln"></span>
+<span class="ln">bool redCortada() { return PRUEBA &amp;&amp; ciclo &gt;= 3 &amp;&amp; ciclo &lt;= 8; }   // falla inyectada</span>
+<span class="ln"></span>
+<span class="ln">bool conectarWiFi(uint32_t plazoMs) {</span>
+<span class="ln">  WiFi.mode(WIFI_STA);</span>
+<span class="ln">  WiFi.begin(WIFI_SSID, WIFI_CLAVE, WIFI_CANAL);</span>
+<span class="ln">  uint32_t t0 = millis();</span>
+<span class="ln">  while (WiFi.status() != WL_CONNECTED) {</span>
+<span class="ln">    if (millis() - t0 &gt; plazoMs) return false;</span>
+<span class="ln">    esp_task_wdt_reset();</span>
+<span class="ln">    delay(100);</span>
+<span class="ln">  }</span>
+<span class="ln">  return true;</span>
+<span class="ln">}</span>
+<span class="ln"></span>
+<span class="ln">bool sincronizarHora(uint32_t plazoMs) {</span>
+<span class="ln">  if (time(nullptr) &gt; 1700000000) return true;       // el reloj sobrevive al sueño; si no, se pide otra vez</span>
+<span class="ln">  configTime(0, 0, "pool.ntp.org");</span>
+<span class="ln">  uint32_t t0 = millis();</span>
+<span class="ln">  while (time(nullptr) &lt; 1700000000) {</span>
+<span class="ln">    if (millis() - t0 &gt; plazoMs) return false;</span>
+<span class="ln">    esp_task_wdt_reset();</span>
+<span class="ln">    delay(100);</span>
+<span class="ln">  }</span>
+<span class="ln">  return true;</span>
+<span class="ln">}</span>
+<span class="ln"></span>
+<span class="ln">bool publicarBufer() {</span>
+<span class="ln">  String base = String("curso-iot/") + SUFIJO + "/monitor-01/";</span>
+<span class="ln">  String tEstado = base + "estado", tTele = base + "telemetria";</span>
+<span class="ln">  String id = String("monitor-01-") + SUFIJO;        // un id por unidad</span>
+<span class="ln">  red.setCACert(CA_MOSQUITTO);                       // se valida; nada de setInsecure()</span>
+<span class="ln">  mqtt.setServer("test.mosquitto.org", 8883);</span>
+<span class="ln">  mqtt.setKeepAlive(15);</span>
+<span class="ln">  mqtt.setSocketTimeout(5);</span>
+<span class="ln">  if (!red.connect("test.mosquitto.org", 8883, 5000)) return false;   // plazo de 5 s para el saludo TLS</span>
+<span class="ln">  if (!mqtt.connect(id.c_str(), nullptr, nullptr, tEstado.c_str(), 0, true, "desconectado")) return false;</span>
+<span class="ln">  mqtt.publish(tEstado.c_str(), "en linea", true);</span>
+<span class="ln">  for (int i = 0; i &lt; nBufer; i++) {</span>
+<span class="ln">    char js[192];</span>
+<span class="ln">    snprintf(js, sizeof js, "{\"t\": %lu, \"humedad\": %.0f, \"temp\": %.1f, \"luz\": %d, \"bateria\": %.2f, \"bomba\": %s, \"v\": \"%s\"}",</span>
+<span class="ln">             (unsigned long)bufer[i].t, bufer[i].humedad, TEMP_FIJA, bufer[i].luz, BATERIA_FIJA,</span>
+<span class="ln">             bufer[i].bomba ? "true" : "false", VERSION);</span>
+<span class="ln">    if (!mqtt.publish(tTele.c_str(), js)) return false;</span>
+<span class="ln">    esp_task_wdt_reset();</span>
+<span class="ln">  }</span>
+<span class="ln">  mqtt.publish(tEstado.c_str(), "desconectado", true);   // un disconnect() limpio no dispara la ultima voluntad</span>
+<span class="ln">  mqtt.loop();</span>
+<span class="ln">  mqtt.disconnect();</span>
+<span class="ln">  return true;</span>
+<span class="ln">}</span>
+<span class="ln"></span>
+<span class="ln">bool intentarRed() {</span>
+<span class="ln">  if (redCortada()) return false;</span>
+<span class="ln">  if (!conectarWiFi(8000)) return false;</span>
+<span class="ln">  bool ok = sincronizarHora(5000) &amp;&amp; publicarBufer();</span>
+<span class="ln">  WiFi.disconnect(true);</span>
+<span class="ln">  return ok;</span>
+<span class="ln">}</span>
+<span class="ln"></span>
+<span class="ln">void confirmarOta(bool publicoBien, bool sensorOk) {</span>
+<span class="ln">  const esp_partition_t *corriendo = esp_ota_get_running_partition();</span>
+<span class="ln">  esp_ota_img_states_t estado;</span>
+<span class="ln">  if (esp_ota_get_state_partition(corriendo, &amp;estado) != ESP_OK || estado != ESP_OTA_IMG_PENDING_VERIFY) return;</span>
+<span class="ln">  if (publicoBien || sensorOk) esp_ota_mark_app_valid_cancel_rollback();   // salud: publicó o, sin red, el sensor responde</span>
+<span class="ln">  else esp_ota_mark_app_invalid_rollback_and_reboot();                   // despertar sin confirmar la pasaría a ABORTED</span>
+<span class="ln">}</span>
+<span class="ln"></span>
+<span class="ln">void setup() {</span>
+<span class="ln">  Serial.begin(115200);</span>
+<span class="ln">  ciclo++;</span>
+<span class="ln">#if ESP_ARDUINO_VERSION_MAJOR &gt;= 3</span>
+<span class="ln">  esp_task_wdt_config_t cfg = { .timeout_ms = 20000, .idle_core_mask = 0, .trigger_panic = true };</span>
+<span class="ln">  if (esp_task_wdt_reconfigure(&amp;cfg) != ESP_OK) esp_task_wdt_init(&amp;cfg);</span>
+<span class="ln">#else</span>
+<span class="ln">  esp_task_wdt_init(20, true);</span>
+<span class="ln">#endif</span>
+<span class="ln">  esp_task_wdt_add(NULL);                            // el perro de 20 s vigila esta tarea</span>
+<span class="ln">  pinMode(PIN_BOMBA, OUTPUT);</span>
+<span class="ln">  digitalWrite(PIN_BOMBA, LOW);                      // primero salida en bajo...</span>
+<span class="ln">  gpio_hold_dis((gpio_num_t)PIN_BOMBA);              // ...y recien entonces se suelta la retencion</span>
+<span class="ln">  gpio_deep_sleep_hold_dis();</span>
+<span class="ln">  pinMode(PIN_LED, OUTPUT);</span>
+<span class="ln">  if (esp_reset_reason() != ESP_RST_DEEPSLEEP) bomba = false;   // tras cualquier reinicio, la bomba apagada</span>
+<span class="ln">  if (PRUEBA &amp;&amp; ciclo == 12) { Serial.println("me cuelgo a proposito"); while (true) delay(100); }</span>
+<span class="ln"></span>
+<span class="ln">  int crudo = analogRead(PIN_HUMEDAD);</span>
+<span class="ln">  bool sensorOk = crudo &gt; 300 &amp;&amp; crudo &lt; 3900;       // fuera de rango: es una falla, no una sequedad</span>
+<span class="ln">  float h = humedadPct(crudo);</span>
+<span class="ln">  if (!sensorOk) bomba = false;</span>
+<span class="ln">  else if (!bomba &amp;&amp; h &lt; UMBRAL_ON) bomba = true;</span>
+<span class="ln">  else if (bomba &amp;&amp; h &gt; UMBRAL_OFF) bomba = false;</span>
+<span class="ln"></span>
+<span class="ln">  if (sensorOk) {                                    // solo se guardan lecturas posibles</span>
+<span class="ln">    if (nBufer == MAX_BUFER) { memmove(bufer, bufer + 1, sizeof(Lectura) * (MAX_BUFER - 1)); nBufer--; descartadas++; }</span>
+<span class="ln">    bufer[nBufer++] = { (uint32_t)time(nullptr), h, analogRead(PIN_LUZ) * 100 / 4095, bomba };</span>
+<span class="ln">  }</span>
+<span class="ln"></span>
+<span class="ln">  if (bomba) {                                       // riego en pulsos: el relé nunca queda encendido al dormir</span>
+<span class="ln">    digitalWrite(PIN_BOMBA, HIGH); digitalWrite(PIN_LED, HIGH);</span>
+<span class="ln">    for (int s = 0; s &lt; RIEGO_S; s++) { delay(1000); esp_task_wdt_reset(); }</span>
+<span class="ln">    digitalWrite(PIN_BOMBA, LOW); digitalWrite(PIN_LED, LOW);</span>
+<span class="ln">  }</span>
+<span class="ln"></span>
+<span class="ln">  bool publicoBien = false;</span>
+<span class="ln">  if (saltar &gt; 0) {</span>
+<span class="ln">    saltar--;</span>
+<span class="ln">    Serial.printf("ciclo %lu: sin red, faltan %d ciclos, %d lecturas guardadas\n", (unsigned long)ciclo, saltar, nBufer);</span>
+<span class="ln">  } else if (intentarRed()) {</span>
+<span class="ln">    Serial.printf("ciclo %lu: publicadas %d lecturas\n", (unsigned long)ciclo, nBufer);</span>
+<span class="ln">    nBufer = 0; fallos = 0; publicoBien = true;</span>
+<span class="ln">  } else {</span>
+<span class="ln">    if (fallos &lt; 3) fallos++;                        // tope antes del desplazamiento</span>
+<span class="ln">    saltar = (1 &lt;&lt; fallos) - 1;                      // 1, 3, 7, 7, ... ciclos</span>
+<span class="ln">    Serial.printf("ciclo %lu: falló la red, salto %d ciclos\n", (unsigned long)ciclo, saltar);</span>
+<span class="ln">  }</span>
+<span class="ln">  confirmarOta(publicoBien, sensorOk);               // en la primera ventana; nunca se duerme en PENDING_VERIFY</span>
+<span class="ln"></span>
+<span class="ln">  digitalWrite(PIN_BOMBA, LOW);</span>
+<span class="ln">  gpio_hold_en((gpio_num_t)PIN_BOMBA);</span>
+<span class="ln">  gpio_deep_sleep_hold_en();</span>
+<span class="ln">  Serial.flush();</span>
+<span class="ln">  esp_sleep_enable_timer_wakeup(CICLO_US);</span>
+<span class="ln">  esp_deep_sleep_start();</span>
+<span class="ln">}</span>
+<span class="ln"></span>
+<span class="ln">void loop() {}</span></code></pre><button type="button" class="ver-todo" aria-expanded="false">Ver las 159 líneas</button><button type="button" class="copiar copiar-todo">Copiar</button></div><ol class="steps" start="3" style="counter-reset:st 2"><li><span>Corre la simulación con <code>PRUEBA 1</code> y mira la consola. Entre los ciclos 3 y 8 la red está «cortada»: debes ver saltos de 1 y de 3 ciclos y las lecturas acumulándose. Al volver la red (ciclo 9), una publicación con las 7 guardadas. Suscríbete con <code>mosquitto_sub</code> al tema de telemetría para comprobar que llegaron en orden. La lectura del ciclo 1 sale con <code>t</code> cercano a 0 porque la hora se fija después de medir: es un defecto del esqueleto, y corregirlo es otra frase de corrección.</span></li><li><span>Lleva el potenciómetro de la humedad a un tope y espera un ciclo: el sensor «se cae», la bomba no se enciende y la lectura no se guarda. Llévalo a 2700 de crudo: la bomba riega 30 s y se apaga.</span></li><li><span>En el ciclo 12 el programa se cuelga a propósito: el perro guardián lo reinicia a los 20 s. Mira si <code>ciclo</code> continúa o vuelve a 1. En el chip real vuelve a 1 y el búfer se pierde: <code>RTC_DATA_ATTR</code> solo sobrevive al sueño profundo, no a un reinicio por perro guardián; para eso existe <code>RTC_NOINIT_ATTR</code>, con una marca de validez. En el simulador, anota lo que veas.</span></li><li><span>Con la lista del capítulo en la mano, marca cada uno de los 12 criterios en lo que entregó el asistente (o en el esqueleto). Para cada uno que falle, escribe la <b>frase de corrección</b> y vuelve a pedirla.</span></li></ol><p><b>Qué observar:</b> qué criterios cumplió el asistente solo (suelen ser los que ya estaban en el archivo de instrucciones: pines y temas) y cuáles tuviste que volver a pedir (suelen ser la espera exponencial, el búfer y el orden de la confirmación de la OTA). Anota cuántas rondas necesitaste y qué frase de corrección funcionó: es la parte del archivo de instrucciones que falta.</p></div><div class="ml"><b>En la práctica</b><p>Dónde vive esto hoy. Los equipos de firmware ya tratan el archivo de instrucciones como parte del repositorio, junto al código. La lista de criterios se vuelve <b>integración continua</b> (<i>continuous integration</i>): cada cambio compila, corre en un simulador como Wokwi con fallas inyectadas y recién entonces se despliega, por oleadas pequeñas, con la reversión de la OTA como red de seguridad. Un asistente acelera el primer borrador; la revisión sigue siendo del equipo.</p></div></section>
+<section><h2>La idea clave</h2><div class="prose"><p><b>Los criterios de producción de un firmware (tiempo real, energía, seguridad y actualización) se piden por escrito y se comprueban en el simulador; el asistente no los supone.</b> Un prompt corto produce una demo que dura 20,8 horas y se cuelga en el primer corte. El archivo de instrucciones fija la placa, los pines, las tareas, el presupuesto y las reglas; un prompt por pieza pide los plazos, las colas, el sueño profundo, el TLS validado y la OTA con reversión; y la revisión comprueba doce criterios con fallas inyectadas, no con la ruta feliz.</p></div></section>
+<section><h2>Pruébate</h2><div class="quiz"><h3>Pruébate</h3><details><summary>¿Por qué un firmware que funciona en el simulador puede durar 20,8 horas en batería, y qué cifra lo explica?</summary><p>Porque se queda despierto con la radio encendida a 120 mA. Con 2.500 mAh, <span class="math">2500 / 120 \approx 20{,}8</span> horas; el mismo monitor con sueño profundo y un ciclo de 10 minutos promedia 0,443 mA y dura 235 días.</p></details><details><summary>Un asistente propone <code>delay(600000)</code> entre lecturas. ¿Qué pides en el prompt para evitarlo y cómo lo compruebas?</summary><p>Pides sueño profundo con temporizador (<code>esp_sleep_enable_timer_wakeup</code> y <code>esp_deep_sleep_start</code>) y la tabla de promedio y días. Se comprueba buscando <code>delay(</code> entre ciclos y viendo que el contador en <code>RTC_DATA_ATTR</code> sigue tras dormir.</p></details><details><summary>Con la regla «se saltan <span class="math">2^n - 1</span> ciclos, con tope de 7», ¿cuánto espera el monitor tras 1, 2, 3 y 5 fallos seguidos con ciclos de 10 minutos?</summary><p>Tras 1, 2, 3 y 5 fallos salta 1, 3, 7 y 7 ciclos: 10, 30, 70 y 70 minutos, más el ciclo normal. El tope evita esperas de horas y limita el consumo en un corte largo.</p></details><details><summary>Un asistente escribe una prueba para la reconexión y pasa a la primera. ¿Qué haces antes de confiar en ella?</summary><p>Compruebo que falle contra la versión ingenua (la de la demo). Si la prueba pasa también con el código malo, no prueba nada; el asistente la escribió a imagen de su propio código.</p></details><details><summary>¿Por qué el perro guardián de 20 s no se alimenta desde un temporizador?</summary><p>Porque un temporizador sigue vivo aunque el programa esté colgado y alimentaría al perro sin que nada funcione. Se alimenta desde el código que prueba que el trabajo se completó.</p></details><details><summary>¿Qué pides para que una OTA no deje al monitor en un bucle de reinicios, y en qué momento se confirma la imagen nueva?</summary><p>Pides reversión (la imagen arranca en PENDING_VERIFY) y confirmas con <code>esp_ota_mark_app_valid_cancel_rollback()</code> en la primera ventana, tras una prueba de salud, y antes de dormir: despertar es un reinicio y una imagen sin confirmar pasa a ABORTED. Si se confirma antes de probar, la imagen mala ya es VALID y el cargador la sigue eligiendo.</p></details></div></section>
+<section><h2>Para investigar</h2><div class="investiga"><h3>Para investigar</h3><p class="hint">Estas preguntas no se responden en el capítulo: búscalas por tu cuenta.</p><ol><li>¿Por qué el <i>jitter</i> completo reparte mejor las reconexiones de una flota que uno parcial?<small>Pista: busca «Exponential Backoff And Jitter» de Amazon.</small></li><li>¿Cómo se prueban los cortes de red en un firmware real sin desconectar el cable, por ejemplo con un enrutador que pierde paquetes o con un proxy que los descarta?<small>Pista: busca «network emulation packet loss tc netem».</small></li><li>¿Qué es una prueba <i>hardware-in-the-loop</i> y qué agrega a las pruebas del simulador de un firmware?<small>Pista: busca «hardware in the loop testing embedded firmware».</small></li><li>¿Qué hace Wokwi en integración continua y cómo se corre un escenario con una falla inyectada sin abrir el navegador?<small>Pista: busca «Wokwi CI wokwi-cli scenario».</small></li></ol></div></section>
+<section><h2>Para saber más</h2><div class="vids"><span>Para saber más</span><a class="vid" href="https://aaramirez.github.io/sistemas-distribuidos/14-prompts-distribuidos-produccion.html" target="_blank" rel="noopener">Sistemas distribuidos, capítulo 14: prompts para código distribuido de producción <small>el mismo método para servicios, con plazos y reintentos idempotentes</small></a><a class="vid" href="https://aaramirez.github.io/seguridad-informatica/13-prompts-seguridad-produccion.html" target="_blank" rel="noopener">Seguridad informática, capítulo 13: prompts de seguridad en producción <small>el mismo método para código seguro</small></a><a class="vid" href="https://agents.md" target="_blank" rel="noopener">AGENTS.md <small>el formato abierto de archivo de instrucciones para asistentes de código, en inglés</small></a><a class="vid" href="https://docs.espressif.com/projects/esp-idf/en/stable/esp32/api-reference/system/sleep_modes.html" target="_blank" rel="noopener">ESP-IDF: modos de suspensión <small>el sueño profundo y la memoria RTC, en inglés</small></a><a class="vid" href="https://docs.espressif.com/projects/esp-idf/en/stable/esp32/api-reference/system/wdts.html" target="_blank" rel="noopener">ESP-IDF: perros guardianes <small>el de tareas y el de interrupciones, en inglés</small></a><a class="vid" href="https://docs.espressif.com/projects/esp-idf/en/stable/esp32/api-reference/system/ota.html" target="_blank" rel="noopener">ESP-IDF: actualizaciones OTA <small>estados de la imagen y reversión, en inglés</small></a><a class="vid" href="https://aws.amazon.com/blogs/architecture/exponential-backoff-and-jitter/" target="_blank" rel="noopener">Amazon Builders' Library: «Exponential Backoff And Jitter» <small>la comparación de las variantes con simulaciones, en inglés</small></a><a class="vid" href="https://docs.wokwi.com/" target="_blank" rel="noopener">Documentación de Wokwi <small>el simulador del curso, incluida la integración continua</small></a></div></section>
+<label class="got"><input type="checkbox" id="got"> Lo tengo claro</label>
+<nav class="pager" id="pager" aria-label="Capítulo anterior y siguiente"></nav>
+</main>
+</div>
+<footer><span>Generado, editado y curado por <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">Alexander A. Ramírez M.</a></span><span>El contenido se comparte bajo la licencia <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.es" target="_blank" rel="noopener">CC BY-SA 4.0, Atribución/Reconocimiento-CompartirIgual 4.0 Internacional</a>.</span><span>© 2002–<span data-anio>2026</span> Alexander A. Ramírez M. · <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">LinkedIn</a> · <a href="https://github.com/aaramirez" target="_blank" rel="noopener">GitHub</a></span><script>document.querySelectorAll('[data-anio]').forEach(function (e) { e.textContent = new Date().getFullYear(); });</script></footer>
+</div>
+<script src="assets/lab.js"></script>
+<script>
+(function () {
+  var raiz = document.querySelector('[id="11-lab-1"]');
+  function $(id) { return raiz.querySelector('#e111-' + id); }
+  var cv = $('c'), cx = cv.getContext('2d');
+  /* Núcleo de la simulación (semilla, escenario, firmware de demo y de producción) */
+  function azar(semilla) {
+    var a = semilla >>> 0;
+    return function () {
+      a = (a + 0x6D2B79F5) >>> 0;
+      var t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  var SEMANA = 7 * 24 * 60, SLOTS = SEMANA / 10, NOMINAL = 2500;
+  function escenario(semilla, cortes, cuelga) {
+    var r = azar(semilla), red = [], lista = [], i, m;
+    for (i = 0; i < SEMANA; i++) red.push(true);
+    for (i = 0; i < cortes; i++) {
+      var ini = Math.floor(r() * (SEMANA - 300)), dur = 30 + Math.floor(r() * 211);
+      lista.push({ ini: ini, dur: dur });
+      for (m = ini; m < Math.min(SEMANA, ini + dur); m++) red[m] = false;
+    }
+    var hang = cuelga ? Math.floor(r() * (SEMANA - 600)) + 300 : -1;
+    return { red: red, cortes: lista, hang: hang };
+  }
+  function lleno(v) { var a = [], i; for (i = 0; i < SLOTS; i++) a.push(v); return a; }
+  /* Demo: despierto siempre a 120 mA, sin búfer ni watchdog */
+  function demo(esc, usb, mAh0) {
+    var est = lleno('perdida'), muereMin = usb ? Infinity : mAh0 / 2, muerte = null, s, m;
+    for (s = 0; s < SLOTS; s++) {
+      m = s * 10;
+      if (m >= muereMin) { est[s] = 'muerto'; if (muerte === null) muerte = m; continue; }
+      if (esc.hang >= 0 && m >= esc.hang) { est[s] = 'perdida'; continue; }
+      est[s] = esc.red[m] ? 'ok' : 'perdida';
+    }
+    return { est: est, restante: usb ? null : Math.max(0, mAh0 - 2 * Math.min(SEMANA, muereMin)), muerte: muerte, reinicios: 0 };
+  }
+  /* Producción: sueño profundo, búfer, espera exponencial, watchdog de 20 s y modo ahorro bajo el 10 % */
+  function produccion(esc, usb, mAh0) {
+    var est = lleno('ahorro'), resta = usb ? Infinity : mAh0, periodo = 10, modo = 'normal';
+    var t = 0, buffer = [], salto = 0, k = 0, reinicios = 0, hecho = false, muerte = null, ahorroDesde = null, s, j, mAs, b;
+    while (t < SEMANA) {
+      s = Math.floor(t / 10);
+      if (resta <= 0) { for (j = s; j < SLOTS; j++) est[j] = 'muerto'; muerte = t; break; }
+      mAs = 20 + 0.010 * (periodo * 60 - 2.5);
+      if (esc.hang >= 0 && !hecho && t <= esc.hang && esc.hang < t + periodo) {
+        hecho = true; reinicios++; mAs += 20 * 40; est[s] = 'perdida';
+      } else if (esc.red[t]) {
+        if (salto > 0) { salto--; buffer.push(s); est[s] = 'tarde'; }
+        else {
+          mAs += 240 + 6 * buffer.length;
+          for (b = 0; b < buffer.length; b++) est[buffer[b]] = 'tarde';
+          buffer = []; est[s] = 'ok'; k = 0;
+        }
+      } else {
+        buffer.push(s); est[s] = 'tarde';
+        if (salto > 0) salto--; else { mAs += 960; k = Math.min(k + 1, 3); salto = Math.pow(2, k) - 1; }
+      }
+      resta -= mAs / 3600;
+      if (modo === 'normal' && !usb && resta < NOMINAL * 0.10) { modo = 'ahorro'; periodo = 60; ahorroDesde = t; }
+      t += periodo;
+    }
+    for (b = 0; b < buffer.length; b++) est[buffer[b]] = 'perdida';
+    return { est: est, restante: usb ? null : Math.max(0, resta), muerte: muerte, reinicios: reinicios, ahorroDesde: ahorroDesde };
+  }
+  function contar(est, hasta) {
+    var c = { ok: 0, tarde: 0, perdida: 0, ahorro: 0, muerto: 0 }, i;
+    for (i = 0; i < hasta; i++) c[est[i]]++;
+    return c;
+  }
+  function colores() {
+    var g = function (n, d) { return getComputedStyle(raiz).getPropertyValue(n).trim() || d; };
+    return { ink: g('--ink', '#172036'), muted: g('--muted', '#56607a'), line: g('--line', '#d2d9e6'), card: g('--card', '#ffffff'),
+      paper: g('--paper', '#f4f6fa'), accent: g('--accent', '#2a4fd6'), soft: g('--accent-soft', '#e4eaff'), good: g('--good', '#16845a'), warm: g('--warm', '#d4492f') };
+  }
+  var C = colores(), esc, rd, rp, p = SLOTS, raf = 0, ultimo = 0, jugando = false;
+  function color(e) {
+    return e === 'ok' ? C.good : e === 'tarde' ? C.accent : e === 'perdida' ? C.warm : e === 'ahorro' ? C.line : C.ink;
+  }
+  function calcular() {
+    var usb = $('fuente').value === 'usb', mah = +$('mah').value;
+    esc = escenario(+$('sem').value || 42, +$('cortes').value, $('cuelga').checked);
+    rd = demo(esc, usb, mah);
+    rp = produccion(esc, usb, mah);
+  }
+  function barra(r, y, titulo) {
+    var W = 600, x0 = 20, i, w = W / SLOTS;
+    cx.fillStyle = C.ink; cx.font = '600 12px sans-serif'; cx.textAlign = 'left'; cx.fillText(titulo, x0, y - 6);
+    cx.fillStyle = C.card; cx.fillRect(x0, y, W, 44);
+    for (i = 0; i < p; i++) { cx.fillStyle = color(r.est[i]); cx.fillRect(x0 + i * w, y, Math.ceil(w) + 0.5, 44); }
+    cx.strokeStyle = C.line; cx.lineWidth = 1; cx.strokeRect(x0 + 0.5, y + 0.5, W - 1, 43);
+  }
+  function dibujar() {
+    var W = 600, x0 = 20, i, d, mx;
+    cx.clearRect(0, 0, 640, 236);
+    cx.fillStyle = C.paper; cx.fillRect(0, 0, 640, 236);
+    barra(rd, 28, 'Prompt corto: la demo (despierta siempre, 120 mA)');
+    barra(rp, 100, 'Prompt completo: producción (sueño profundo, búfer, watchdog)');
+    /* franja de cortes y marca del cuelgue */
+    cx.fillStyle = C.ink; cx.font = '600 11px sans-serif'; cx.fillText('Cortes de red', x0, 164);
+    cx.fillStyle = C.card; cx.fillRect(x0, 170, W, 14);
+    cx.fillStyle = C.warm;
+    esc.cortes.forEach(function (c) {
+      var xa = x0 + c.ini / SEMANA * W, xb = x0 + Math.min(SEMANA, c.ini + c.dur) / SEMANA * W;
+      cx.fillRect(xa, 170, Math.max(2, xb - xa), 14);
+    });
+    cx.strokeStyle = C.line; cx.strokeRect(x0 + 0.5, 170.5, W - 1, 13);
+    if (esc.hang >= 0) {
+      mx = x0 + esc.hang / SEMANA * W;
+      cx.strokeStyle = C.ink; cx.lineWidth = 2; cx.beginPath(); cx.moveTo(mx, 24); cx.lineTo(mx, 192); cx.stroke(); cx.lineWidth = 1;
+      cx.fillStyle = C.ink; cx.font = '600 11px sans-serif'; cx.textAlign = mx > 520 ? 'right' : 'left';
+      cx.fillText('cuelgue', mx + (mx > 520 ? -4 : 4), 206); cx.textAlign = 'left';
+    }
+    /* días */
+    cx.fillStyle = C.muted; cx.font = '11px sans-serif'; cx.textAlign = 'center';
+    for (d = 0; d < 7; d++) cx.fillText('día ' + (d + 1), x0 + (d + 0.5) * W / 7, 226);
+    cx.strokeStyle = C.line;
+    for (d = 1; d < 7; d++) { cx.beginPath(); cx.moveTo(x0 + d * W / 7 + 0.5, 214); cx.lineTo(x0 + d * W / 7 + 0.5, 232); cx.stroke(); }
+    cx.textAlign = 'left';
+    if (p < SLOTS) {
+      cx.strokeStyle = C.accent; cx.lineWidth = 2; cx.beginPath(); cx.moveTo(x0 + p / SLOTS * W, 20); cx.lineTo(x0 + p / SLOTS * W, 148); cx.stroke(); cx.lineWidth = 1;
+    }
+  }
+  function h(m) { return (m / 60).toFixed(1).replace('.', ','); }
+  /* Los criterios de la tabla del capítulo que esta línea de tiempo sí mide: número, nombre */
+  var CRIT = [
+    [6, 'Perro guardián: se recupera solo de un cuelgue'],
+    [7, 'Presupuesto de batería: aguanta la semana'],
+    [8, 'Sueño profundo entre lecturas, no delay()'],
+    [9, 'Espera exponencial y búfer: no pierde lecturas en un corte']
+  ];
+  function evaluar(que) {
+    var usb = $('fuente').value === 'usb', vis = p * 10, r = que === 'd' ? rd : rp, c = contar(r.est, p);
+    var corte = esc.cortes.some(function (x) { return x.ini < vis; }), cuelgue = esc.hang >= 0 && esc.hang < vis;
+    var v = [];
+    v.push(!cuelgue || (que === 'p'));
+    v.push(c.muerto === 0);
+    v.push(que === 'p');
+    v.push(!corte || (que === 'p' && c.perdida <= 2));
+    return v;
+  }
+  function tabla() {
+    var vd = evaluar('d'), vp = evaluar('p'), cd = contar(rd.est, p), cp = contar(rp.est, p);
+    var nd = vd.filter(function (x) { return x === true; }).length, np = vp.filter(function (x) { return x === true; }).length;
+    var tot = CRIT.length - vd.filter(function (x) { return x === null; }).length;
+    function m(v) { return v === null ? '<span class="na">no aplica (USB)</span>' : v ? '<span class="si">✓</span>' : '<span class="no">✗</span>'; }
+    var t = '<tr><th scope="col">Medida o criterio</th><th scope="col">Demo</th><th scope="col">Producción</th></tr>';
+    t += '<tr><td>Lecturas a tiempo</td><td class="n">' + cd.ok + '</td><td class="n">' + cp.ok + '</td></tr>';
+    t += '<tr><td>Lecturas tardías (del búfer)</td><td class="n">' + cd.tarde + '</td><td class="n">' + cp.tarde + '</td></tr>';
+    t += '<tr><td>Lecturas perdidas</td><td class="n">' + cd.perdida + '</td><td class="n">' + cp.perdida + '</td></tr>';
+    t += '<tr><td>Reinicios por el perro guardián</td><td class="n">' + rd.reinicios + '</td><td class="n">' + ((esc.hang >= 0 && esc.hang < p * 10) ? rp.reinicios : 0) + '</td></tr>';
+    t += '<tr><td>Batería que queda al final</td><td class="n">' + (rd.restante === null ? 'USB' : Math.round(rd.restante) + ' mAh') + '</td><td class="n">' + (rp.restante === null ? 'USB' : Math.round(rp.restante) + ' mAh') + '</td></tr>';
+    CRIT.forEach(function (c, i) { t += '<tr><td>' + c[0] + '. ' + c[1] + '</td><td class="n">' + m(vd[i]) + '</td><td class="n">' + m(vp[i]) + '</td></tr>'; });
+    t += '<tr class="tot"><td>Criterios cumplidos</td><td class="n">' + nd + ' de ' + tot + '</td><td class="n">' + np + ' de ' + tot + '</td></tr>';
+    $('tb').innerHTML = t;
+    return { cd: cd, cp: cp, nd: nd, np: np, tot: tot };
+  }
+  function texto(r) {
+    var usb = $('fuente').value === 'usb', s;
+    if (p < SLOTS) s = 'Corriendo la semana: va por el día ' + (Math.floor(p / 144) + 1) + '.';
+    else {
+      var prop = SLOTS - r.cp.ahorro, vivo = rd.muerte === null || (esc.hang >= 0 && esc.hang < rd.muerte);
+      s = 'La demo ' + (rd.muerte !== null ? 'se queda sin batería a las ' + h(rd.muerte) + ' horas y no vuelve a publicar' : 'sigue viva') + '; ' +
+        (esc.hang < 0 ? 'no se colgó esta vez' : vivo ? 'cuando se cuelga, no hay quien la reinicie' : 'se quedó sin batería antes de colgarse') + '. ' +
+        'La de producción entrega ' + (r.cp.ok + r.cp.tarde) + ' de las ' + prop + ' lecturas que se propuso' + (r.cp.ahorro ? ' (en ahorro, una por hora)' : '') + ' y cumple ' + r.np + ' de ' + r.tot + ' criterios; la demo cumple ' + r.nd + '.';
+      if (rp.ahorroDesde !== null) s += ' Pasó al modo ahorro a las ' + h(rp.ahorroDesde) + ' horas, al bajar del 10 % de la batería.';
+      if (usb) s += ' Con USB la energía deja de ser el problema, pero los cortes y el cuelgue siguen igual.';
+    }
+    var sp = $('out').querySelector('span');
+    sp.textContent = s;
+    sp.className = (p >= SLOTS && r.np > r.nd) ? 'ok' : '';
+  }
+  function todo() {
+    C = colores();
+    $('s1').style.background = C.good; $('s2').style.background = C.accent; $('s3').style.background = C.warm;
+    $('s4').style.background = C.line; $('s5').style.background = C.ink;
+    dibujar(); texto(tabla());
+  }
+  function recalcular() { parar(); calcular(); p = SLOTS; todo(); }
+  function parar() { if (raf) cancelAnimationFrame(raf); raf = 0; jugando = false; $('play').setAttribute('aria-pressed', 'false'); $('play').textContent = 'Correr la semana'; }
+  function paso(t) {
+    if (!ultimo) ultimo = t;
+    var dt = Math.min(100, t - ultimo); ultimo = t;
+    p = Math.min(SLOTS, p + dt * 0.17);
+    todo();
+    if (p >= SLOTS) { parar(); return; }
+    raf = requestAnimationFrame(paso);
+  }
+  $('play').addEventListener('click', function () {
+    if (jugando) { parar(); return; }
+    if (p >= SLOTS) p = 0;
+    jugando = true; ultimo = 0;
+    $('play').setAttribute('aria-pressed', 'true'); $('play').textContent = 'Pausa';
+    raf = requestAnimationFrame(paso);
+  });
+  $('reset').addEventListener('click', function () { parar(); p = SLOTS; todo(); });
+  $('otra').addEventListener('click', function () { $('sem').value = 1 + Math.floor(Math.random() * 99999); recalcular(); });
+  ['fuente', 'mah', 'cortes', 'cuelga', 'sem'].forEach(function (id) { $(id).addEventListener('change', recalcular); });
+  if (window.matchMedia) {
+    var mq = window.matchMedia('(prefers-color-scheme: dark)');
+    if (mq.addEventListener) mq.addEventListener('change', todo);
+  }
+  new MutationObserver(todo).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'class'] });
+  calcular(); todo();
+})();
+</script>
+<script>
+(function () {
+  var raiz = document.querySelector('[id="11-lab-2"]');
+  function $(id) { return raiz.querySelector('#e112-' + id); }
+  var IDS = ['wd', 'sl', 'rc', 'tl', 'se', 'ot', 'is'];
+  function coma(x, d) { return x.toFixed(d).replace('.', ','); }
+  function milesTxt(n) { return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.'); }
+  function on(id) { return $(id).checked; }
+  /* Modelo de energía del curso: 2.500 mAh; medir 0,5 s a 40 mA; publicar 2,0 s a 120 mA; sueño 10 µA; ciclo de 600 s */
+  function energia(x) {
+    var tx = 2.0 + x, activo = 0.5 + tx;
+    var q = 40 * 0.5 + 120 * tx + 0.010 * (600 - activo);
+    var prom = q / 600;
+    return { prom: prom, dias: 2500 / prom / 24 };
+  }
+  function pintar() {
+    var x = on('tl') ? +$('x').value : 0, k = +$('k').value;
+    $('x-o').textContent = coma(+$('x').value, 1) + ' s';
+    $('k-o').textContent = milesTxt(k) + ' KiB';
+    /* Prompt */
+    var p = ['Escribe el firmware de monitor-01 para un ESP32-DevKitC V4 con el núcleo Arduino-ESP32: lee la humedad en el GPIO 34, enciende el relé del GPIO 25 con histéresis 30/60 y publica JSON en curso-iot/<sufijo>/monitor-01/telemetria.'];
+    if (on('is')) p.push('Tareas: medir (prioridad 3, T = 4 ms), mostrar (2, 10 ms) y comunicar (1, 20 ms); ISR mínima para el botón del GPIO 14 que solo manda un evento a una cola; la lectura viaja por una cola de largo 1.');
+    if (on('sl')) p.push('Presupuesto: 2.500 mAh; mide 0,5 s, publica 2 s y duerme en sueño profundo el resto de 600 s; apaga y retiene la bomba al dormir; di cuántos días dura.');
+    if (on('rc')) p.push('Si no hay red, guarda cada lectura en un búfer circular de 24 en la memoria RTC y reintenta saltando 1, 3 o 7 ciclos; al volver la red, publica lo guardado en orden.');
+    if (on('tl')) p.push('Conecta a test.mosquitto.org:8883 con la CA mosquitto.org.crt, fija la hora por NTP antes del TLS y prohíbe setInsecure().');
+    if (on('se')) p.push('La clave del Wi-Fi y la identidad del dispositivo no van en el código: vienen de secretos.h (fuera del repositorio) o de la partición nvs.');
+    if (on('ot')) p.push('Partición A/B con ota_0 y ota_1, versión en una constante, y esp_ota_mark_app_valid_cancel_rollback() solo después de una publicación buena; no se duerme con la imagen sin confirmar.');
+    if (on('wd')) p.push('Perro guardián de tareas de 20 s, alimentado solo por la tarea que completó su trabajo.');
+    p.push('Antes del código, dime los supuestos; terminado significa: compila y pasa las pruebas con red cortada y con el sensor desconectado.');
+    $('pr').textContent = p.join('\n\n');
+    /* Código */
+    var c = [];
+    function mal(s) { return '<span class="mal">' + s + '</span>\n'; }
+    function bien(s) { return '<span class="bien">' + s + '</span>\n'; }
+    function com(s) { return '<span class="com">' + s + '</span>\n'; }
+    var h = '';
+    h += com('// bucle de la demo');
+    h += on('sl') ? bien('esp_sleep_enable_timer_wakeup(600ULL * 1000000ULL);\nesp_deep_sleep_start();     // 10 µA hasta el próximo ciclo') : mal('delay(5000);                // la radio sigue encendida: 120 mA');
+    h += on('tl') ? bien('net.setCACert(CA_MOSQUITTO);\nmqtt.setServer("test.mosquitto.org", 8883);') : mal('mqtt.setServer("test.mosquitto.org", 1883);   // texto plano');
+    h += on('se') ? bien('#include "secretos.h"          // fuera del repositorio') : mal('const char *CLAVE = "miClave123";   // queda en el repositorio');
+    h += on('rc') ? bien('if (!publicar()) { fallos = min(fallos + 1, 3); saltar = (1 << fallos) - 1; bufer[nBufer++] = lectura; }') : mal('while (!mqtt.connect("monitor-01")) { }   // bloquea para siempre');
+    h += on('wd') ? bien('esp_task_wdt_add(NULL);\n/* ... al final de cada ciclo bueno ... */ esp_task_wdt_reset();') : mal('// sin perro guardián: un cuelgue es definitivo');
+    h += on('is') ? bien('void IRAM_ATTR alBoton() { xQueueSendFromISR(colaBoton, &ev, nullptr); }\nxQueueOverwrite(colaLectura, &lectura);') : mal('void alBoton() { Serial.println("boton"); regar(); }   // ISR larga');
+    h += on('ot') ? bien('const char *VERSION = "1.1.0";\nesp_ota_mark_app_valid_cancel_rollback();   // tras la primera publicación buena, antes de dormir') : mal('// sin OTA: un error se arregla con un cable USB');
+    $('co').innerHTML = h;
+    /* Energía */
+    var dormido = on('sl');
+    var e = dormido ? energia(x) : { prom: 120, dias: 2500 / 120 / 24 };
+    var sinRC = (20 + 960 + 0.010 * (600 - 8.5)) / 600, conRC = (20 + 960 / 8 + 0.010 * (600 - 0.5)) / 600;
+    var slot = on('ot') ? 1280 : 2048, cabe = k <= slot;
+    var t = '<tr><th scope="col">Medida</th><th scope="col">Valor</th><th scope="col">Qué pasa</th></tr>';
+    t += '<tr><td>Corriente promedio</td><td class="n">' + coma(e.prom, 3) + ' mA</td><td>' + (dormido ? 'Ciclo de 10 min' + (on('tl') ? ' con ' + coma(x, 1) + ' s extra de TLS' : '') : 'Despierto siempre, con la radio encendida') + '</td></tr>';
+    t += '<tr><td>Batería de 2.500 mAh</td><td class="n">' + (e.dias >= 3 ? milesTxt(e.dias) + ' días' : coma(e.dias * 24, 1) + ' horas') + '</td><td>' + (dormido ? 'Sin contar la autodescarga' : 'Un firmware así solo sirve conectado a la corriente') + '</td></tr>';
+    t += '<tr><td>Un corte de red, por ciclo</td><td class="n">' + coma(on('rc') ? conRC : sinRC, 3) + ' mA</td><td>' + (on('rc') ? 'Con espera exponencial: un intento cada 8 ciclos' : 'Sin espera: 8 s de radio a 120 mA en cada ciclo') + '</td></tr>';
+    t += '<tr><td>Memoria dinámica del TLS</td><td class="n">' + (on('tl') ? '+42,2 KB' : '0') + '</td><td>' + (on('tl') ? 'Aproximadamente, según Espressif, para una conexión HTTPS (el valor del MQTT con TLS es parecido)' : 'Sin cifrado no hay costo, ni protección') + '</td></tr>';
+    t += '<tr><td>Espacio para el firmware</td><td class="n">' + milesTxt(slot) + ' KiB</td><td>' + (on('ot') ? 'Cada ranura de la tabla A/B (0x140000)' : 'Una sola aplicación (no_ota, 0x200000): no se puede actualizar') + '</td></tr>';
+    t += '<tr><td>Tu firmware (' + milesTxt(k) + ' KiB)</td><td class="n">' + (cabe ? 'cabe' : 'no cabe') + '</td><td>' + (cabe ? 'Sobran ' + milesTxt(slot - k) + ' KiB' : 'Faltan ' + milesTxt(k - slot) + ' KiB: hay que recortar o usar otra tabla de particiones') + '</td></tr>';
+    $('tb').innerHTML = t;
+    var b = $('b');
+    b.style.width = Math.min(100, k / slot * 100) + '%';
+    b.className = cabe ? '' : 'mal';
+    /* Lectura */
+    var n = IDS.filter(on).length, s;
+    if (n === 0) s = 'Con el prompt corto el asistente te entrega una demo: 20,8 horas de batería, 1883 en texto plano y un bloqueo en el primer corte de red. Activa las piezas una por una y mira cuál cambia qué.';
+    else {
+      s = n + ' de 7 piezas pedidas. Consumo: ' + coma(e.prom, 3) + ' mA, ' + (e.dias >= 3 ? milesTxt(e.dias) + ' días' : coma(e.dias * 24, 1) + ' horas') + ' de batería.';
+      if (on('tl') && dormido) s += ' El TLS cuesta ' + coma(energia(0).dias - energia(x).dias, 0) + ' días de los ' + milesTxt(energia(0).dias) + ' sin cifrar: se paga con gusto, pero se calcula.';
+      if (on('ot') && !cabe) s += ' El firmware no cabe en una ranura A/B.';
+      if (n === 7) s += ' Es el prompt completo del capítulo.';
+    }
+    var sp = $('out').querySelector('span');
+    sp.textContent = s;
+    sp.className = (n === 7 && cabe) ? 'ok' : (!cabe && on('ot')) ? 'warn' : '';
+  }
+  IDS.forEach(function (i) { $(i).addEventListener('change', pintar); });
+  $('x').addEventListener('input', pintar);
+  $('k').addEventListener('input', pintar);
+  $('todo').addEventListener('click', function () { IDS.forEach(function (i) { $(i).checked = true; }); pintar(); });
+  $('nada').addEventListener('click', function () { IDS.forEach(function (i) { $(i).checked = false; }); pintar(); });
+  pintar();
+})();
+</script>
+</body>
+</html>
